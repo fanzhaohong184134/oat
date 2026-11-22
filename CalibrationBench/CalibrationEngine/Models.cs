@@ -51,6 +51,10 @@ namespace CalibrationEngine.Models
         // 工装留痕(dsat 忽略)
         [DataMember] public string DeviceId;
         [DataMember] public double AlphaBoard;          // 靶标板 X 轴真方位(°)
+        // 各步骤完成标记：用于区分"未标定"与"标定值恰好为 0"，dsat 忽略
+        [DataMember] public bool HasIntrinsics;          // Step 0A 已完成
+        [DataMember] public bool HasMounting;            // Step 0B 已完成
+        [DataMember] public bool HasHeading;             // Step 0C 已完成
         [DataMember] public string CalibratedAtUtc;
     }
 

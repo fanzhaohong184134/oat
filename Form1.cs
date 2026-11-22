@@ -391,47 +391,61 @@ namespace dsat
             {
                 Name = "connectionGridLayout",
                 Dock = DockStyle.Fill,
-                ColumnCount = 3,
+                ColumnCount = 4,
                 RowCount = 3,
                 Margin = new Padding(0),
                 Padding = new Padding(6, 2, 6, 4)
             };
 
-            // 标签列 / 输入列(自适应伸展) / 按钮列(两个连接按钮等宽)
-            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Dpi(74)));
+            // 标签列 / 状态灯列 / 输入列(自适应伸展) / 按钮列(两个连接按钮等宽)
+            // 四列独立，保证「传感器」「相机」后的状态灯、输入框、连接按钮逐列对齐
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Dpi(56)));
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Dpi(22)));
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Dpi(78)));
 
-            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, Dpi(30)));
-            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, Dpi(30)));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, Dpi(32)));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, Dpi(32)));
             // 末尾占位行：剩余高度由它吸收，保证两个连接按钮所在行高度一致
             grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
             groupBoxConnection.Controls.Add(grid);
 
             // 传感器行
-            Panel sensorStatusRow = CreateStatusRowPanel(sensorLabel, sensorStatusLight);
-            grid.Controls.Add(sensorStatusRow, 0, 0);
+            sensorLabel.AutoSize = false;
+            sensorLabel.TextAlign = ContentAlignment.MiddleLeft;
+            sensorLabel.Dock = DockStyle.Fill;
+            grid.Controls.Add(sensorLabel, 0, 0);
+
+            sensorStatusLight.Dock = DockStyle.Fill;
+            sensorStatusLight.Margin = new Padding(3, 7, 3, 7);
+            grid.Controls.Add(sensorStatusLight, 1, 0);
 
             sensorNameTextBox.Dock = DockStyle.Fill;
-            sensorNameTextBox.Margin = new Padding(0, 4, 4, 4);
-            grid.Controls.Add(sensorNameTextBox, 1, 0);
+            sensorNameTextBox.Margin = new Padding(0, 2, 4, 2);
+            grid.Controls.Add(sensorNameTextBox, 2, 0);
 
             sensorConnectButton.Dock = DockStyle.Fill;
-            sensorConnectButton.Margin = new Padding(0, 4, 0, 4);
-            grid.Controls.Add(sensorConnectButton, 2, 0);
+            sensorConnectButton.Margin = new Padding(0, 2, 0, 2);
+            grid.Controls.Add(sensorConnectButton, 3, 0);
 
             // 相机行
-            Panel cameraStatusRow = CreateStatusRowPanel(cameraLabel, cameraStatusLight);
-            grid.Controls.Add(cameraStatusRow, 0, 1);
+            cameraLabel.AutoSize = false;
+            cameraLabel.TextAlign = ContentAlignment.MiddleLeft;
+            cameraLabel.Dock = DockStyle.Fill;
+            grid.Controls.Add(cameraLabel, 0, 1);
+
+            cameraStatusLight.Dock = DockStyle.Fill;
+            cameraStatusLight.Margin = new Padding(3, 7, 3, 7);
+            grid.Controls.Add(cameraStatusLight, 1, 1);
 
             cameraIpTextBox.Dock = DockStyle.Fill;
-            cameraIpTextBox.Margin = new Padding(0, 4, 4, 4);
-            grid.Controls.Add(cameraIpTextBox, 1, 1);
+            cameraIpTextBox.Margin = new Padding(0, 2, 4, 2);
+            grid.Controls.Add(cameraIpTextBox, 2, 1);
 
             cameraConnectButton.Dock = DockStyle.Fill;
-            cameraConnectButton.Margin = new Padding(0, 4, 0, 4);
-            grid.Controls.Add(cameraConnectButton, 2, 1);
+            cameraConnectButton.Margin = new Padding(0, 2, 0, 2);
+            grid.Controls.Add(cameraConnectButton, 3, 1);
 
             // 输入框按内容宽度自适应，保证蓝牙名/IP 完整可见
             FitConnectionInputWidths();
@@ -449,28 +463,6 @@ namespace dsat
                 int textWidth = TextRenderer.MeasureText(tb.Text, tb.Font).Width;
                 tb.MinimumSize = new Size(textWidth + 14, 0);
             }
-        }
-
-        private static Panel CreateStatusRowPanel(Label label, Panel statusLight)
-        {
-            label.AutoSize = true;
-            label.TextAlign = ContentAlignment.MiddleLeft;
-            label.Dock = DockStyle.Fill;
-            statusLight.Margin = new Padding(8, 0, 0, 0);
-            statusLight.Anchor = AnchorStyles.Left | AnchorStyles.Top;
-
-            FlowLayoutPanel row = new FlowLayoutPanel
-            {
-                Dock = DockStyle.Fill,
-                FlowDirection = FlowDirection.LeftToRight,
-                WrapContents = false,
-                Margin = new Padding(0),
-                Padding = new Padding(0)
-            };
-
-            row.Controls.Add(label);
-            row.Controls.Add(statusLight);
-            return row;
         }
 
         private void BuildSamplingGridLayout()
@@ -541,8 +533,8 @@ namespace dsat
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, Dpi(24)));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, Dpi(6)));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, Dpi(24)));
-            // 相机预览与相机参数设置并排一行
-            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, Dpi(30)));
+            // 相机预览与相机参数设置并排一行，行高留足以免按钮文字被裁切
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, Dpi(34)));
             // 其余高度留白，避免相机预览被拉伸成大块区域
             grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
@@ -1736,6 +1728,9 @@ namespace dsat
             if (_cameraManager.IsPreviewRunning)
             {
                 _cameraManager.StopPreview();
+                // 停止预览时一并关闭预览窗口
+                if (_previewForm.Visible)
+                    _previewForm.Hide();
                 showPreviewButton.Text = "相机预览";
                 showPreviewButton.BackColor = ThemeButton;
                 return;

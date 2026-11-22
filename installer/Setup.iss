@@ -23,6 +23,8 @@ AppPublisher={#AppPublisher}
 DefaultDirName={autopf}\Wit\{#AppName}
 DisableDirPage=no
 UsePreviousAppDir=no
+; 不从上次安装记录恢复任务勾选状态，保证「校准台」始终默认不勾选
+UsePreviousTasks=no
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 OutputDir={#OutDir}
@@ -66,11 +68,10 @@ Name: "{autoprograms}\数字对中调节仪校准台"; Filename: "{app}\{#CalibE
 Filename: "{app}\{#AppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(AppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
 
 [Code]
-// 校准台是否被勾选安装
-function BenchSelected(): Boolean;
-begin
-  Result := WizardIsTaskSelected('calibbench');
-end;
+var
+  // 静默模式下由 /TASKS= 参数决定；交互模式由向导勾选框决定
+  UseTasksParam: Boolean;
+  BenchRequested: Boolean;
 
 // 校验 .NET Framework 4.6.1 及以上（dsat / dsat_adj 均为 .NET Framework 4.6.1 WinForms）
 // NDP\v4\Full 的 Release 值：4.6.1 = 461808，更高版本数值更大
@@ -85,14 +86,36 @@ begin
     Result := Release >= 461808;
 end;
 
+// 校准台是否被勾选安装
+function BenchSelected(): Boolean;
+begin
+  if UseTasksParam then
+    Result := BenchRequested
+  else
+    Result := WizardIsTaskSelected('calibbench');
+end;
+
+// 静默模式下 Inno Setup 会默认勾选全部任务，导致校准台被意外安装。
+// 此处按「未显式指定 /TASKS=calibbench 则不安装校准台」的规则纠正。
 function InitializeSetup(): Boolean;
+var
+  TasksParam: String;
 begin
   Result := True;
+
   if not DotNetInstalled() then
   begin
     MsgBox('本程序需要 .NET Framework 4.6.1 或更高版本。' + #13#10 +
            '请先安装 .NET Framework 4.6.1 后重新运行本安装程序。',
            mbCriticalError, MB_OK);
     Result := False;
+    Exit;
+  end;
+
+  if WizardSilent then
+  begin
+    UseTasksParam := True;
+    TasksParam := ExpandConstant('{param:Tasks}');
+    BenchRequested := (Pos('CALIBBENCH', Uppercase(TasksParam)) > 0);
   end;
 end;

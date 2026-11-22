@@ -36,6 +36,8 @@ namespace dsat_adj
         private readonly NumericUpDown _azCount = new NumericUpDown();
         private readonly NumericUpDown _framesPerAz = new NumericUpDown();
         private readonly NumericUpDown _settleSec = new NumericUpDown();
+        private readonly NumericUpDown _alphaBoard = new NumericUpDown();
+        private readonly NumericUpDown _declination = new NumericUpDown();
         private readonly ComboBox _dataSource = new ComboBox();
         private readonly TextBox _stagePort = new TextBox();
         private readonly NumericUpDown _manualAz = new NumericUpDown();
@@ -115,7 +117,7 @@ namespace dsat_adj
                 Top = 58,
                 Width = 640,
                 Height = 32,
-                Text = "0A/0B/0C 合格后写入 calibration_config.json；0D 生成放行结果并自动产出报告。\n" +
+                Text = "0A/0B/0C 合格后写入 calibration_config.json；0D 用该配置覆盖参数后解算并自动产出报告。\n" +
                        "『生成设备出厂校准报告』按已归档的 0D 结果重新出报告，不重算。"
             };
             grpSteps.Controls.Add(tip);
@@ -134,6 +136,10 @@ namespace dsat_adj
             AddNumeric(grpAcq, "每方位帧数", _framesPerAz, 25, 1, 200, 312, 22);
             AddNumeric(grpAcq, "稳定秒", _settleSec, 1, 0, 60, 492, 22);
 
+            // 板真方位 α_board 与 磁偏角 D：由台基准给出，0C/0D 都要用
+            AddNumericDec(grpAcq, "α板方位°", _alphaBoard, 30, -360, 360, 12, 56, 2);
+            AddNumericDec(grpAcq, "磁偏角D°", _declination, -6.5m, -30m, 30m, 172, 56, 3);
+
             var bMount = CreateButton("采集 0B(静止)", 120, false);
             bMount.Location = new Point(612, 18);
             bMount.Height = 28;
@@ -146,23 +152,23 @@ namespace dsat_adj
             bRot.Click += (s, e) => RunAcquireRotation();
             grpAcq.Controls.Add(bRot);
 
-            var lbSrc = new Label { Left = 12, Top = 60, Width = 52, Text = "数据源" };
-            _dataSource.Left = 68; _dataSource.Top = 57; _dataSource.Width = 130;
+            var lbSrc = new Label { Left = 312, Top = 60, Width = 52, Text = "数据源" };
+            _dataSource.Left = 368; _dataSource.Top = 57; _dataSource.Width = 130;
             _dataSource.DropDownStyle = ComboBoxStyle.DropDownList;
             _dataSource.Items.AddRange(new object[] { "模拟(无硬件)", "真实(硬件驱动)" });
             _dataSource.SelectedIndex = 0;
 
-            var lbPort = new Label { Left = 210, Top = 60, Width = 84, Text = "旋转台串口" };
-            _stagePort.Left = 296; _stagePort.Top = 57; _stagePort.Width = 80; _stagePort.Text = "COM3";
+            var lbPort = new Label { Left = 506, Top = 60, Width = 84, Text = "旋转台串口" };
+            _stagePort.Left = 592; _stagePort.Top = 57; _stagePort.Width = 70; _stagePort.Text = "COM3";
 
             var atip = new Label
             {
-                Left = 392, Top = 56, Width = 380, Height = 34,
-                Text = "真实模式需实现相机/PnP/IMU 驱动(见 Acquisition/Real)；旋转台为串口可用实现。"
+                Left = 668, Top = 56, Width = 158, Height = 34,
+                Text = "真实模式需实现相机/PnP/IMU 驱动。"
             };
 
-            var bSelfTest = CreateButton("连接自检", 110, false);
-            bSelfTest.Location = new Point(782, 56);
+            var bSelfTest = CreateButton("连接自检", 100, false);
+            bSelfTest.Location = new Point(832, 56);
             bSelfTest.Height = 26;
             bSelfTest.Click += (s, e) => RunSelfTest();
 
@@ -256,6 +262,17 @@ namespace dsat_adj
             parent.Controls.Add(lb); parent.Controls.Add(nud);
         }
 
+        /// <summary>带小数位的采集参数输入项(板真方位 / 磁偏角等)。</summary>
+        private void AddNumericDec(Control parent, string cap, NumericUpDown nud, decimal val, decimal min, decimal max,
+                                  int left, int top, int decimals)
+        {
+            var lb = new Label { Left = left, Top = top + 2, Width = 64, Text = cap, ForeColor = ThemeText };
+            nud.Left = left + 66; nud.Top = top; nud.Width = 72;
+            nud.Minimum = min; nud.Maximum = max; nud.Value = val;
+            nud.DecimalPlaces = decimals; nud.Increment = decimals > 0 ? 0.1m : 1m;
+            parent.Controls.Add(lb); parent.Controls.Add(nud);
+        }
+
         private GroupBox CreateGroupBox(string title)
         {
             var gb = new GroupBox
@@ -343,7 +360,10 @@ namespace dsat_adj
                 AzimuthCount = (int)_azCount.Value,
                 FramesPerAzimuth = (int)_framesPerAz.Value,
                 SettleSeconds = (double)_settleSec.Value,
-                MountingFrames = (int)_framesPerAz.Value
+                MountingFrames = (int)_framesPerAz.Value,
+                // 板真方位与磁偏角由操作员按台基准录入，0C/0D 输入都依赖它们
+                SimAlphaBoardDeg = (double)_alphaBoard.Value,
+                SimDeclinationDeg = (double)_declination.Value
             };
         }
 
@@ -455,7 +475,17 @@ namespace dsat_adj
                 {
                     SetStatus("未找到 0D 结果", Color.DarkOrange);
                     Log("未找到 0D 输出(先执行 Step 0D 生成)。查找目录: " + outDir, Color.DarkOrange);
-                    MessageBox.Show("未找到 0D 结果文件。\n请先执行 Step 0D 综合验证，或检查设备编号是否正确。\n\n查找目录:\n" + outDir,
+                    Log("0D 结果 = Step 0D 综合验证的输出(0D_output_*.json)，只有跑过 0D 才会有。", Color.DarkOrange);
+                    Log("操作顺序: ①『采集 0C/0D(多方位)』生成 0C/0D 输入 → ②『Step 0A/0B/0C』依次执行并写入 calibration_config.json → ③『Step 0D 综合验证』选 0D 输入执行 → 再点本按钮。", Color.DarkOrange);
+                    MessageBox.Show("未找到 0D 结果文件。\n\n" +
+                        "0D 结果 = Step 0D 综合验证的输出(0D_output_*.json)，只有真正执行过 0D 才会生成。\n\n" +
+                        "操作顺序：\n" +
+                        "  1. 『采集编排』区 → 『采集 0C/0D(多方位)』，生成 0C_input.json 与 0D_input.json\n" +
+                        "  2. 『校准步骤』区 → 依次执行 Step 0A / 0B / 0C（合格后写入 calibration_config.json）\n" +
+                        "  3. 『校准步骤』区 → 『Step 0D 综合验证』，选 0D_input.json 执行\n" +
+                        "        （0D 会自动用 calibration_config.json 的 0A/0B/0C 成果覆盖输入参数，故须先跑完 0A/0B/0C）\n" +
+                        "  4. 再点『生成设备出厂校准报告』（本按钮只出报告，不重算 0D）\n\n" +
+                        "查找目录:\n" + outDir,
                         "生成出厂报告", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;
                 }
@@ -566,7 +596,9 @@ namespace dsat_adj
                 SetStatus("0C/0D 采集完成", Color.Green);
                 Log("✔ 0C 输入：" + p0c, Color.Green);
                 Log("✔ 0D 输入：" + p0d, Color.Green);
-                Log("→ 依次点『Step 0C』『Step 0D』选对应文件执行", Color.Green);
+                Log("→ 操作顺序: ①『Step 0A』②『Step 0B』③『Step 0C 航向』(选 0C 输入) ④『Step 0D 综合验证』(选 0D 输入)", Color.Green);
+                Log("   说明: 0D 会自动用 calibration_config.json 里的 0A/0B/0C 成果覆盖输入文件中的参数，", Color.DimGray);
+                Log("         所以必须先跑完 0A/0B/0C 再执行 0D，否则 0D 会提示无标定成果。", Color.DimGray);
                 Log("", Color.Black);
             }
             catch (Exception ex)

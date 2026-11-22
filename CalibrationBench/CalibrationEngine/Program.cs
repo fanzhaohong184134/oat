@@ -38,12 +38,13 @@ namespace CalibrationEngine
                 string inputJson = File.ReadAllText(inputPath);
 
                 bool passed; string outputJson; string summary;
+                string effectiveInputJson = inputJson;
                 switch (step)
                 {
                     case "0A": passed = Do0A(inputPath, out outputJson, out summary, configPath, ref deviceId); break;
                     case "0B": passed = Do0B(inputPath, out outputJson, out summary, configPath, ref deviceId); break;
                     case "0C": passed = Do0C(inputPath, out outputJson, out summary, configPath, ref deviceId); break;
-                    case "0D": passed = Do0D(inputPath, out outputJson, out summary, configPath, ref deviceId, reportPath, deviceRoot); break;
+                    case "0D": passed = Do0D(inputPath, out outputJson, out summary, configPath, ref deviceId, reportPath, deviceRoot, out effectiveInputJson); break;
                     case "REPORT": return DoReport(inputPath, configPath, deviceRoot, deviceId, reportPath);
                     default: Console.Error.WriteLine("未知步骤: " + step); return 1;
                 }
@@ -52,7 +53,7 @@ namespace CalibrationEngine
 
                 if (deviceRoot != null && deviceId != null)
                 {
-                    Paths.Archive(deviceRoot, deviceId, step, inputJson, outputJson, out string inP, out string outP);
+                    Paths.Archive(deviceRoot, deviceId, step, effectiveInputJson, outputJson, out string inP, out string outP);
                     Console.WriteLine("归档输入: " + inP);
                     Console.WriteLine("归档输出: " + outP);
                 }
@@ -82,8 +83,74 @@ namespace CalibrationEngine
                     cfg.Fx = k.Fx; cfg.Fy = k.Fy; cfg.Cx = k.Cx; cfg.Cy = k.Cy;
                     cfg.K1 = k.K1; cfg.K2 = k.K2; cfg.P1 = k.P1; cfg.P2 = k.P2;
                     cfg.ImageWidth = k.ImageWidth; cfg.ImageHeight = k.ImageHeight;
+                    cfg.HasIntrinsics = true;
                 });
             return o.Passed;
+        }
+
+        /// <summary>
+        /// 用 calibration_config.json 中 0A/0B/0C 的成果覆盖 0D 输入里的标定参数。
+        /// 依据 config 里的 HasIntrinsics/HasMounting/HasHeading 标记判断该项是否已标定，
+        /// 避免把"未标定"误当成"标定值恰好为 0"；未标定的项保留输入文件原值并在说明中提示。
+        /// </summary>
+        private static void ApplyConfigTo0D(Step0DInput inp, string configPath, out string note)
+        {
+            note = null;
+            if (configPath == null || !File.Exists(configPath)) return;
+
+            CalibrationConfig cfg;
+            try { cfg = Json.ReadFile<CalibrationConfig>(configPath); }
+            catch { return; }
+            if (cfg == null) return;
+
+            var parts = new System.Collections.Generic.List<string>();
+
+            // 内参(0A)：仅当 config 里已有正的内参才覆盖
+            if (cfg.HasIntrinsics && cfg.Fx > 0 && cfg.Fy > 0)
+            {
+                if (inp.Intrinsics == null)
+                    inp.Intrinsics = new CameraIntrinsics();
+                inp.Intrinsics.Fx = cfg.Fx;
+                inp.Intrinsics.Fy = cfg.Fy;
+                inp.Intrinsics.Cx = cfg.Cx;
+                inp.Intrinsics.Cy = cfg.Cy;
+                inp.Intrinsics.K1 = cfg.K1;
+                inp.Intrinsics.K2 = cfg.K2;
+                inp.Intrinsics.P1 = cfg.P1;
+                inp.Intrinsics.P2 = cfg.P2;
+                if (cfg.ImageWidth > 0) inp.Intrinsics.ImageWidth = cfg.ImageWidth;
+                if (cfg.ImageHeight > 0) inp.Intrinsics.ImageHeight = cfg.ImageHeight;
+                parts.Add(string.Format("内参 fx={0:F2} fy={1:F2} cx={2:F2} cy={3:F2}",
+                    cfg.Fx, cfg.Fy, cfg.Cx, cfg.Cy));
+            }
+
+            // 安装角(0B)
+            if (cfg.HasMounting)
+            {
+                inp.DeltaPitch = cfg.DeltaPitch;
+                inp.DeltaRoll = cfg.DeltaRoll;
+                parts.Add(string.Format("δpitch={0:F4}° δroll={1:F4}°", cfg.DeltaPitch, cfg.DeltaRoll));
+            }
+
+            // 航向偏置(0C)
+            if (cfg.HasHeading)
+            {
+                inp.PsiOffsetDeg = cfg.PsiOffset;
+                parts.Add(string.Format("ψ_offset={0:F4}°", cfg.PsiOffset));
+            }
+
+            // 磁偏角 D 与板真方位 α_board(0C 写入 config)
+            if (cfg.HasHeading)
+            {
+                inp.MagneticDeclinationDeg = cfg.MagneticDeclination;
+                inp.AlphaBoardDeg = cfg.AlphaBoard;
+                parts.Add(string.Format("D={0:F4}° α_board={1:F2}°", cfg.MagneticDeclination, cfg.AlphaBoard));
+            }
+
+            if (parts.Count > 0)
+                note = "已用 calibration_config.json 覆盖 0D 标定参数: " + string.Join(" / ", parts.ToArray());
+            else
+                note = "警告: calibration_config.json 中无 0A/0B/0C 标定成果，0D 仍使用输入文件里的参数(可能为占位值)。";
         }
 
         private static bool Do0B(string inputPath, out string outputJson, out string summary, string configPath, ref string deviceId)
@@ -93,7 +160,7 @@ namespace CalibrationEngine
             var o = Steps.Run0B(inp);
             outputJson = Json.ToJson(o); summary = o.Message;
             if (o.Passed && configPath != null)
-                UpdateConfig(configPath, inp.DeviceId, cfg => { cfg.DeltaPitch = o.DeltaPitch; cfg.DeltaRoll = o.DeltaRoll; });
+                UpdateConfig(configPath, inp.DeviceId, cfg => { cfg.DeltaPitch = o.DeltaPitch; cfg.DeltaRoll = o.DeltaRoll; cfg.HasMounting = true; });
             return o.Passed;
         }
 
@@ -109,17 +176,25 @@ namespace CalibrationEngine
                     cfg.PsiOffset = o.PsiOffsetDeg;
                     cfg.AlphaBoard = inp.AlphaBoardDeg;
                     cfg.MagneticDeclination = inp.MagneticDeclinationDeg;
+                    cfg.HasHeading = true;
                 });
             return o.Passed;
         }
 
         private static bool Do0D(string inputPath, out string outputJson, out string summary, string configPath, ref string deviceId,
-                                 string reportPath, string deviceRoot)
+                                 string reportPath, string deviceRoot, out string effectiveInputJson)
         {
             var inp = Json.ReadFile<Step0DInput>(inputPath);
             if (deviceId == null) deviceId = inp.DeviceId;
+
+            // 标定参数以 config 为准：0D 输入文件里带的可能是采集时刻的旧值/占位值，
+            // 必须用 0A/0B/0C 已写入 calibration_config.json 的成果覆盖后再解算。
+            ApplyConfigTo0D(inp, configPath, out string cfgNote);
+            effectiveInputJson = Json.ToJson(inp);
+
             var o = Steps.Run0D(inp);
             outputJson = Json.ToJson(o); summary = o.Message;
+            if (!string.IsNullOrEmpty(cfgNote)) Console.WriteLine(cfgNote);
 
             // 自动生成出厂校准报告(Markdown)
             try
