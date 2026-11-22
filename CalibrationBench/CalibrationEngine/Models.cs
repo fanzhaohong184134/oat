@@ -202,4 +202,46 @@ namespace CalibrationEngine.Models
         [DataMember] public double PredictedErr_mm;// 计入 δψ 余量的预测
         [DataMember] public List<VerifyPerAzimuth> PerAzimuth;
     }
+
+    // ===================== 出厂报告补充数据 =====================
+
+    /// <summary>
+    /// 出厂报告所需的补充信息：0A/0B/0C 的判据指标与校准台基准溯源。
+    /// 由 REPORT 步骤从各步骤归档输出与配置汇总，供 ReportWriter 填充报告。
+    /// </summary>
+    [DataContract]
+    public sealed class ReportSupplement
+    {
+        // ---- Step 0A ----
+        [DataMember] public double ReprojRms = -1;      // 重投影 RMS(px)，<0 表示未提供
+        [DataMember] public double RmsLimitPx = 0.5;
+
+        // ---- Step 0B ----
+        [DataMember] public double MaxDeviationDeg = -1; // 0B 各次最大偏差(°)，<0 表示未提供
+        [DataMember] public double ToleranceDegB = 0.05;
+
+        // ---- Step 0C ----
+        [DataMember] public double HeadingResidualDeg = -1; // 0C 最大残差(°)，<0 表示未提供
+        [DataMember] public int AzimuthCount;                // 方位数
+        [DataMember] public double ToleranceDegC = 0.1;
+
+        // ---- 校准台基准溯源(证书) ----
+        [DataMember] public string TargetBoardCertNo;      // 靶标板几何证书号
+        [DataMember] public string TargetBoardCertExpiry;  // 靶标板证书有效期至
+        [DataMember] public string AlphaBoardCertNo;       // 板真方位 α_board 证书号
+        [DataMember] public string AlphaBoardCertExpiry;
+        [DataMember] public string LaserHeightCertNo;       // 激光测距 H 证书号
+        [DataMember] public string LaserHeightCertExpiry;
+        [DataMember] public string LevelMeterCertNo;        // 电子水平仪/温度记录仪证书号
+        [DataMember] public string LevelMeterCertExpiry;
+
+        // ---- 环境与作业信息 ----
+        [DataMember] public string Model;         // 型号
+        [DataMember] public string SerialNumber; // 序列号
+        [DataMember] public string CameraModel;   // 相机型号/镜头
+        [DataMember] public string Operator;      // 操作员
+        [DataMember] public string AmbientTemp;   // 环境温度
+        [DataMember] public string AmbientHumidity;// 环境湿度
+        [DataMember] public string WorkHeightH;   // 工作高度档 H
+    }
 }

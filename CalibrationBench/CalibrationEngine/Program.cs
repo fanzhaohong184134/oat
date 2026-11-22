@@ -44,6 +44,7 @@ namespace CalibrationEngine
                     case "0B": passed = Do0B(inputPath, out outputJson, out summary, configPath, ref deviceId); break;
                     case "0C": passed = Do0C(inputPath, out outputJson, out summary, configPath, ref deviceId); break;
                     case "0D": passed = Do0D(inputPath, out outputJson, out summary, configPath, ref deviceId, reportPath, deviceRoot); break;
+                    case "REPORT": return DoReport(inputPath, configPath, deviceRoot, deviceId, reportPath);
                     default: Console.Error.WriteLine("未知步骤: " + step); return 1;
                 }
 
@@ -125,7 +126,8 @@ namespace CalibrationEngine
             {
                 CalibrationConfig cfg = (configPath != null && File.Exists(configPath))
                     ? Json.ReadFile<CalibrationConfig>(configPath) : new CalibrationConfig { DeviceId = inp.DeviceId };
-                string md = ReportWriter.Build(cfg, o);
+                ReportSupplement sup = CollectSupplement(deviceRoot, deviceId, o);
+                string md = ReportWriter.Build(cfg, o, sup);
 
                 string target = reportPath;
                 if (target == null && deviceRoot != null && deviceId != null)
@@ -144,6 +146,150 @@ namespace CalibrationEngine
             catch (Exception ex) { Console.Error.WriteLine("报告生成警告: " + ex.Message); }
 
             return o.Passed;
+        }
+
+        // ---------- REPORT: 仅生成出厂校准报告(不重算) ----------
+        /// <summary>
+        /// 仅生成出厂校准报告：input 指向 0D 输出 JSON(或 0D 输入 JSON)，不重算 0D。
+        /// 从 device_root/device_info/&lt;id&gt;/ 各步骤归档输出中自动汇总 0A RMS / 0B 最大偏差 / 0C 残差。
+        /// </summary>
+        private static int DoReport(string inputPath, string configPath, string deviceRoot, string deviceId, string reportPath)
+        {
+            if (string.IsNullOrEmpty(deviceId))
+            {
+                Console.Error.WriteLine("REPORT 步骤需要 --device-id 以定位归档与报告目录。");
+                return 1;
+            }
+
+            Step0DOutput d0d = null;
+            try { d0d = Json.ReadFile<Step0DOutput>(inputPath); }
+            catch
+            {
+                // 输入可能是 0D 输入 JSON(含 Frames 而非结果)，此时无法出报告
+                Console.Error.WriteLine("无法解析 0D 输出: " + inputPath + "（请选择 0D_output*.json）");
+                return 1;
+            }
+
+            CalibrationConfig cfg = (configPath != null && File.Exists(configPath))
+                ? Json.ReadFile<CalibrationConfig>(configPath)
+                : new CalibrationConfig { DeviceId = deviceId };
+
+            ReportSupplement sup = CollectSupplement(deviceRoot, deviceId, d0d);
+            string md = ReportWriter.Build(cfg, d0d, sup);
+
+            string target = reportPath;
+            if (target == null && deviceRoot != null)
+            {
+                string dir = Path.Combine(deviceRoot, "device_info", deviceId, "factory_verification", "output");
+                Directory.CreateDirectory(dir);
+                target = Path.Combine(dir, "calibration_report_" + Paths.Timestamp() + ".md");
+            }
+            if (target == null)
+            {
+                Console.Error.WriteLine("无法确定报告输出路径，请指定 --report 或 --device-root。");
+                return 1;
+            }
+
+            EnsureDir(target);
+            File.WriteAllText(target, md, new UTF8Encoding(false));
+            Console.WriteLine("出厂报告: " + target);
+            Console.WriteLine(d0d != null && d0d.Passed ? "结果: 合格放行" : "结果: 未通过");
+            return 0;
+        }
+
+        /// <summary>从各步骤归档输出中汇总报告补充信息。</summary>
+        private static ReportSupplement CollectSupplement(string deviceRoot, string deviceId, Step0DOutput d0d)
+        {
+            var sup = new ReportSupplement();
+            if (d0d != null && d0d.PerAzimuth != null) sup.AzimuthCount = d0d.PerAzimuth.Count;
+
+            if (string.IsNullOrEmpty(deviceRoot)) return sup;
+            string baseDir = Path.Combine(deviceRoot, "device_info", deviceId);
+
+            // 0A：重投影 RMS
+            try
+            {
+                string f = FindLatestArchive(baseDir, "camera_calibration", "0A_output_");
+                if (f != null)
+                {
+                    var o = Json.ReadFile<Step0AOutput>(f);
+                    if (o.ReprojRms >= 0) sup.ReprojRms = o.ReprojRms;
+                }
+            }
+            catch { }
+
+            // 0B：各次最大偏差
+            try
+            {
+                string f = FindLatestArchive(baseDir, "mounting_calibration", "0B_output_");
+                if (f != null)
+                {
+                    var o = Json.ReadFile<Step0BOutput>(f);
+                    if (o.MaxDeviationDeg >= 0) sup.MaxDeviationDeg = o.MaxDeviationDeg;
+                }
+            }
+            catch { }
+
+            // 0C：最大残差
+            try
+            {
+                string f = FindLatestArchive(baseDir, "heading_calibration", "0C_output_");
+                if (f != null)
+                {
+                    var o = Json.ReadFile<Step0COutput>(f);
+                    if (o.ResidualDeg >= 0) sup.HeadingResidualDeg = o.ResidualDeg;
+                    if (o.PerAzimuth != null) sup.AzimuthCount = o.PerAzimuth.Count;
+                }
+            }
+            catch { }
+
+            // 台基准溯源与作业信息：从 report_supplement.json 读取(可选)
+            try
+            {
+                string f = Path.Combine(baseDir, "report_supplement.json");
+                if (File.Exists(f))
+                {
+                    var s = Json.ReadFile<ReportSupplement>(f);
+                    if (s != null)
+                    {
+                        sup.TargetBoardCertNo = s.TargetBoardCertNo;
+                        sup.TargetBoardCertExpiry = s.TargetBoardCertExpiry;
+                        sup.AlphaBoardCertNo = s.AlphaBoardCertNo;
+                        sup.AlphaBoardCertExpiry = s.AlphaBoardCertExpiry;
+                        sup.LaserHeightCertNo = s.LaserHeightCertNo;
+                        sup.LaserHeightCertExpiry = s.LaserHeightCertExpiry;
+                        sup.LevelMeterCertNo = s.LevelMeterCertNo;
+                        sup.LevelMeterCertExpiry = s.LevelMeterCertExpiry;
+                        sup.Model = s.Model;
+                        sup.SerialNumber = s.SerialNumber;
+                        sup.CameraModel = s.CameraModel;
+                        sup.Operator = s.Operator;
+                        sup.AmbientTemp = s.AmbientTemp;
+                        sup.AmbientHumidity = s.AmbientHumidity;
+                        sup.WorkHeightH = s.WorkHeightH;
+                        if (s.AzimuthCount > 0) sup.AzimuthCount = s.AzimuthCount;
+                    }
+                }
+            }
+            catch { }
+
+            return sup;
+        }
+
+        /// <summary>查找指定目录下最新的匹配前缀的归档文件。</summary>
+        private static string FindLatestArchive(string baseDir, string stepDir, string prefix)
+        {
+            string dir = Path.Combine(baseDir, stepDir, "output");
+            if (!Directory.Exists(dir)) return null;
+            string[] files = Directory.GetFiles(dir, prefix + "*.json");
+            if (files.Length == 0) return null;
+            string latest = null; DateTime best = DateTime.MinValue;
+            foreach (var f in files)
+            {
+                var t = File.GetLastWriteTime(f);
+                if (t > best) { best = t; latest = f; }
+            }
+            return latest;
         }
 
         // ---------- 配置读写 ----------
@@ -187,7 +333,8 @@ namespace CalibrationEngine
 
         private static void PrintUsage()
         {
-            Console.Error.WriteLine("用法: CalibrationEngine.exe --step 0A|0B|0C|0D --input in.json --output out.json [--config cfg.json] [--device-root DIR] [--device-id ID] [--report report.md]");
+            Console.Error.WriteLine("用法: CalibrationEngine.exe --step 0A|0B|0C|0D|REPORT --input in.json --output out.json [--config cfg.json] [--device-root DIR] [--device-id ID] [--report report.md]");
+            Console.Error.WriteLine("  REPORT: 仅生成出厂校准报告。--input 指向 0D 输出 JSON(如 0D_output_*.json)，不重算 0D。");
         }
     }
 }

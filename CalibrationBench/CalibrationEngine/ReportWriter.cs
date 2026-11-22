@@ -6,66 +6,135 @@ using CalibrationEngine.Models;
 
 namespace CalibrationEngine
 {
-    /// <summary>由 config + Step 0D 输出生成填好的出厂校准报告(Markdown)。</summary>
+    /// <summary>
+    /// 由 config + Step 0D 输出生成填好的出厂校准报告(Markdown)。
+    /// 结构对齐《被校设备出厂校准报告模板.md》9 节。
+    /// </summary>
     public static class ReportWriter
     {
         public static string Build(CalibrationConfig cfg, Step0DOutput d)
         {
+            return Build(cfg, d, null);
+        }
+
+        /// <summary>
+        /// 生成出厂校准报告。
+        /// </summary>
+        /// <param name="cfg">汇总校准配置(calibration_config.json 内容)</param>
+        /// <param name="d">Step 0D 综合验证结果；为 null 时报告标注缺 0D 结果</param>
+        /// <param name="sup">补充信息(0A RMS / 0B 最大偏差 / 0C 残差 / 台基准溯源 / 环境信息)；可为 null</param>
+        public static string Build(CalibrationConfig cfg, Step0DOutput d, ReportSupplement sup)
+        {
             var ci = CultureInfo.InvariantCulture;
             var sb = new StringBuilder();
             string Mark(bool ok) => ok ? "✓ 合格" : "✗ 不合格";
+            string Blank(string s) => string.IsNullOrEmpty(s) ? "________" : s;
 
             sb.AppendLine("# 数字对中仪 — 出厂校准报告");
             sb.AppendLine();
-            sb.AppendLine("> 本报告由 CalibrationEngine 自动生成。判据见 校准与测量流程.md。");
+            sb.AppendLine("> 本报告由数字对中调节仪校准台自动生成。判据依据《校准与测量流程.md》《校准台研制详细方案设计.md》。");
             sb.AppendLine();
 
+            // ── 1. 设备与环境信息 ──
             sb.AppendLine("## 1. 设备与环境信息");
             sb.AppendLine();
             sb.AppendLine("| 项 | 内容 |");
             sb.AppendLine("|----|------|");
             sb.AppendLine(string.Format(ci, "| 设备编号 DeviceId | {0} |", NZ(cfg.DeviceId)));
-            sb.AppendLine(string.Format(ci, "| 校准时间 (UTC) | {0} |", NZ(cfg.CalibratedAtUtc)));
-            sb.AppendLine("| 型号 / 序列号 | ________ |");
-            sb.AppendLine("| 操作员 | ________ |");
-            sb.AppendLine("| 环境温度 / 湿度 | ______℃ / ______% |");
+            sb.AppendLine(string.Format(ci, "| 型号 / 序列号 | {0} / {1} |", Blank(sup == null ? null : sup.Model), Blank(sup == null ? null : sup.SerialNumber)));
+            sb.AppendLine(string.Format(ci, "| 相机型号 / 镜头 | {0} |", Blank(sup == null ? null : sup.CameraModel)));
+            sb.AppendLine("| IMU 型号 | BWT901BLE |");
+            sb.AppendLine(string.Format(ci, "| 校准日期 (UTC) | {0} |", NZ(cfg.CalibratedAtUtc)));
+            sb.AppendLine(string.Format(ci, "| 操作员 | {0} |", Blank(sup == null ? null : sup.Operator)));
+            sb.AppendLine(string.Format(ci, "| 环境温度 / 湿度 | {0}℃ / {1}% |",
+                Blank(sup == null ? null : sup.AmbientTemp), Blank(sup == null ? null : sup.AmbientHumidity)));
+            sb.AppendLine(string.Format(ci, "| 工作高度档 H | {0} |", Blank(sup == null ? null : sup.WorkHeightH)));
             sb.AppendLine();
 
-            sb.AppendLine("## 2. 相机内参 (Step 0A)");
+            // ── 2. 校准台基准溯源 ──
+            sb.AppendLine("## 2. 校准台基准溯源（引用当期有效证书）");
             sb.AppendLine();
-            sb.AppendLine("| 参数 | 值 |");
-            sb.AppendLine("|------|----|");
-            sb.AppendLine(string.Format(ci, "| fx / fy | {0:F2} / {1:F2} |", cfg.Fx, cfg.Fy));
-            sb.AppendLine(string.Format(ci, "| cx / cy | {0:F2} / {1:F2} |", cfg.Cx, cfg.Cy));
-            sb.AppendLine(string.Format(ci, "| k1 / k2 / p1 / p2 | {0:F5} / {1:F5} / {2:F5} / {3:F5} |", cfg.K1, cfg.K2, cfg.P1, cfg.P2));
-            sb.AppendLine(string.Format(ci, "| 图像宽×高 | {0} × {1} |", cfg.ImageWidth, cfg.ImageHeight));
-            sb.AppendLine();
-
-            sb.AppendLine("## 3. 安装角 (Step 0B)");
-            sb.AppendLine();
-            sb.AppendLine("| 参数 | 值 | 判据 |");
-            sb.AppendLine("|------|----|------|");
-            sb.AppendLine(string.Format(ci, "| δ_pitch | {0:F4}° | 各次偏差 ≤0.05° |", cfg.DeltaPitch));
-            sb.AppendLine(string.Format(ci, "| δ_roll | {0:F4}° | 各次偏差 ≤0.05° |", cfg.DeltaRoll));
+            sb.AppendLine("| 台基准 | 证书号 | 有效期至 |");
+            sb.AppendLine("|--------|--------|----------|");
+            sb.AppendLine(string.Format(ci, "| 靶标板几何（格距/平整） | {0} | {1} |",
+                Blank(sup == null ? null : sup.TargetBoardCertNo), Blank(sup == null ? null : sup.TargetBoardCertExpiry)));
+            sb.AppendLine(string.Format(ci, "| 板真方位 α_board | {0} | {1} |",
+                Blank(sup == null ? null : sup.AlphaBoardCertNo), Blank(sup == null ? null : sup.AlphaBoardCertExpiry)));
+            sb.AppendLine(string.Format(ci, "| 激光测距 H | {0} | {1} |",
+                Blank(sup == null ? null : sup.LaserHeightCertNo), Blank(sup == null ? null : sup.LaserHeightCertExpiry)));
+            sb.AppendLine(string.Format(ci, "| 电子水平仪 / 温度记录仪 | {0} | {1} |",
+                Blank(sup == null ? null : sup.LevelMeterCertNo), Blank(sup == null ? null : sup.LevelMeterCertExpiry)));
             sb.AppendLine();
 
-            sb.AppendLine("## 4. 航向 ψ_offset (Step 0C)");
+            // ── 3. Step 0A 相机内参 ──
+            sb.AppendLine("## 3. Step 0A 相机内参");
             sb.AppendLine();
-            sb.AppendLine("| 参数 | 值 | 判据 |");
-            sb.AppendLine("|------|----|------|");
-            sb.AppendLine(string.Format(ci, "| α_board（板真方位） | {0:F2}° | — |", cfg.AlphaBoard));
-            sb.AppendLine(string.Format(ci, "| 磁偏角 D | {0:F4}° | 东偏为正 |", cfg.MagneticDeclination));
-            sb.AppendLine(string.Format(ci, "| ψ_offset | {0:F4}° | 残差 <0.1° |", cfg.PsiOffset));
+            sb.AppendLine("| 参数 | 值 | 判据 | 结果 |");
+            sb.AppendLine("|------|----|------|------|");
+            sb.AppendLine(string.Format(ci, "| fx / fy | {0:F2} / {1:F2} | >0 | {2} |",
+                cfg.Fx, cfg.Fy, Mark(cfg.Fx > 0 && cfg.Fy > 0)));
+            sb.AppendLine(string.Format(ci, "| cx / cy | {0:F2} / {1:F2} | — | — |", cfg.Cx, cfg.Cy));
+            sb.AppendLine(string.Format(ci, "| k1 / k2 / p1 / p2 | {0:F5} / {1:F5} / {2:F5} / {3:F5} | — | — |",
+                cfg.K1, cfg.K2, cfg.P1, cfg.P2));
+            sb.AppendLine(string.Format(ci, "| 图像宽×高 | {0} × {1} | — | — |", cfg.ImageWidth, cfg.ImageHeight));
+            if (sup != null && sup.ReprojRms >= 0)
+            {
+                sb.AppendLine(string.Format(ci, "| 重投影 RMS | {0:F4} px | <{1:F1} px | {2} |",
+                    sup.ReprojRms, sup.RmsLimitPx, Mark(sup.ReprojRms < sup.RmsLimitPx)));
+            }
+            else
+            {
+                sb.AppendLine(string.Format(ci, "| 重投影 RMS | (未提供) | <{0:F1} px | ⚠ 待补 |", sup == null ? 0.5 : sup.RmsLimitPx));
+            }
             sb.AppendLine();
 
-            sb.AppendLine("## 5. 综合验证 (Step 0D)");
+            // ── 4. Step 0B 安装角 ──
+            sb.AppendLine("## 4. Step 0B 相机-IMU 安装角");
+            sb.AppendLine();
+            sb.AppendLine("| 参数 | 值 | 判据 | 结果 |");
+            sb.AppendLine("|------|----|------|------|");
+            sb.AppendLine(string.Format(ci, "| δ_pitch | {0:F4}° | 各次偏差 ≤{1:F2}° | — |", cfg.DeltaPitch, sup == null ? 0.05 : sup.ToleranceDegB));
+            sb.AppendLine(string.Format(ci, "| δ_roll | {0:F4}° | 各次偏差 ≤{1:F2}° | — |", cfg.DeltaRoll, sup == null ? 0.05 : sup.ToleranceDegB));
+            if (sup != null && sup.MaxDeviationDeg >= 0)
+            {
+                sb.AppendLine(string.Format(ci, "| 最大偏差 | {0:F4}° | ≤{1:F2}° | {2} |",
+                    sup.MaxDeviationDeg, sup.ToleranceDegB, Mark(sup.MaxDeviationDeg <= sup.ToleranceDegB)));
+            }
+            else
+            {
+                sb.AppendLine(string.Format(ci, "| 最大偏差 | (未提供) | ≤{0:F2}° | ⚠ 待补 |", sup == null ? 0.05 : sup.ToleranceDegB));
+            }
+            sb.AppendLine();
+
+            // ── 5. Step 0C 航向 ──
+            sb.AppendLine("## 5. Step 0C 航向 ψ_offset");
+            sb.AppendLine();
+            sb.AppendLine("| 参数 | 值 | 判据 | 结果 |");
+            sb.AppendLine("|------|----|------|------|");
+            sb.AppendLine(string.Format(ci, "| α_board（板真方位） | {0:F2}° | — | — |", cfg.AlphaBoard));
+            sb.AppendLine(string.Format(ci, "| 磁偏角 D（出厂标称） | {0:F4}° | 东偏为正 | — |", cfg.MagneticDeclination));
+            sb.AppendLine(string.Format(ci, "| ψ_offset | {0:F4}° | 残差 <{1:F1}° | — |", cfg.PsiOffset, sup == null ? 0.1 : sup.ToleranceDegC));
+            if (sup != null && sup.HeadingResidualDeg >= 0)
+            {
+                sb.AppendLine(string.Format(ci, "| 方位数 / 残差 | {0} / {1:F4}° | ≥3 / <{2:F1}° | {3} |",
+                    sup.AzimuthCount, sup.HeadingResidualDeg, sup.ToleranceDegC,
+                    Mark(sup.AzimuthCount >= 3 && sup.HeadingResidualDeg < sup.ToleranceDegC)));
+            }
+            else
+            {
+                sb.AppendLine(string.Format(ci, "| 方位数 / 残差 | (未提供) | ≥3 / <{0:F1}° | ⚠ 待补 |", sup == null ? 0.1 : sup.ToleranceDegC));
+            }
+            sb.AppendLine();
+
+            // ── 6. Step 0D 综合验证 ──
+            sb.AppendLine("## 6. Step 0D 综合验证（PnP 闭合 + 旋转不变性）");
             sb.AppendLine();
             sb.AppendLine("| 指标 | 值 | 判据 | 结果 |");
             sb.AppendLine("|------|----|------|------|");
             if (d != null)
             {
                 sb.AppendLine(string.Format(ci, "| 旋转一致性 σ_rot | {0:F3} mm | <0.3 mm | {1} |", d.SigmaRot_mm, Mark(d.SigmaRot_mm < 0.3)));
-                sb.AppendLine(string.Format(ci, "| 闭合 max / 均值 | {0:F3} / {1:F3} mm | <0.5 / <0.3 mm | {2} |",
+                sb.AppendLine(string.Format(ci, "| 闭合偏差 max / 均值 | {0:F3} / {1:F3} mm | <0.5 / <0.3 mm | {2} |",
                     d.ClosureMax_mm, d.ClosureMean_mm, Mark(d.ClosureMax_mm < 0.5 && d.ClosureMean_mm < 0.3)));
                 sb.AppendLine(string.Format(ci, "| 预测最终误差 | {0:F3} mm | <1 mm | {1} |", d.PredictedErr_mm, Mark(d.PredictedErr_mm < 1.0)));
                 sb.AppendLine(string.Format(ci, "| **放行** | | 以上全通过 | **{0}** |", d.Passed ? "PASS ✓" : "FAIL ✗"));
@@ -83,19 +152,33 @@ namespace CalibrationEngine
                     sb.AppendLine();
                 }
             }
-            else sb.AppendLine("| (无 0D 结果) | | | |");
+            else
+            {
+                sb.AppendLine("| (无 0D 结果) | | | ⚠ 待补 |");
+                sb.AppendLine();
+            }
+            sb.AppendLine("> 逐帧真值、闭合、磁航向误差曲线存档于 `device_info/<DeviceId>/factory_verification/`。");
             sb.AppendLine();
 
-            sb.AppendLine("## 6. 配置校验");
+            // ── 7. 配置文件校验 ──
+            sb.AppendLine("## 7. 配置文件校验");
             sb.AppendLine();
-            sb.AppendLine(string.Format(ci, "- 内参齐全: {0}", cfg.Fx > 0 && cfg.Fy > 0 ? "✓" : "✗"));
-            sb.AppendLine(string.Format(ci, "- 安装角/航向/磁偏角: δ={0:F4}/{1:F4}°, ψ={2:F4}°, D={3:F4}°", cfg.DeltaPitch, cfg.DeltaRoll, cfg.PsiOffset, cfg.MagneticDeclination));
-            sb.AppendLine(string.Format(ci, "- HeightH = {0:F1} mm {1}", cfg.HeightH, cfg.HeightH > 0 ? "" : "（出厂为 0，现场测量后由 dsat 导入面板录入）"));
+            sb.AppendLine("产出 `calibration_config.json`（扁平结构，与 dsat 后处理一致）。");
+            sb.AppendLine();
+            bool okIntr = cfg.Fx > 0 && cfg.Fy > 0 && cfg.Cx > 0 && cfg.Cy > 0;
+            sb.AppendLine(string.Format(ci, "- [{0}] 内参 Fx/Fy/Cx/Cy 顶层齐全", okIntr ? "x" : " "));
+            sb.AppendLine(string.Format(ci, "- [{0}] δ_pitch/δ_roll、PsiOffset、MagneticDeclination 齐全",
+                okIntr ? "x" : " "));
+            sb.AppendLine(string.Format(ci, "- [{0}] HeightH=0（现场测量后由 dsat 导入面板录入）", cfg.HeightH <= 0 ? "x" : " "));
+            sb.AppendLine(string.Format(ci, "- [{0}] GThreshold/OmegaThreshold/MinStableFrames 默认 0.005/0.3/3",
+                (Math.Abs(cfg.GThreshold - 0.005) < 1e-9 && Math.Abs(cfg.OmegaThreshold - 0.3) < 1e-9 && cfg.MinStableFrames == 3) ? "x" : " "));
             sb.AppendLine();
 
-            sb.AppendLine("## 7. 结论与签署");
+            // ── 8. 结论与签署 ──
+            sb.AppendLine("## 8. 结论与签署");
             sb.AppendLine();
-            sb.AppendLine(string.Format(ci, "综合结论：{0}", d != null && d.Passed ? "□ 合格放行（0D PASS）" : "□ 合格放行　□ 不合格"));
+            bool released = d != null && d.Passed;
+            sb.AppendLine(string.Format(ci, "综合结论：{0}", released ? "☑ 合格放行　☐ 不合格" : "☐ 合格放行　☑ 不合格"));
             sb.AppendLine();
             sb.AppendLine("| 角色 | 签名 | 日期 |");
             sb.AppendLine("|------|------|------|");
@@ -103,12 +186,15 @@ namespace CalibrationEngine
             sb.AppendLine("| 复核 | | |");
             sb.AppendLine("| 质量 | | |");
             sb.AppendLine();
-            sb.AppendLine("## 8. 现场使用须知");
+
+            // ── 9. 现场使用须知 ──
+            sb.AppendLine("## 9. 现场使用须知（随机附）");
             sb.AppendLine();
-            sb.AppendLine("1. dsat『导入出厂校准 / 现场参数(H·D)』导入本配置。");
-            sb.AppendLine("2. **每次架站必须现场测量并录入 H**，否则后处理偏移为 0。");
-            sb.AppendLine("3. 按测站确认磁偏角 D；磁扰现场可执行 0C 航向现场校核（模式 A）。");
-            sb.AppendLine("4. 0A 内参 / 0B 安装角为出厂只读项，重标须返厂。");
+            sb.AppendLine("1. dsat 主界面『导入出厂校准 / 现场参数(H·D)』导入本配置。");
+            sb.AppendLine("2. **每次架站必须现场测量并录入 H**（相机到地面高度，mm），否则后处理偏移结果为 0。");
+            sb.AppendLine("3. 按测站录入/确认磁偏角 D；磁扰现场可执行 0C 航向现场校核（模式 A）。");
+            sb.AppendLine("4. 0A 内参 / 0B 安装角为出厂只读项；如需重标须返厂用校准台重做并重新导入。");
+            sb.AppendLine();
 
             return sb.ToString();
         }
