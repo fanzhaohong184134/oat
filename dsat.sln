@@ -1,4 +1,4 @@
-﻿
+
 Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 16
 VisualStudioVersion = 16.0.36324.18
@@ -12,6 +12,8 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MountingCalibrationApp", "DataProcessing\Calibration\MountingCalibrationApp\MountingCalibrationApp.csproj", "{A1B2C3D4-1111-2222-3333-777788889999}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PostProcessingApp", "DataProcessing\PostProcessing\PostProcessingApp\PostProcessingApp.csproj", "{A1B2C3D4-1111-2222-3333-666677778888}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "dsat_adj", "dsat_adj\dsat_adj.csproj", "{A9B8C7D6-5E4F-4A3B-8C2D-1E0F9A8B7C65}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -51,6 +53,18 @@ Global
 		{A1B2C3D4-1111-2222-3333-666677778888}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{A1B2C3D4-1111-2222-3333-666677778888}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{A1B2C3D4-1111-2222-3333-666677778888}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A9B8C7D6-5E4F-4A3B-8C2D-1E0F9A8B7C65}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A9B8C7D6-5E4F-4A3B-8C2D-1E0F9A8B7C65}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A9B8C7D6-5E4F-4A3B-8C2D-1E0F9A8B7C65}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{A9B8C7D6-5E4F-4A3B-8C2D-1E0F9A8B7C65}.Debug|x64.Build.0 = Debug|Any CPU
+		{A9B8C7D6-5E4F-4A3B-8C2D-1E0F9A8B7C65}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{A9B8C7D6-5E4F-4A3B-8C2D-1E0F9A8B7C65}.Debug|x86.Build.0 = Debug|Any CPU
+		{A9B8C7D6-5E4F-4A3B-8C2D-1E0F9A8B7C65}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A9B8C7D6-5E4F-4A3B-8C2D-1E0F9A8B7C65}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A9B8C7D6-5E4F-4A3B-8C2D-1E0F9A8B7C65}.Release|x64.ActiveCfg = Release|Any CPU
+		{A9B8C7D6-5E4F-4A3B-8C2D-1E0F9A8B7C65}.Release|x64.Build.0 = Release|Any CPU
+		{A9B8C7D6-5E4F-4A3B-8C2D-1E0F9A8B7C65}.Release|x86.ActiveCfg = Release|Any CPU
+		{A9B8C7D6-5E4F-4A3B-8C2D-1E0F9A8B7C65}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

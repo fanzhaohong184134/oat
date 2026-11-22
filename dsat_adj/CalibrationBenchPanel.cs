@@ -1,0 +1,709 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Windows.Forms;
+using CalibrationBench.UI;
+using CalibrationBench.UI.Acquisition;
+
+namespace dsat_adj
+{
+    /// <summary>
+    /// 校准台工作区面板。
+    /// 集成 CalibrationBench 的采集编排(0B/0C/0D)与四步解算，并支持
+    /// 「生成设备出厂校准报告」。解算与报告均由 CalibrationEngine.exe 进程执行(仅进程边界)。
+    /// </summary>
+    public sealed class CalibrationBenchPanel : UserControl
+    {
+        private static readonly Color ThemeAppBackground = Color.FromArgb(233, 238, 236);
+        private static readonly Color ThemePanelBackground = Color.FromArgb(248, 250, 247);
+        private static readonly Color ThemeTitle = Color.FromArgb(30, 56, 77);
+        private static readonly Color ThemeText = Color.FromArgb(35, 52, 64);
+        private static readonly Color ThemeButton = Color.FromArgb(48, 94, 127);
+        private static readonly Color ThemeButtonHover = Color.FromArgb(62, 112, 148);
+        private static readonly Color ThemeAccentButton = Color.FromArgb(190, 96, 28);
+        private static readonly Color ThemeBorder = Color.FromArgb(102, 124, 143);
+        private static readonly Color ThemeInputBack = Color.FromArgb(254, 255, 252);
+
+        // 设备与路径
+        private readonly TextBox _deviceId = new TextBox();
+        private readonly TextBox _deviceRoot = new TextBox();
+        private readonly TextBox _enginePath = new TextBox();
+        private readonly TextBox _configPath = new TextBox();
+
+        // 采集参数
+        private readonly NumericUpDown _azStep = new NumericUpDown();
+        private readonly NumericUpDown _azCount = new NumericUpDown();
+        private readonly NumericUpDown _framesPerAz = new NumericUpDown();
+        private readonly NumericUpDown _settleSec = new NumericUpDown();
+        private readonly ComboBox _dataSource = new ComboBox();
+        private readonly TextBox _stagePort = new TextBox();
+        private readonly NumericUpDown _manualAz = new NumericUpDown();
+
+        // 日志与状态
+        private readonly RichTextBox _log = new RichTextBox();
+        private readonly Label _status = new Label();
+
+        private ManualAcquisition _manual;
+
+        public CalibrationBenchPanel()
+        {
+            Dock = DockStyle.Fill;
+            BackColor = ThemeAppBackground;
+            Font = new Font("Microsoft YaHei UI", 9.75F, FontStyle.Regular, GraphicsUnit.Point);
+            BuildUi();
+            AutoDetectPaths();
+        }
+
+        // ── 界面构建 ──
+
+        private void BuildUi()
+        {
+            var root = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 1,
+                RowCount = 3,
+                Padding = new Padding(8),
+                BackColor = ThemeAppBackground
+            };
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            Controls.Add(root);
+
+            var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = ThemeAppBackground };
+            root.Controls.Add(scroll, 0, 0);
+
+            int y = 6;
+
+            // ── 1. 设备与路径 ──
+            var grpPaths = CreateGroupBox("设备与路径");
+            grpPaths.Location = new Point(4, y);
+            grpPaths.Width = 940;
+            grpPaths.Height = 132;
+            scroll.Controls.Add(grpPaths);
+
+            AddLabeled(grpPaths, "设备编号", _deviceId, 12, 22, "AT1");
+            AddLabeled(grpPaths, "设备根目录(device_info 上级)", _deviceRoot, 12, 48, "");
+            AddLabeled(grpPaths, "校准引擎(CalibrationEngine.exe)", _enginePath, 12, 74, "");
+            AddLabeled(grpPaths, "配置文件(calibration_config.json)", _configPath, 12, 100, "");
+
+            y += 140;
+
+            // ── 2. 校准步骤 ──
+            var grpSteps = CreateGroupBox("校准步骤(选择输入 JSON 并执行)");
+            grpSteps.Location = new Point(4, y);
+            grpSteps.Width = 940;
+            grpSteps.Height = 100;
+            scroll.Controls.Add(grpSteps);
+
+            AddStepButton(grpSteps, "Step 0A 相机内参", "0A", 12);
+            AddStepButton(grpSteps, "Step 0B 安装角", "0B", 232);
+            AddStepButton(grpSteps, "Step 0C 航向", "0C", 452);
+            AddStepButton(grpSteps, "Step 0D 综合验证", "0D", 672);
+
+            var bReport = CreateButton("生成设备出厂校准报告", 200, true);
+            bReport.Location = new Point(672, 58);
+            bReport.Height = 26;
+            bReport.Click += (s, e) => RunReport();
+            grpSteps.Controls.Add(bReport);
+
+            var tip = new Label
+            {
+                Left = 12,
+                Top = 58,
+                Width = 640,
+                Height = 32,
+                Text = "0A/0B/0C 合格后写入 calibration_config.json；0D 生成放行结果并自动产出报告。\n" +
+                       "『生成设备出厂校准报告』按已归档的 0D 结果重新出报告，不重算。"
+            };
+            grpSteps.Controls.Add(tip);
+
+            y += 108;
+
+            // ── 3. 采集编排 ──
+            var grpAcq = CreateGroupBox("采集编排(数据源可切换：模拟 / 真实驱动)");
+            grpAcq.Location = new Point(4, y);
+            grpAcq.Width = 940;
+            grpAcq.Height = 104;
+            scroll.Controls.Add(grpAcq);
+
+            AddNumeric(grpAcq, "方位间隔°", _azStep, 45, 5, 90, 12, 22);
+            AddNumeric(grpAcq, "方位数", _azCount, 8, 3, 24, 172, 22);
+            AddNumeric(grpAcq, "每方位帧数", _framesPerAz, 25, 1, 200, 312, 22);
+            AddNumeric(grpAcq, "稳定秒", _settleSec, 1, 0, 60, 492, 22);
+
+            var bMount = CreateButton("采集 0B(静止)", 120, false);
+            bMount.Location = new Point(612, 18);
+            bMount.Height = 28;
+            bMount.Click += (s, e) => RunAcquireMounting();
+            grpAcq.Controls.Add(bMount);
+
+            var bRot = CreateButton("采集 0C/0D(多方位)", 130, false);
+            bRot.Location = new Point(740, 18);
+            bRot.Height = 28;
+            bRot.Click += (s, e) => RunAcquireRotation();
+            grpAcq.Controls.Add(bRot);
+
+            var lbSrc = new Label { Left = 12, Top = 60, Width = 52, Text = "数据源" };
+            _dataSource.Left = 68; _dataSource.Top = 57; _dataSource.Width = 130;
+            _dataSource.DropDownStyle = ComboBoxStyle.DropDownList;
+            _dataSource.Items.AddRange(new object[] { "模拟(无硬件)", "真实(硬件驱动)" });
+            _dataSource.SelectedIndex = 0;
+
+            var lbPort = new Label { Left = 210, Top = 60, Width = 84, Text = "旋转台串口" };
+            _stagePort.Left = 296; _stagePort.Top = 57; _stagePort.Width = 80; _stagePort.Text = "COM3";
+
+            var atip = new Label
+            {
+                Left = 392, Top = 56, Width = 380, Height = 34,
+                Text = "真实模式需实现相机/PnP/IMU 驱动(见 Acquisition/Real)；旋转台为串口可用实现。"
+            };
+
+            var bSelfTest = CreateButton("连接自检", 110, false);
+            bSelfTest.Location = new Point(782, 56);
+            bSelfTest.Height = 26;
+            bSelfTest.Click += (s, e) => RunSelfTest();
+
+            grpAcq.Controls.Add(lbSrc); grpAcq.Controls.Add(_dataSource);
+            grpAcq.Controls.Add(lbPort); grpAcq.Controls.Add(_stagePort);
+            grpAcq.Controls.Add(atip); grpAcq.Controls.Add(bSelfTest);
+
+            y += 112;
+
+            // ── 4. 手动挪位采样 ──
+            var grpMan = CreateGroupBox("手动挪位采样(无旋转台：人工转/挪到各位置逐站触发)");
+            grpMan.Location = new Point(4, y);
+            grpMan.Width = 940;
+            grpMan.Height = 92;
+            scroll.Controls.Add(grpMan);
+
+            var lbMa = new Label { Left = 16, Top = 26, Width = 64, Text = "名义方位°" };
+            _manualAz.Left = 84; _manualAz.Top = 23; _manualAz.Width = 60;
+            _manualAz.Minimum = 0; _manualAz.Maximum = 360; _manualAz.Value = 0;
+
+            var bStation = CreateButton("采集本站(0C/0D)", 130, false);
+            bStation.Location = new Point(156, 19); bStation.Height = 28;
+            bStation.Click += (s, e) => ManualStation();
+
+            var bManMount = CreateButton("追加0B(静止)", 110, false);
+            bManMount.Location = new Point(292, 19); bManMount.Height = 28;
+            bManMount.Click += (s, e) => ManualMounting();
+
+            var bGenCD = CreateButton("生成0C/0D", 100, false);
+            bGenCD.Location = new Point(408, 19); bGenCD.Height = 28;
+            bGenCD.Click += (s, e) => ManualSaveRotation();
+
+            var bGenB = CreateButton("生成0B", 80, false);
+            bGenB.Location = new Point(514, 19); bGenB.Height = 28;
+            bGenB.Click += (s, e) => ManualSaveMounting();
+
+            var bReset = CreateButton("重置会话", 90, false);
+            bReset.Location = new Point(600, 19); bReset.Height = 28;
+            bReset.Click += (s, e) => ManualReset();
+
+            grpMan.Controls.Add(lbMa); grpMan.Controls.Add(_manualAz);
+            grpMan.Controls.Add(bStation); grpMan.Controls.Add(bManMount);
+            grpMan.Controls.Add(bGenCD); grpMan.Controls.Add(bGenB); grpMan.Controls.Add(bReset);
+
+            var mtip = new Label
+            {
+                Left = 16, Top = 54, Width = 900, Height = 28,
+                Text = "每采一站站数+1(每站取『每方位帧数』帧)；转到下一方位改『名义方位』再采；采够后生成 JSON，用上方步骤按钮执行。"
+            };
+            grpMan.Controls.Add(mtip);
+
+            // ── 状态与日志 ──
+            _status.Dock = DockStyle.Fill;
+            _status.Height = 22;
+            _status.Text = "就绪";
+            _status.ForeColor = Color.DimGray;
+            root.Controls.Add(_status, 0, 1);
+
+            _log.Dock = DockStyle.Fill;
+            _log.ReadOnly = true;
+            _log.BackColor = Color.White;
+            _log.Font = new Font("Consolas", 9f);
+            root.Controls.Add(_log, 0, 2);
+        }
+
+        private void AddLabeled(Control parent, string caption, TextBox tb, int x, int top, string def)
+        {
+            var lb = new Label { Left = x, Top = top, Width = 190, Text = caption, ForeColor = ThemeText };
+            parent.Controls.Add(lb);
+            tb.Left = x + 196; tb.Top = top - 3; tb.Width = 560; tb.Text = def;
+            tb.BorderStyle = BorderStyle.FixedSingle;
+            tb.BackColor = ThemeInputBack;
+            tb.ForeColor = ThemeText;
+            parent.Controls.Add(tb);
+        }
+
+        private void AddStepButton(Control parent, string text, string step, int left)
+        {
+            var b = CreateButton(text, 200, false);
+            b.Location = new Point(left, 20);
+            b.Height = 30;
+            b.Click += (s, e) => RunStep(step);
+            parent.Controls.Add(b);
+        }
+
+        private void AddNumeric(Control parent, string cap, NumericUpDown nud, decimal val, decimal min, decimal max, int left, int top)
+        {
+            var lb = new Label { Left = left, Top = top + 2, Width = 64, Text = cap, ForeColor = ThemeText };
+            nud.Left = left + 66; nud.Top = top; nud.Width = 56;
+            nud.Minimum = min; nud.Maximum = max; nud.Value = val; nud.DecimalPlaces = 0;
+            parent.Controls.Add(lb); parent.Controls.Add(nud);
+        }
+
+        private GroupBox CreateGroupBox(string title)
+        {
+            var gb = new GroupBox
+            {
+                Text = title,
+                BackColor = ThemePanelBackground,
+                ForeColor = ThemeTitle,
+                Font = new Font("Microsoft YaHei UI", 10F, FontStyle.Bold, GraphicsUnit.Point)
+            };
+            gb.Paint += GroupBoxHeader_Paint;
+            return gb;
+        }
+
+        private void GroupBoxHeader_Paint(object sender, PaintEventArgs e)
+        {
+            GroupBox gb = (GroupBox)sender;
+            e.Graphics.Clear(gb.BackColor);
+            Size textSize = TextRenderer.MeasureText(gb.Text, gb.Font);
+            int textLeft = (gb.Width - textSize.Width) / 2;
+            int borderTop = (textSize.Height / 2) + 2;
+            using (Pen pen = new Pen(ThemeBorder, 2F))
+            {
+                e.Graphics.DrawLine(pen, 1, borderTop, textLeft - 6, borderTop);
+                e.Graphics.DrawLine(pen, textLeft + textSize.Width + 6, borderTop, gb.Width - 2, borderTop);
+                e.Graphics.DrawLine(pen, 1, borderTop, 1, gb.Height - 2);
+                e.Graphics.DrawLine(pen, gb.Width - 2, borderTop, gb.Width - 2, gb.Height - 2);
+                e.Graphics.DrawLine(pen, 1, gb.Height - 2, gb.Width - 2, gb.Height - 2);
+            }
+            using (Font boldFont = new Font(gb.Font, FontStyle.Bold))
+            {
+                TextRenderer.DrawText(e.Graphics, gb.Text, boldFont,
+                    new Rectangle(textLeft, 0, textSize.Width, textSize.Height),
+                    ThemeTitle, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            }
+        }
+
+        private Button CreateButton(string text, int width, bool accent)
+        {
+            var btn = new Button { Text = text, Width = width, UseVisualStyleBackColor = false };
+            btn.FlatStyle = FlatStyle.Flat;
+            btn.FlatAppearance.BorderSize = 1;
+            btn.FlatAppearance.BorderColor = ThemeBorder;
+            btn.BackColor = accent ? ThemeAccentButton : ThemeButton;
+            btn.ForeColor = Color.White;
+            btn.Font = new Font("Microsoft YaHei UI", 9.5F, FontStyle.Bold, GraphicsUnit.Point);
+            btn.FlatAppearance.MouseOverBackColor = accent ? Color.FromArgb(212, 115, 44) : ThemeButtonHover;
+            btn.FlatAppearance.MouseDownBackColor = accent ? Color.FromArgb(165, 82, 22) : Color.FromArgb(42, 81, 110);
+            return btn;
+        }
+
+        // ── 路径与设置 ──
+
+        private void AutoDetectPaths()
+        {
+            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+            string eng = Path.Combine(baseDir, "CalibrationEngine.exe");
+            if (!File.Exists(eng))
+            {
+                // 引擎可能在仓库根或 CalibrationEngine 输出目录
+                string[] candidates =
+                {
+                    Path.Combine(baseDir, "CalibrationEngine.exe"),
+                    Path.Combine(baseDir, "CalibrationEngine", "CalibrationEngine.exe"),
+                    Path.GetFullPath(Path.Combine(baseDir, "..", "..", "CalibrationBench", "CalibrationEngine", "bin", "Release", "CalibrationEngine.exe"))
+                };
+                foreach (var c in candidates) { if (File.Exists(c)) { eng = c; break; } }
+            }
+            if (File.Exists(eng)) _enginePath.Text = eng;
+            _deviceRoot.Text = baseDir.TrimEnd('\\');
+            AutoConfigFromRoot();
+        }
+
+        private void AutoConfigFromRoot()
+        {
+            if (!string.IsNullOrEmpty(_deviceRoot.Text))
+                _configPath.Text = Path.Combine(_deviceRoot.Text, "calibration_config.json");
+        }
+
+        private AcquisitionSettings BuildSettings()
+        {
+            return new AcquisitionSettings
+            {
+                DeviceId = _deviceId.Text,
+                AzimuthStepDeg = (double)_azStep.Value,
+                AzimuthCount = (int)_azCount.Value,
+                FramesPerAzimuth = (int)_framesPerAz.Value,
+                SettleSeconds = (double)_settleSec.Value,
+                MountingFrames = (int)_framesPerAz.Value
+            };
+        }
+
+        private string AcqDir()
+        {
+            string root = string.IsNullOrEmpty(_deviceRoot.Text) ? AppDomain.CurrentDomain.BaseDirectory : _deviceRoot.Text;
+            string dir = Path.Combine(root, "acquired");
+            Directory.CreateDirectory(dir);
+            return dir;
+        }
+
+        private ISceneCapture MakeScene(AcquisitionSettings s)
+        {
+            if (_dataSource.SelectedIndex == 1)
+            {
+                var k = ConfigLoader.LoadIntrinsics(_configPath.Text);
+                if (k != null)
+                    Log(string.Format("数据源=真实：内参取自 config (fx={0:F1}, cx={1:F1})", k.Fx, k.Cx), Color.DimGray);
+                else
+                {
+                    k = s.SimIntrinsics();
+                    Log("警告：未从 config 读到内参，暂用占位内参，请先完成 Step 0A。", Color.DarkOrange);
+                }
+                return new CalibrationBench.UI.Acquisition.Real.RealSceneCapture(
+                    new CalibrationBench.UI.Acquisition.Real.IndustrialCameraSource(),
+                    new CalibrationBench.UI.Acquisition.Real.OpenCvCharucoPnpSolver(),
+                    new CalibrationBench.UI.Acquisition.Real.Bwt901ImuSource(),
+                    k);
+            }
+            return new SimulatedBench(s);
+        }
+
+        private IRotaryStage MakeStage(AcquisitionSettings s, ISceneCapture scene)
+        {
+            if (_dataSource.SelectedIndex == 1)
+            {
+                Log("旋转台串口 " + _stagePort.Text + "(可用实现)。", Color.DimGray);
+                return new CalibrationBench.UI.Acquisition.Real.RealRotaryStage(_stagePort.Text);
+            }
+            return (IRotaryStage)scene;
+        }
+
+        // ── 四步执行 ──
+
+        private void RunStep(string step)
+        {
+            try
+            {
+                using (var d = new OpenFileDialog { Filter = "JSON|*.json", Title = "选择 " + step + " 输入 JSON" })
+                {
+                    if (d.ShowDialog() != DialogResult.OK) return;
+                    string input = d.FileName;
+                    string outDir = Path.Combine(Path.GetDirectoryName(input), "output");
+                    Directory.CreateDirectory(outDir);
+                    string output = Path.Combine(outDir, step + "_output.json");
+
+                    var runner = new EngineRunner(_enginePath.Text);
+                    Log("▶ 执行 " + step + " ...", Color.Black);
+                    var r = runner.Run(step, input, output, _configPath.Text, _deviceRoot.Text, _deviceId.Text);
+
+                    if (!string.IsNullOrWhiteSpace(r.StdOut)) Log(r.StdOut.TrimEnd(), Color.Black);
+                    if (!string.IsNullOrWhiteSpace(r.StdErr)) Log(r.StdErr.TrimEnd(), Color.Firebrick);
+
+                    if (r.ExitCode == 0) { SetStatus(step + " 合格", Color.Green); Log("✔ 合格，输出: " + output, Color.Green); }
+                    else if (r.ExitCode == 2) { SetStatus(step + " 未通过判据", Color.DarkOrange); Log("✖ 未通过判据，输出: " + output, Color.DarkOrange); }
+                    else { SetStatus(step + " 执行错误", Color.Firebrick); Log("✖ 执行错误(退出码 " + r.ExitCode + ")", Color.Firebrick); }
+                    Log("", Color.Black);
+                }
+            }
+            catch (Exception ex)
+            {
+                SetStatus("异常: " + ex.Message, Color.Firebrick);
+                Log("异常: " + ex.Message, Color.Firebrick);
+            }
+        }
+
+        // ── 生成出厂校准报告 ──
+
+        /// <summary>
+        /// 生成设备出厂校准报告：定位 device_info/&lt;设备号&gt;/factory_verification/output 下
+        /// 最新的 0D 输出 JSON，调用引擎 REPORT 步骤重新生成报告（不重算 0D）。
+        /// </summary>
+        public void RunReportFromUi()
+        {
+            RunReport();
+        }
+
+        private void RunReport()
+        {
+            try
+            {
+                string root = string.IsNullOrEmpty(_deviceRoot.Text) ? AppDomain.CurrentDomain.BaseDirectory : _deviceRoot.Text;
+                string id = string.IsNullOrWhiteSpace(_deviceId.Text) ? "AT1" : _deviceId.Text.Trim();
+                string outDir = Path.Combine(root, "device_info", id, "factory_verification", "output");
+
+                string zeroD = FindLatestFile(outDir, "0D_output_", ".json");
+                if (zeroD == null)
+                {
+                    // 兜底：扫描 device_info 下所有设备
+                    string deviceInfoRoot = Path.Combine(root, "device_info");
+                    if (Directory.Exists(deviceInfoRoot))
+                    {
+                        string[] all = Directory.GetFiles(deviceInfoRoot, "0D_output_*.json", SearchOption.AllDirectories);
+                        zeroD = PickLatest(all);
+                    }
+                }
+
+                if (zeroD == null)
+                {
+                    SetStatus("未找到 0D 结果", Color.DarkOrange);
+                    Log("未找到 0D 输出(先执行 Step 0D 生成)。查找目录: " + outDir, Color.DarkOrange);
+                    MessageBox.Show("未找到 0D 结果文件。\n请先执行 Step 0D 综合验证，或检查设备编号是否正确。\n\n查找目录:\n" + outDir,
+                        "生成出厂报告", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
+                Log("▶ 生成出厂校准报告（源: " + Path.GetFileName(zeroD) + "） ...", Color.Black);
+
+                var runner = new EngineRunner(_enginePath.Text);
+                // REPORT 步骤：输入为 0D 输出，输出由引擎写到 device_info/<id>/factory_verification/output
+                var r = runner.RunReport(zeroD, _configPath.Text, _deviceRoot.Text, id);
+
+                if (!string.IsNullOrWhiteSpace(r.StdOut)) Log(r.StdOut.TrimEnd(), Color.Black);
+                if (!string.IsNullOrWhiteSpace(r.StdErr)) Log(r.StdErr.TrimEnd(), Color.Firebrick);
+
+                string reportPath = ExtractReportPath(r.StdOut);
+                if (r.ExitCode == 0 && !string.IsNullOrEmpty(reportPath))
+                {
+                    SetStatus("出厂报告已生成", Color.Green);
+                    Log("✔ 出厂报告: " + reportPath, Color.Green);
+                    var ans = MessageBox.Show("出厂校准报告已生成：\n\n" + reportPath + "\n\n是否立即打开？",
+                        "生成出厂报告", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+                    if (ans == DialogResult.Yes)
+                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(reportPath) { UseShellExecute = true });
+                }
+                else if (r.ExitCode == 2)
+                {
+                    SetStatus("报告已生成但 0D 未放行", Color.DarkOrange);
+                    Log("⚠ 0D 未通过放行判据，报告已生成供复核。", Color.DarkOrange);
+                    if (!string.IsNullOrEmpty(reportPath))
+                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(reportPath) { UseShellExecute = true });
+                }
+                else
+                {
+                    SetStatus("报告生成失败", Color.Firebrick);
+                    Log("✖ 报告生成失败(退出码 " + r.ExitCode + ")", Color.Firebrick);
+                }
+                Log("", Color.Black);
+            }
+            catch (Exception ex)
+            {
+                SetStatus("报告生成异常: " + ex.Message, Color.Firebrick);
+                Log("异常: " + ex.Message, Color.Firebrick);
+            }
+        }
+
+        private static string ExtractReportPath(string stdout)
+        {
+            if (string.IsNullOrEmpty(stdout)) return null;
+            foreach (var line in stdout.Split('\n'))
+            {
+                string t = line.Trim();
+                if (t.StartsWith("出厂报告:"))
+                    return t.Substring("出厂报告:".Length).Trim();
+            }
+            return null;
+        }
+
+        private static string FindLatestFile(string dir, string prefix, string suffix)
+        {
+            if (!Directory.Exists(dir)) return null;
+            return PickLatest(Directory.GetFiles(dir, prefix + "*" + suffix));
+        }
+
+        private static string PickLatest(string[] files)
+        {
+            string latest = null; DateTime best = DateTime.MinValue;
+            foreach (var f in files)
+            {
+                var t = File.GetLastWriteTime(f);
+                if (t > best) { best = t; latest = f; }
+            }
+            return latest;
+        }
+
+        // ── 采集 ──
+
+        private void RunAcquireMounting()
+        {
+            try
+            {
+                var s = BuildSettings();
+                IRotaryStage stage; ISceneCapture scene;
+                MakeBench(s, out stage, out scene);
+                var orch = new AcquisitionOrchestrator(stage, scene, m => Log(m, Color.Black));
+                Log("▶ 采集 0B(静止多帧) ...", Color.Black);
+                string path = orch.AcquireMounting(s, AcqDir());
+                SetStatus("0B 采集完成", Color.Green);
+                Log("✔ 0B 输入已生成：" + path + "  → 点『Step 0B』选它执行", Color.Green);
+                Log("", Color.Black);
+            }
+            catch (Exception ex)
+            {
+                SetStatus("采集异常: " + ex.Message, Color.Firebrick);
+                Log("采集异常: " + ex.Message, Color.Firebrick); Log("", Color.Black);
+            }
+        }
+
+        private void RunAcquireRotation()
+        {
+            try
+            {
+                var s = BuildSettings();
+                IRotaryStage stage; ISceneCapture scene;
+                MakeBench(s, out stage, out scene);
+                var orch = new AcquisitionOrchestrator(stage, scene, m => Log(m, Color.Black));
+                Log("▶ 采集 0C/0D(多方位 step-and-stare) ...", Color.Black);
+                string p0c, p0d;
+                orch.AcquireRotation(s, AcqDir(), out p0c, out p0d);
+                SetStatus("0C/0D 采集完成", Color.Green);
+                Log("✔ 0C 输入：" + p0c, Color.Green);
+                Log("✔ 0D 输入：" + p0d, Color.Green);
+                Log("→ 依次点『Step 0C』『Step 0D』选对应文件执行", Color.Green);
+                Log("", Color.Black);
+            }
+            catch (Exception ex)
+            {
+                SetStatus("采集异常: " + ex.Message, Color.Firebrick);
+                Log("采集异常: " + ex.Message, Color.Firebrick); Log("", Color.Black);
+            }
+        }
+
+        private void MakeBench(AcquisitionSettings s, out IRotaryStage stage, out ISceneCapture scene)
+        {
+            scene = MakeScene(s);
+            stage = MakeStage(s, scene);
+        }
+
+        // ── 手动挪位采样 ──
+
+        private void EnsureManual()
+        {
+            if (_manual == null)
+            {
+                var s = BuildSettings();
+                _manual = new ManualAcquisition(MakeScene(s), s, m => Log(m, Color.Black));
+                Log("▶ 新建手动采样会话。", Color.Black);
+            }
+        }
+
+        private void ManualStation()
+        {
+            try
+            {
+                EnsureManual();
+                _manual.CaptureStation((double)_manualAz.Value, (int)_framesPerAz.Value);
+                SetStatus("手动站数 " + _manual.StationCount, Color.Green);
+            }
+            catch (Exception ex)
+            {
+                SetStatus("采集异常: " + ex.Message, Color.Firebrick);
+                Log("异常: " + ex.Message, Color.Firebrick);
+            }
+        }
+
+        private void ManualMounting()
+        {
+            try
+            {
+                EnsureManual();
+                _manual.CaptureMounting((int)_framesPerAz.Value);
+                SetStatus("0B 累计 " + _manual.MountingFrameCount + " 帧", Color.Green);
+            }
+            catch (Exception ex)
+            {
+                SetStatus("采集异常: " + ex.Message, Color.Firebrick);
+                Log("异常: " + ex.Message, Color.Firebrick);
+            }
+        }
+
+        private void ManualSaveRotation()
+        {
+            if (_manual == null || _manual.StationCount == 0)
+            {
+                SetStatus("尚无手动站点", Color.DarkOrange);
+                Log("请先『采集本站(0C/0D)』至少 3 站。", Color.DarkOrange);
+                return;
+            }
+            string p0c, p0d;
+            _manual.SaveRotation(AcqDir(), out p0c, out p0d);
+            SetStatus("已生成 0C/0D(" + _manual.StationCount + " 站)", Color.Green);
+            Log("✔ 0C 输入：" + p0c, Color.Green);
+            Log("✔ 0D 输入：" + p0d, Color.Green);
+            Log("→ 用『Step 0C』『Step 0D』选对应文件执行", Color.Green); Log("", Color.Black);
+        }
+
+        private void ManualSaveMounting()
+        {
+            if (_manual == null || _manual.MountingFrameCount == 0)
+            {
+                SetStatus("尚无 0B 帧", Color.DarkOrange);
+                Log("请先『追加0B(静止)』。", Color.DarkOrange);
+                return;
+            }
+            string p = _manual.SaveMounting(AcqDir());
+            SetStatus("已生成 0B(" + _manual.MountingFrameCount + " 帧)", Color.Green);
+            Log("✔ 0B 输入：" + p + "  → 点『Step 0B』执行", Color.Green); Log("", Color.Black);
+        }
+
+        private void ManualReset()
+        {
+            _manual = null;
+            SetStatus("手动会话已重置", Color.DimGray);
+            Log("手动采样会话已重置。", Color.DimGray);
+        }
+
+        // ── 连接自检 ──
+
+        private void RunSelfTest()
+        {
+            Log("▶ 连接自检 ...", Color.Black);
+            bool real = _dataSource.SelectedIndex == 1;
+
+            var k = ConfigLoader.LoadIntrinsics(_configPath.Text);
+            if (k != null) Log(string.Format("✔ 内参已加载 (fx={0:F1}, cx={1:F1})", k.Fx, k.Cx), Color.Green);
+            else Log("✖ 未找到内参(calibration_config.json)，请先完成 Step 0A。", Color.DarkOrange);
+
+            if (real)
+            {
+                try
+                {
+                    using (var st = new CalibrationBench.UI.Acquisition.Real.RealRotaryStage(_stagePort.Text))
+                        Log("✔ 旋转台串口 " + _stagePort.Text + " 打开成功，STAT=" + st.IsSettled(), Color.Green);
+                }
+                catch (Exception ex) { Log("✖ 旋转台 " + _stagePort.Text + "：" + ex.Message, Color.Firebrick); }
+            }
+            else Log("· 数据源=模拟：旋转台/相机/IMU 均为模拟。", Color.DimGray);
+
+            try
+            {
+                var scene = MakeScene(BuildSettings());
+                var f = scene.Capture(0);
+                Log(string.Format("✔ 场景采集一帧成功：offsetPnp=({0:F2},{1:F2})mm, H={2:F1}mm, θ_img={3:F2}°",
+                    f.OffsetPnpE_mm, f.OffsetPnpN_mm, f.H_mm, f.ThetaImgBoardDeg), Color.Green);
+            }
+            catch (Exception ex) { Log("✖ 场景采集：" + ex.Message, Color.Firebrick); }
+
+            Log("自检完成。", Color.Black); Log("", Color.Black);
+        }
+
+        private void SetStatus(string text, Color c) { _status.Text = text; _status.ForeColor = c; }
+
+        private void Log(string text, Color c)
+        {
+            if (InvokeRequired) { BeginInvoke(new Action(() => Log(text, c))); return; }
+            _log.SelectionStart = _log.TextLength;
+            _log.SelectionColor = c;
+            _log.AppendText(text + Environment.NewLine);
+            _log.SelectionColor = _log.ForeColor;
+            _log.ScrollToCaret();
+        }
+    }
+}
