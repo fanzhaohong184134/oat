@@ -61,10 +61,11 @@
     <Compile Include="Camera\CameraLogRecord.cs" />
     <Compile Include="Camera\CameraManager.cs" />
     <Compile Include="Camera\CameraSamplingLogger.cs" />
-    <Compile Include="Camera\FloatingPreviewForm.cs">
+    <Compile Include="Camera\CameraControlClient.cs" />
+    <Compile Include="Camera\CameraSettingsDialog.cs">
       <SubType>Form</SubType>
     </Compile>
-    <Compile Include="CalibrationPanels\CalibrationPanelBaseForm.cs">
+    <Compile Include="Camera\FloatingPreviewForm.cs">
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="CalibrationPanels\CalibrationWizardBaseForm.cs">
@@ -74,21 +75,7 @@
     <Compile Include="CalibrationPanels\CalibrationImportPanelForm.cs">
       <SubType>Form</SubType>
     </Compile>
-    <Compile Include="CalibrationPanels\CameraCalibrationPanelForm.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="CalibrationPanels\HeadingCalibrationPanelForm.cs">
-      <SubType>Form</SubType>
-    </Compile>
-    <Compile Include="CalibrationPanels\MountingCalibrationPanelForm.cs">
-      <SubType>Form</SubType>
-    </Compile>
     <Compile Include="DataProcessing\Calibration\CalibrationConfig.cs" />
-    <Compile Include="DataProcessing\Calibration\CalibrationIoModels.cs" />
-    <Compile Include="DataProcessing\Calibration\CameraCalibrator.cs" />
-    <Compile Include="DataProcessing\Calibration\InstrumentCalibrator.cs" />
-    <Compile Include="DataProcessing\Calibration\MountingAngleCalibrator.cs" />
-    <Compile Include="DataProcessing\Calibration\ReferenceLineDetector.cs" />
     <Compile Include="DataProcessing\PostProcessing\ImuSample.cs" />
     <Compile Include="DataProcessing\PostProcessing\CameraFrame.cs" />
     <Compile Include="DataProcessing\PostProcessing\SyncedFrame.cs" />

@@ -128,16 +128,6 @@ namespace dsat
         private bool _isCameraSampling = false;
 
         /// <summary>
-        /// 相机是否已连接通过测试
-        /// </summary>
-        private bool _isCameraConnected = false;
-
-        /// <summary>
-        /// 是否正在磁场校准
-        /// </summary>
-        private bool _isMagCalibrating = false;
-
-        /// <summary>
         /// 蓝牙名称过滤关键字（从输入框读取）
         /// </summary>
         private string _bluetoothFilterName = "WT901BLE68";
@@ -692,45 +682,17 @@ namespace dsat
             {
                 Name = "calibrationGridLayout",
                 Dock = DockStyle.Fill,
-                ColumnCount = 2,
-                RowCount = 5,
+                ColumnCount = 1,
+                RowCount = 2,
                 Margin = new Padding(0),
                 Padding = new Padding(6, 2, 6, 4)
             };
 
-            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
-            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
-            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, Dpi(30)));
-            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, Dpi(30)));
-            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, Dpi(30)));
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, Dpi(30)));
             grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
             groupBoxCalibration.Controls.Add(grid);
-
-            magCalibrationButton.Dock = DockStyle.Fill;
-            magCalibrationButton.Margin = new Padding(0, 2, 4, 2);
-            grid.Controls.Add(magCalibrationButton, 0, 0);
-
-            cameraCalibButton.Dock = DockStyle.Fill;
-            cameraCalibButton.Margin = new Padding(4, 2, 0, 2);
-            grid.Controls.Add(cameraCalibButton, 1, 0);
-
-            appliedCalibrationButton.Dock = DockStyle.Fill;
-            appliedCalibrationButton.Margin = new Padding(0, 2, 4, 2);
-            grid.Controls.Add(appliedCalibrationButton, 0, 1);
-
-            mountingCalibButton.Dock = DockStyle.Fill;
-            mountingCalibButton.Margin = new Padding(4, 2, 0, 2);
-            grid.Controls.Add(mountingCalibButton, 1, 1);
-
-            chipTimeCalibrationButton.Dock = DockStyle.Fill;
-            chipTimeCalibrationButton.Margin = new Padding(0, 2, 4, 2);
-            grid.Controls.Add(chipTimeCalibrationButton, 0, 2);
-
-            instrumentCalibButton.Dock = DockStyle.Fill;
-            instrumentCalibButton.Margin = new Padding(4, 2, 0, 2);
-            grid.Controls.Add(instrumentCalibButton, 1, 2);
 
             importCalibButton = new Button { Text = "导入出厂校准 / 现场参数(H·D)" };
             StyleActionButton(importCalibButton, true);
@@ -738,17 +700,7 @@ namespace dsat
             importCalibButton.Margin = new Padding(0, 2, 0, 2);
             importCalibButton.Height = 28;
             importCalibButton.Click += importCalibButton_Click;
-            grid.Controls.Add(importCalibButton, 0, 3);
-            grid.SetColumnSpan(importCalibButton, 2);
-
-            // 出厂/现场 分类提示
-            var calibTip = new ToolTip { AutoPopDelay = 8000, InitialDelay = 300, ReshowDelay = 100 };
-            calibTip.SetToolTip(cameraCalibButton, "出厂项(依赖校准台) · dsat 只读查看，经导入维护");
-            calibTip.SetToolTip(mountingCalibButton, "出厂项(依赖校准台) · dsat 只读查看，经导入维护");
-            calibTip.SetToolTip(instrumentCalibButton, "现场项 · 航向现场校核(不依赖校准台)；出厂值经导入，现场按需覆盖");
-            calibTip.SetToolTip(magCalibrationButton, "现场项 · 磁力计标定(不依赖校准台)；出厂已标，现场按需重标");
-            calibTip.SetToolTip(chipTimeCalibrationButton, "现场项 · 芯片时间校准(不依赖校准台)");
-            calibTip.SetToolTip(importCalibButton, "导入出厂校准数据(内参/δ/ψ/D) + 录入现场 H、D；读显 0D 放行报告");
+            grid.Controls.Add(importCalibButton, 0, 0);
         }
 
         private void StatusLight_BackColorChanged(object sender, EventArgs e)
@@ -780,9 +732,7 @@ namespace dsat
             {
                 sensorConnectButton, cameraConnectButton,
                 imuSamplingButton, cameraSamplingButton,
-                showPreviewButton, processButton,
-                magCalibrationButton, appliedCalibrationButton, chipTimeCalibrationButton,
-                cameraCalibButton, mountingCalibButton, instrumentCalibButton
+                showPreviewButton, processButton
             };
 
             foreach (Button btn in keyButtons)
@@ -793,12 +743,6 @@ namespace dsat
             int dualButtonWidth = 102;
             imuSamplingButton.Width = dualButtonWidth;
             cameraSamplingButton.Width = dualButtonWidth;
-            magCalibrationButton.Width = dualButtonWidth;
-            appliedCalibrationButton.Width = dualButtonWidth;
-            chipTimeCalibrationButton.Width = dualButtonWidth;
-            cameraCalibButton.Width = dualButtonWidth;
-            mountingCalibButton.Width = dualButtonWidth;
-            instrumentCalibButton.Width = dualButtonWidth;
             sensorConnectButton.Width = 74;
             cameraConnectButton.Width = 74;
         }
@@ -817,7 +761,7 @@ namespace dsat
             };
 
             int[] desiredHeights = groups.Select(g => CalculateGroupMinimumHeight(g)).ToArray();
-            int[] floorHeights = { Dpi(94), Dpi(78), Dpi(260), Dpi(122), Dpi(186) };
+            int[] floorHeights = { Dpi(94), Dpi(78), Dpi(300), Dpi(122), Dpi(186) };
             int available = Math.Max(0, leftPanel.ClientSize.Height);
             if (available <= 0) return;
 
@@ -1376,46 +1320,6 @@ namespace dsat
         }
 
         /// <summary>
-        /// 加计校准
-        /// Acceleration calibration
-        /// </summary>
-        /// <param name="sender"></param>
-        /// <param name="e"></param>
-        private void appliedCalibrationButton_Click(object sender, EventArgs e)
-        {
-            // 所有连接的蓝牙设备都加计校准
-            // All connected Bluetooth devices are calibrated
-            for (int i = 0; i < FoundDeviceDict.Count; i++)
-            {
-                var keyValue = FoundDeviceDict.ElementAt(i);
-                Bwt901ble bWT901BLE = keyValue.Value;
-
-                if (bWT901BLE.IsOpen() == false)
-                {
-                    return;
-                }
-
-                try
-                {
-                    // 解锁寄存器并发送命令
-                    // Unlock register and send command
-                    bWT901BLE.UnlockReg();
-                    bWT901BLE.AppliedCalibration();
-
-                    // 下面两行与上面等价,推荐使用上面的
-                    // The following two lines are equivalent to the above, and it is recommended to use the above one
-                    //bWT901BLE.SendProtocolData(new byte[] { 0xff, 0xaa, 0x69, 0x88, 0xb5 });
-                    //bWT901BLE.SendProtocolData(new byte[] { 0xff, 0xaa, 0x01, 0x01, 0x00 });
-                }
-                catch (Exception ex)
-                {
-                    MessageBox.Show(ex.Message);
-                }
-            }
-        }
-
-
-        /// <summary>
         /// 读取03寄存器
         /// Read 03 register
         /// </summary>
@@ -1478,43 +1382,6 @@ namespace dsat
         {
             { 256, 0x00 }, { 188, 0x01 }, { 98, 0x02 }, { 42, 0x03 }, { 20, 0x04 }, { 10, 0x05 }
         };
-
-        /// <summary>
-        /// ChipTime校准 - 将PC当前时间同步到传感器
-        /// ChipTime calibration - sync PC current time to sensor
-        /// </summary>
-        /// <param name="sender"></param>
-        /// <param name="e"></param>
-        private void chipTimeCalibrationButton_Click(object sender, EventArgs e)
-        {
-            if (FoundDeviceDict.Count == 0)
-            {
-                MessageBox.Show("没有已连接的设备", "提示", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
-            }
-
-            DateTime now = DateTime.Now;
-            for (int i = 0; i < FoundDeviceDict.Count; i++)
-            {
-                var keyValue = FoundDeviceDict.ElementAt(i);
-                Bwt901ble bWT901BLE = keyValue.Value;
-
-                if (bWT901BLE.IsOpen() == false)
-                {
-                    continue;
-                }
-                try
-                {
-                    bWT901BLE.UnlockReg();
-                    bWT901BLE.SetChipTime(now.Year, now.Month, now.Day, now.Hour, now.Minute, now.Second, now.Millisecond);
-                }
-                catch (Exception ex)
-                {
-                    MessageBox.Show(ex.Message);
-                }
-            }
-            MessageBox.Show("【现场项 · 不依赖校准台】ChipTime 校准完成，已同步为: " + now.ToString("yyyy-MM-dd HH:mm:ss.fff"), "校准成功", MessageBoxButtons.OK, MessageBoxIcon.Information);
-        }
 
         /// <summary>
         /// 回传速率下拉框选择变化时自动设置
@@ -1605,75 +1472,6 @@ namespace dsat
         }
 
         /// <summary>
-        /// 磁场校准（切换按钮：点击开始，再次点击停止）
-        /// Magnetic field calibration (toggle button: click to start, click again to stop)
-        /// </summary>
-        /// <param name="sender"></param>
-        /// <param name="e"></param>
-        private void magCalibrationButton_Click(object sender, EventArgs e)
-        {
-            if (!_isMagCalibrating)
-            {
-                // 开始磁场校准
-                for (int i = 0; i < FoundDeviceDict.Count; i++)
-                {
-                    var keyValue = FoundDeviceDict.ElementAt(i);
-                    Bwt901ble bWT901BLE = keyValue.Value;
-
-                    if (bWT901BLE.IsOpen() == false)
-                    {
-                        return;
-                    }
-                    try
-                    {
-                        bWT901BLE.UnlockReg();
-                        bWT901BLE.StartFieldCalibration();
-                    }
-                    catch (Exception ex)
-                    {
-                        MessageBox.Show(ex.Message);
-                        return;
-                    }
-                }
-
-                _isMagCalibrating = true;
-                magCalibrationButton.BackColor = ThemeButtonActive;
-                magCalibrationButton.Text = "磁场校准中... (再次点击停止)";
-                MessageBox.Show("【现场项 · 不依赖校准台】开始磁场校准,请绕传感器XYZ三轴各转一圈,转完以后再次点击按钮结束校准");
-            }
-            else
-            {
-                // 结束磁场校准
-                for (int i = 0; i < FoundDeviceDict.Count; i++)
-                {
-                    var keyValue = FoundDeviceDict.ElementAt(i);
-                    Bwt901ble bWT901BLE = keyValue.Value;
-
-                    if (bWT901BLE.IsOpen() == false)
-                    {
-                        return;
-                    }
-                    try
-                    {
-                        bWT901BLE.UnlockReg();
-                        bWT901BLE.EndFieldCalibration();
-                    }
-                    catch (Exception ex)
-                    {
-                        MessageBox.Show(ex.Message);
-                        return;
-                    }
-                }
-
-                _isMagCalibrating = false;
-                magCalibrationButton.BackColor = ThemeButton;
-                magCalibrationButton.Text = "磁场校准";
-                MessageBox.Show("磁场校准完成。软硬铁参数已写入 IMU，将随出厂配置一并使用；现场如遇磁环境变化可再次校准。",
-                    "磁场校准", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            }
-        }
-
-        /// <summary>
         /// 连接相机
         /// </summary>
         /// <param name="sender"></param>
@@ -1697,19 +1495,16 @@ namespace dsat
 
                 if (result)
                 {
-                    _isCameraConnected = true;
                     cameraStatusLight.BackColor = Color.Green;
                 }
                 else
                 {
-                    _isCameraConnected = false;
                     cameraStatusLight.BackColor = Color.Gray;
                     MessageBox.Show("连接相机失败，请检查IP地址和网络", "连接失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
             }
             catch (Exception ex)
             {
-                _isCameraConnected = false;
                 cameraStatusLight.BackColor = Color.Gray;
                 MessageBox.Show("连接相机异常: " + ex.Message, "连接失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
@@ -1891,6 +1686,26 @@ namespace dsat
             _cameraManager.StartPreview(15);
             showPreviewButton.Text = "停止预览";
             showPreviewButton.BackColor = ThemeButtonActive;
+        }
+
+        /// <summary>
+        /// 相机参数设置（图像调节 / 传感器参数）
+        /// </summary>
+        /// <param name="sender"></param>
+        /// <param name="e"></param>
+        private void cameraParamSettingsButton_Click(object sender, EventArgs e)
+        {
+            string ip = cameraIpTextBox.Text.Trim();
+            if (string.IsNullOrEmpty(ip))
+            {
+                MessageBox.Show("请先填写相机IP地址", "提示", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            using (var dialog = new CameraSettingsDialog(new CameraControlClient(ip)))
+            {
+                dialog.ShowDialog(this);
+            }
         }
 
         /// <summary>
@@ -2324,29 +2139,6 @@ namespace dsat
             }
         }
 
-        // ── 相机标定 ──
-        private void cameraCalibButton_Click(object sender, EventArgs e)
-        {
-            using (var panel = new CameraCalibrationPanelForm(AppDomain.CurrentDomain.BaseDirectory, IsCameraConnectedForCalibration))
-            {
-                panel.ShowDialog(this);
-            }
-        }
-
-        private bool IsCameraConnectedForCalibration()
-        {
-            return _isCameraConnected;
-        }
-
-        // ── 航向标定 ──
-        private void instrumentCalibButton_Click(object sender, EventArgs e)
-        {
-            using (var panel = new HeadingCalibrationPanelForm(AppDomain.CurrentDomain.BaseDirectory, TryGetCurrentImuAngles))
-            {
-                panel.ShowDialog(this);
-            }
-        }
-
         // ── 浏览IMU CSV文件 ──
         private void browseImuCsvButton_Click(object sender, EventArgs e)
         {
@@ -2371,34 +2163,6 @@ namespace dsat
                 if (dlg.ShowDialog() == DialogResult.OK)
                     cameraCsvTextBox.Text = dlg.FileName;
             }
-        }
-
-        // ── 安装角标定 ──
-        private void mountingCalibButton_Click(object sender, EventArgs e)
-        {
-            using (var panel = new MountingCalibrationPanelForm(AppDomain.CurrentDomain.BaseDirectory, TryGetCurrentImuAngles))
-            {
-                panel.ShowDialog(this);
-            }
-        }
-
-        private bool TryGetCurrentImuAngles(out double angleX, out double angleY, out double angleZ)
-        {
-            angleX = 0;
-            angleY = 0;
-            angleZ = 0;
-
-            if (FoundDeviceDict.Count == 0)
-                return false;
-
-            var firstDevice = FoundDeviceDict.ElementAt(0).Value;
-            if (firstDevice == null || firstDevice.IsOpen() == false)
-                return false;
-
-            angleX = firstDevice.GetDeviceData(WitSensorKey.AngleX) ?? 0;
-            angleY = firstDevice.GetDeviceData(WitSensorKey.AngleY) ?? 0;
-            angleZ = firstDevice.GetDeviceData(WitSensorKey.AngleZ) ?? 0;
-            return true;
         }
 
         private string GetRuntimeDataRoot()

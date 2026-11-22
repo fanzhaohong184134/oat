@@ -57,8 +57,6 @@ namespace dsat
             this.returnRateComboBox = new System.Windows.Forms.ComboBox();
             this.bandWidthLabel = new System.Windows.Forms.Label();
             this.bandWidthComboBox = new System.Windows.Forms.ComboBox();
-            this.chipTimeCalibrationButton = new System.Windows.Forms.Button();
-            this.appliedCalibrationButton = new System.Windows.Forms.Button();
             this.cameraSettingsHeaderLabel = new System.Windows.Forms.Label();
             this.captureIntervalLabel = new System.Windows.Forms.Label();
             this.captureIntervalTextBox = new System.Windows.Forms.TextBox();
@@ -68,11 +66,8 @@ namespace dsat
             this.baseFileNameLabel = new System.Windows.Forms.Label();
             this.baseFileNameTextBox = new System.Windows.Forms.TextBox();
             this.showPreviewButton = new System.Windows.Forms.Button();
+            this.cameraParamSettingsButton = new System.Windows.Forms.Button();
             this.groupBoxCalibration = new System.Windows.Forms.GroupBox();
-            this.magCalibrationButton = new System.Windows.Forms.Button();
-            this.cameraCalibButton = new System.Windows.Forms.Button();
-            this.instrumentCalibButton = new System.Windows.Forms.Button();
-            this.mountingCalibButton = new System.Windows.Forms.Button();
             this.groupBoxDataProcessing = new System.Windows.Forms.GroupBox();
             this.imuCsvLabel = new System.Windows.Forms.Label();
             this.imuCsvTextBox = new System.Windows.Forms.TextBox();
@@ -370,6 +365,7 @@ namespace dsat
             this.groupBoxSettings.Controls.Add(this.baseFileNameLabel);
             this.groupBoxSettings.Controls.Add(this.baseFileNameTextBox);
             this.groupBoxSettings.Controls.Add(this.showPreviewButton);
+            this.groupBoxSettings.Controls.Add(this.cameraParamSettingsButton);
             this.groupBoxSettings.Dock = System.Windows.Forms.DockStyle.Fill;
             this.groupBoxSettings.Location = new System.Drawing.Point(0, 210);
             this.groupBoxSettings.Name = "groupBoxSettings";
@@ -499,82 +495,26 @@ namespace dsat
             this.showPreviewButton.UseVisualStyleBackColor = true;
             this.showPreviewButton.Click += new System.EventHandler(this.showPreviewButton_Click);
 
+            // ── cameraParamSettingsButton ──
+            this.cameraParamSettingsButton.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left) | System.Windows.Forms.AnchorStyles.Right)));
+            this.cameraParamSettingsButton.Location = new System.Drawing.Point(10, 236);
+            this.cameraParamSettingsButton.Name = "cameraParamSettingsButton";
+            this.cameraParamSettingsButton.Size = new System.Drawing.Size(200, 25);
+            this.cameraParamSettingsButton.TabIndex = 21;
+            this.cameraParamSettingsButton.Text = "相机参数设置";
+            this.cameraParamSettingsButton.UseVisualStyleBackColor = true;
+            this.cameraParamSettingsButton.Click += new System.EventHandler(this.cameraParamSettingsButton_Click);
+
             // ================================================================
-            // groupBoxCalibration (包含校准按钮)
+            // groupBoxCalibration (校准参数导入)
             // ================================================================
-            this.groupBoxCalibration.Controls.Add(this.magCalibrationButton);
-            this.groupBoxCalibration.Controls.Add(this.chipTimeCalibrationButton);
-            this.groupBoxCalibration.Controls.Add(this.appliedCalibrationButton);
-            this.groupBoxCalibration.Controls.Add(this.cameraCalibButton);
-            this.groupBoxCalibration.Controls.Add(this.instrumentCalibButton);
-            this.groupBoxCalibration.Controls.Add(this.mountingCalibButton);
             this.groupBoxCalibration.Dock = System.Windows.Forms.DockStyle.Fill;
             this.groupBoxCalibration.Location = new System.Drawing.Point(0, 440);
             this.groupBoxCalibration.Name = "groupBoxCalibration";
             this.groupBoxCalibration.Size = new System.Drawing.Size(260, 120);
             this.groupBoxCalibration.TabIndex = 3;
             this.groupBoxCalibration.TabStop = false;
-            this.groupBoxCalibration.Text = "校准与标定";
-
-            // ── magCalibrationButton ──
-            this.magCalibrationButton.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left) | System.Windows.Forms.AnchorStyles.Right)));
-            this.magCalibrationButton.Location = new System.Drawing.Point(10, 20);
-            this.magCalibrationButton.Name = "magCalibrationButton";
-            this.magCalibrationButton.Size = new System.Drawing.Size(105, 25);
-            this.magCalibrationButton.TabIndex = 0;
-            this.magCalibrationButton.Text = "磁场校准";
-            this.magCalibrationButton.UseVisualStyleBackColor = false;
-            this.magCalibrationButton.Click += new System.EventHandler(this.magCalibrationButton_Click);
-
-            // ── chipTimeCalibrationButton ──
-            this.chipTimeCalibrationButton.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left) | System.Windows.Forms.AnchorStyles.Right)));
-            this.chipTimeCalibrationButton.Location = new System.Drawing.Point(10, 80);
-            this.chipTimeCalibrationButton.Name = "chipTimeCalibrationButton";
-            this.chipTimeCalibrationButton.Size = new System.Drawing.Size(105, 25);
-            this.chipTimeCalibrationButton.TabIndex = 1;
-            this.chipTimeCalibrationButton.Text = "Chip TIme校准";
-            this.chipTimeCalibrationButton.UseVisualStyleBackColor = true;
-            this.chipTimeCalibrationButton.Click += new System.EventHandler(this.chipTimeCalibrationButton_Click);
-
-            // ── appliedCalibrationButton ──
-            this.appliedCalibrationButton.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left) | System.Windows.Forms.AnchorStyles.Right)));
-            this.appliedCalibrationButton.Location = new System.Drawing.Point(10, 50);
-            this.appliedCalibrationButton.Name = "appliedCalibrationButton";
-            this.appliedCalibrationButton.Size = new System.Drawing.Size(105, 25);
-            this.appliedCalibrationButton.TabIndex = 2;
-            this.appliedCalibrationButton.Text = "加计校准";
-            this.appliedCalibrationButton.UseVisualStyleBackColor = true;
-            this.appliedCalibrationButton.Click += new System.EventHandler(this.appliedCalibrationButton_Click);
-
-            // ── cameraCalibButton ──
-            this.cameraCalibButton.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right)));
-            this.cameraCalibButton.Location = new System.Drawing.Point(120, 20);
-            this.cameraCalibButton.Name = "cameraCalibButton";
-            this.cameraCalibButton.Size = new System.Drawing.Size(105, 25);
-            this.cameraCalibButton.TabIndex = 3;
-            this.cameraCalibButton.Text = "相机标定";
-            this.cameraCalibButton.UseVisualStyleBackColor = true;
-            this.cameraCalibButton.Click += new System.EventHandler(this.cameraCalibButton_Click);
-
-            // ── instrumentCalibButton ──
-            this.instrumentCalibButton.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right)));
-            this.instrumentCalibButton.Location = new System.Drawing.Point(120, 80);
-            this.instrumentCalibButton.Name = "instrumentCalibButton";
-            this.instrumentCalibButton.Size = new System.Drawing.Size(105, 25);
-            this.instrumentCalibButton.TabIndex = 4;
-            this.instrumentCalibButton.Text = "航向标定";
-            this.instrumentCalibButton.UseVisualStyleBackColor = true;
-            this.instrumentCalibButton.Click += new System.EventHandler(this.instrumentCalibButton_Click);
-
-            // ── mountingCalibButton ──
-            this.mountingCalibButton.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Right)));
-            this.mountingCalibButton.Location = new System.Drawing.Point(120, 50);
-            this.mountingCalibButton.Name = "mountingCalibButton";
-            this.mountingCalibButton.Size = new System.Drawing.Size(105, 25);
-            this.mountingCalibButton.TabIndex = 5;
-            this.mountingCalibButton.Text = "安装角标定";
-            this.mountingCalibButton.UseVisualStyleBackColor = true;
-            this.mountingCalibButton.Click += new System.EventHandler(this.mountingCalibButton_Click);
+            this.groupBoxCalibration.Text = "校准参数导入";
 
             // ================================================================
             // groupBoxDataProcessing (数据处理)
@@ -755,8 +695,6 @@ namespace dsat
         private System.Windows.Forms.ComboBox returnRateComboBox;
         private System.Windows.Forms.Label bandWidthLabel;
         private System.Windows.Forms.ComboBox bandWidthComboBox;
-        private System.Windows.Forms.Button chipTimeCalibrationButton;
-        private System.Windows.Forms.Button appliedCalibrationButton;
         private System.Windows.Forms.Label cameraSettingsHeaderLabel;
         private System.Windows.Forms.Label captureIntervalLabel;
         private System.Windows.Forms.TextBox captureIntervalTextBox;
@@ -766,11 +704,8 @@ namespace dsat
         private System.Windows.Forms.Label baseFileNameLabel;
         private System.Windows.Forms.TextBox baseFileNameTextBox;
         private System.Windows.Forms.Button showPreviewButton;
+        private System.Windows.Forms.Button cameraParamSettingsButton;
         private System.Windows.Forms.GroupBox groupBoxCalibration;
-        private System.Windows.Forms.Button magCalibrationButton;
-        private System.Windows.Forms.Button cameraCalibButton;
-        private System.Windows.Forms.Button instrumentCalibButton;
-        private System.Windows.Forms.Button mountingCalibButton;
         private System.Windows.Forms.GroupBox groupBoxDataProcessing;
         private System.Windows.Forms.Label imuCsvLabel;
         private System.Windows.Forms.TextBox imuCsvTextBox;
