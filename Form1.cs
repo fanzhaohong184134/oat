@@ -61,6 +61,7 @@ namespace dsat
         private Button _cameraAlertClearButton;
         private Button _sensorAlertClearButton;
         private Button importCalibButton;
+        private Button _cameraParamSettingsButton;
         private CheckBox _circleCenterOverlayCheckBox;
         private CheckBox _metadataOnlyCheckBox;
         private readonly string _processingUiPrefPath = Path.Combine(
@@ -70,6 +71,7 @@ namespace dsat
         private System.Windows.Forms.Timer _cameraAlertAutoClearTimer;
         private System.Windows.Forms.Timer _sensorAlertAutoClearTimer;
         private bool _leftGroupGridInitialized;
+        private bool _leftSectionHeightsUserAdjusted;
 
 
         /// <summary>
@@ -219,6 +221,9 @@ namespace dsat
             HarmonizeKeyButtonLayout();
             imuSamplingButton.Text = "IMU采样";
             InitializeLeftGroupGridLayouts();
+            // 分区面板中的按钮为主题应用后才创建，需在此统一套用样式
+            if (_cameraParamSettingsButton != null)
+                StyleActionButton(_cameraParamSettingsButton, false);
             LoadProcessingUiPreferences();
             ApplyAdaptiveLeftLayout();
             leftPanel.Resize += (s, args) => ApplyAdaptiveLeftLayout();
@@ -368,6 +373,15 @@ namespace dsat
             BuildCalibrationGridLayout();
             BuildDataProcessingGridLayout();
 
+            // 五个区块放入可拖拽分隔的纵向分区面板
+            leftSectionsPanel.Controls.Clear();
+            leftSectionsPanel.AddSection(groupBoxConnection);
+            leftSectionsPanel.AddSection(groupBoxSampling);
+            leftSectionsPanel.AddSection(groupBoxSettings);
+            leftSectionsPanel.AddSection(groupBoxCalibration);
+            leftSectionsPanel.AddSection(groupBoxDataProcessing);
+            leftSectionsPanel.UserAdjusted += (s, e) => _leftSectionHeightsUserAdjusted = true;
+
             _leftGroupGridInitialized = true;
         }
 
@@ -378,54 +392,72 @@ namespace dsat
                 Name = "connectionGridLayout",
                 Dock = DockStyle.Fill,
                 ColumnCount = 3,
-                RowCount = 5,
+                RowCount = 3,
                 Margin = new Padding(0),
                 Padding = new Padding(6, 2, 6, 4)
             };
 
-            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Dpi(84)));
+            // 标签列 / 输入列(自适应伸展) / 按钮列(两个连接按钮等宽)
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Dpi(74)));
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Dpi(80)));
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Dpi(78)));
 
-            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, Dpi(22)));
-            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, Dpi(26)));
-            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, Dpi(22)));
-            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, Dpi(26)));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, Dpi(30)));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, Dpi(30)));
+            // 末尾占位行：剩余高度由它吸收，保证两个连接按钮所在行高度一致
             grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
             groupBoxConnection.Controls.Add(grid);
 
+            // 传感器行
             Panel sensorStatusRow = CreateStatusRowPanel(sensorLabel, sensorStatusLight);
             grid.Controls.Add(sensorStatusRow, 0, 0);
-            grid.SetColumnSpan(sensorStatusRow, 3);
 
             sensorNameTextBox.Dock = DockStyle.Fill;
-            sensorNameTextBox.Margin = new Padding(0, 2, 4, 2);
-            grid.Controls.Add(sensorNameTextBox, 0, 1);
-            grid.SetColumnSpan(sensorNameTextBox, 2);
+            sensorNameTextBox.Margin = new Padding(0, 4, 4, 4);
+            grid.Controls.Add(sensorNameTextBox, 1, 0);
 
             sensorConnectButton.Dock = DockStyle.Fill;
-            sensorConnectButton.Margin = new Padding(0, 1, 0, 1);
-            grid.Controls.Add(sensorConnectButton, 2, 1);
+            sensorConnectButton.Margin = new Padding(0, 4, 0, 4);
+            grid.Controls.Add(sensorConnectButton, 2, 0);
 
+            // 相机行
             Panel cameraStatusRow = CreateStatusRowPanel(cameraLabel, cameraStatusLight);
-            grid.Controls.Add(cameraStatusRow, 0, 2);
-            grid.SetColumnSpan(cameraStatusRow, 3);
+            grid.Controls.Add(cameraStatusRow, 0, 1);
 
             cameraIpTextBox.Dock = DockStyle.Fill;
-            cameraIpTextBox.Margin = new Padding(0, 2, 4, 2);
-            grid.Controls.Add(cameraIpTextBox, 0, 3);
-            grid.SetColumnSpan(cameraIpTextBox, 2);
+            cameraIpTextBox.Margin = new Padding(0, 4, 4, 4);
+            grid.Controls.Add(cameraIpTextBox, 1, 1);
 
             cameraConnectButton.Dock = DockStyle.Fill;
-            cameraConnectButton.Margin = new Padding(0, 1, 0, 1);
-            grid.Controls.Add(cameraConnectButton, 2, 3);
+            cameraConnectButton.Margin = new Padding(0, 4, 0, 4);
+            grid.Controls.Add(cameraConnectButton, 2, 1);
+
+            // 输入框按内容宽度自适应，保证蓝牙名/IP 完整可见
+            FitConnectionInputWidths();
+        }
+
+        /// <summary>
+        /// 按文本内容计算输入框所需宽度，避免「连接」框内信息被截断。
+        /// </summary>
+        private void FitConnectionInputWidths()
+        {
+            var inputs = new[] { sensorNameTextBox, cameraIpTextBox };
+            foreach (TextBox tb in inputs)
+            {
+                if (tb == null) continue;
+                int textWidth = TextRenderer.MeasureText(tb.Text, tb.Font).Width;
+                tb.MinimumSize = new Size(textWidth + 14, 0);
+            }
         }
 
         private static Panel CreateStatusRowPanel(Label label, Panel statusLight)
         {
             label.AutoSize = true;
-            statusLight.Margin = new Padding(8, 3, 0, 0);
+            label.TextAlign = ContentAlignment.MiddleLeft;
+            label.Dock = DockStyle.Fill;
+            statusLight.Margin = new Padding(8, 0, 0, 0);
+            statusLight.Anchor = AnchorStyles.Left | AnchorStyles.Top;
 
             FlowLayoutPanel row = new FlowLayoutPanel
             {
@@ -489,7 +521,7 @@ namespace dsat
                 Name = "settingsGridLayout",
                 Dock = DockStyle.Fill,
                 ColumnCount = 3,
-                RowCount = 11,
+                RowCount = 12,
                 Margin = new Padding(0),
                 Padding = new Padding(6, 2, 6, 4)
             };
@@ -509,7 +541,10 @@ namespace dsat
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, Dpi(24)));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, Dpi(6)));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, Dpi(24)));
-            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, Dpi(32)));
+            // 相机预览与相机参数设置并排一行
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, Dpi(30)));
+            // 其余高度留白，避免相机预览被拉伸成大块区域
+            grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
             groupBoxSettings.Controls.Add(grid);
 
@@ -581,10 +616,34 @@ namespace dsat
             grid.Controls.Add(baseFileNameTextBox, 1, 9);
             grid.SetColumnSpan(baseFileNameTextBox, 2);
 
+            // 相机预览与相机参数设置并排，共享一行功能栏
+            var cameraBar = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 2,
+                RowCount = 1,
+                Margin = new Padding(0),
+                Padding = new Padding(0)
+            };
+            cameraBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            cameraBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            cameraBar.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            grid.Controls.Add(cameraBar, 0, 10);
+            grid.SetColumnSpan(cameraBar, 3);
+
+            // 两个按钮统一走同一套样式，保证配色、字体、边框完全一致
+            // 两列各占 50%，按钮 margin 左右对称，保证两个按钮等宽
             showPreviewButton.Dock = DockStyle.Fill;
-            showPreviewButton.Margin = new Padding(0, 4, 0, 0);
-            grid.Controls.Add(showPreviewButton, 0, 10);
-            grid.SetColumnSpan(showPreviewButton, 3);
+            showPreviewButton.Margin = new Padding(0, 3, 4, 3);
+            StyleActionButton(showPreviewButton, false);
+            cameraBar.Controls.Add(showPreviewButton, 0, 0);
+
+            _cameraParamSettingsButton = new Button { Text = "相机参数设置" };
+            StyleActionButton(_cameraParamSettingsButton, false);
+            _cameraParamSettingsButton.Dock = DockStyle.Fill;
+            _cameraParamSettingsButton.Margin = new Padding(4, 3, 0, 3);
+            _cameraParamSettingsButton.Click += cameraParamSettingsButton_Click;
+            cameraBar.Controls.Add(_cameraParamSettingsButton, 1, 0);
         }
 
         private void BuildDataProcessingGridLayout()
@@ -749,7 +808,7 @@ namespace dsat
 
         private void ApplyAdaptiveLeftLayout()
         {
-            if (leftTableLayout == null || leftTableLayout.RowStyles.Count < 5) return;
+            if (leftSectionsPanel == null || leftSectionsPanel.SectionCount < 5) return;
 
             GroupBox[] groups =
             {
@@ -760,6 +819,12 @@ namespace dsat
                 groupBoxDataProcessing
             };
 
+            // 宽度始终跟随左侧面板
+            leftSectionsPanel.Width = Math.Max(1, leftPanel.ClientSize.Width);
+
+            // 用户手动拖拽过后不再自动改高度，尊重用户选择
+            if (_leftSectionHeightsUserAdjusted) return;
+
             int[] desiredHeights = groups.Select(g => CalculateGroupMinimumHeight(g)).ToArray();
             int[] floorHeights = { Dpi(94), Dpi(78), Dpi(300), Dpi(122), Dpi(186) };
             int available = Math.Max(0, leftPanel.ClientSize.Height);
@@ -767,32 +832,19 @@ namespace dsat
 
             int totalFloor = floorHeights.Sum();
 
-            // 最小内容高度超出可用空间时切换到滚动模式
+            // 最小内容高度超出可用空间时按内容高度铺开，由左侧面板滚动
             if (totalFloor > available)
             {
-                if (leftTableLayout.Dock != DockStyle.Top)
-                {
-                    leftTableLayout.Dock = DockStyle.Top;
-                    leftTableLayout.AutoSize = true;
-                }
-
+                int[] scrollHeights = new int[groups.Length];
                 for (int i = 0; i < groups.Length; i++)
                 {
-                    int h = Math.Max(desiredHeights[i], floorHeights[i]);
-                    groups[i].MinimumSize = new Size(0, h);
-                    leftTableLayout.RowStyles[i].SizeType = SizeType.Absolute;
-                    leftTableLayout.RowStyles[i].Height = h;
+                    scrollHeights[i] = Math.Max(desiredHeights[i], floorHeights[i]);
                 }
+                ApplySectionHeights(groups, scrollHeights);
                 return;
             }
 
-            // 正常模式：填充可用空间
-            if (leftTableLayout.Dock != DockStyle.Fill)
-            {
-                leftTableLayout.Dock = DockStyle.Fill;
-                leftTableLayout.AutoSize = false;
-            }
-
+            // 正常模式：按内容自适应，剩余空间按权重分给各区块
             int[] targetHeights = (int[])desiredHeights.Clone();
             int totalTarget = targetHeights.Sum();
 
@@ -833,15 +885,27 @@ namespace dsat
                 targetHeights[targetHeights.Length - 1] = floorHeights[targetHeights.Length - 1];
             }
 
-            for (int i = 0; i < groups.Length; i++)
-            {
-                groups[i].MinimumSize = new Size(0, floorHeights[i]);
-                leftTableLayout.RowStyles[i].SizeType = SizeType.Absolute;
-                leftTableLayout.RowStyles[i].Height = targetHeights[i];
-            }
+            ApplySectionHeights(groups, targetHeights);
         }
 
-        private static int CalculateGroupMinimumHeight(GroupBox group)
+        private void ApplySectionHeights(GroupBox[] groups, int[] heights)
+        {
+            // 注意：不能给 GroupBox 设 MinimumSize，否则 SetBounds 时会被钳制回最小值，
+            // 导致拖拽缩小某个区块无效。
+            for (int i = 0; i < groups.Length; i++)
+            {
+                groups[i].MinimumSize = new Size(0, 0);
+            }
+
+            leftSectionsPanel.SetHeights(heights);
+            leftSectionsPanel.Width = Math.Max(1, leftPanel.ClientSize.Width);
+        }
+
+        /// <summary>
+        /// 按内容计算各区块所需高度：表格布局按首选高度，文本框按内容宽度自适应，
+        /// 使「连接」等框内的信息完整显示而不是被裁切。
+        /// </summary>
+        private int CalculateGroupMinimumHeight(GroupBox group)
         {
             int maxBottom = 0;
             foreach (Control c in group.Controls)

@@ -88,6 +88,7 @@
     <Compile Include="DataProcessing\PostProcessing\PostProcessor.cs" />
     <Compile Include="Sampling\SamplingLogger.cs" />
     <Compile Include="Sampling\SamplingRecord.cs" />
+    <Compile Include="ui\ResizableSectionPanel.cs" />
     <Compile Include="ble5\Components\Bwt901bleProcessor.cs" />
     <Compile Include="ble5\Components\Bwt901bleResolver.cs" />
     <Compile Include="ble5\Data\WitSensorKey.cs" />

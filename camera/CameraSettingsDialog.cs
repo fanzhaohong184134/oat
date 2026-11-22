@@ -69,7 +69,7 @@ namespace dsat.Camera
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
-            ClientSize = new Size(460, 620);
+            ClientSize = new Size(460, 652);
             Font = new Font("Microsoft YaHei UI", 9.75F, FontStyle.Regular, GraphicsUnit.Point);
             BackColor = ThemeAppBackground;
             ForeColor = ThemeText;
@@ -144,7 +144,7 @@ namespace dsat.Camera
         {
             var group = CreateGroupBox("图像调节");
             group.Location = new Point(8, top);
-            group.Size = new Size(424, 130);
+            group.Size = new Size(424, 24 + 3 * SliderRowHeight + 8);
             parent.Controls.Add(group);
 
             int y = 24;
@@ -152,7 +152,7 @@ namespace dsat.Camera
             y = AddSliderRow(group, "对比度", _contrastBar = CreateSlider(0, 255), out _contrastValue, y);
             AddSliderRow(group, "色调", _hueBar = CreateSlider(0, 255), out _hueValue, y);
 
-            return top + 140;
+            return top + group.Height + 10;
         }
 
         private int BuildOptionGroup(Panel parent, int top)
@@ -187,7 +187,7 @@ namespace dsat.Camera
         {
             var group = CreateGroupBox("传感器参数");
             group.Location = new Point(8, top);
-            group.Size = new Size(424, 186);
+            group.Size = new Size(424, 24 + 5 * SliderRowHeight + 8);
             parent.Controls.Add(group);
 
             int y = 24;
@@ -198,6 +198,15 @@ namespace dsat.Camera
             AddSliderRow(group, "目标亮度", _targetBrightBar = CreateSlider(0, 255), out _targetBrightValue, y);
         }
 
+        /// <summary>滑块行高：标签 / 滑块 / 数值 三者共用，保证各组滑块视觉一致。</summary>
+        private const int SliderRowHeight = 34;
+
+        /// <summary>滑块轨道高度。原生 TrackBar 高度过小（&lt;30）时 thumb 会退化绘制、轨道线丢失。</summary>
+        private const int SliderTrackHeight = 30;
+
+        /// <summary>滑块轨道宽度。</summary>
+        private const int SliderTrackWidth = 224;
+
         private int AddSliderRow(Control parent, string label, TrackBar bar, out Label valueLabel, int y, string format = "{0}")
         {
             var nameLabel = new Label
@@ -205,21 +214,21 @@ namespace dsat.Camera
                 Text = label,
                 AutoSize = false,
                 Size = new Size(72, 22),
-                Location = new Point(12, y + 4),
+                Location = new Point(12, y + 5),
                 TextAlign = ContentAlignment.MiddleLeft,
                 ForeColor = ThemeText
             };
 
-            bar.Location = new Point(88, y + 1);
-            bar.Size = new Size(230, 24);
+            bar.Location = new Point(88, y + 2);
+            bar.Size = new Size(SliderTrackWidth, SliderTrackHeight);
             bar.TickStyle = TickStyle.None;
             bar.ValueChanged += (s, e) => UpdateValueLabels();
 
             valueLabel = new Label
             {
                 AutoSize = false,
-                Size = new Size(96, 22),
-                Location = new Point(322, y + 4),
+                Size = new Size(100, 22),
+                Location = new Point(316, y + 5),
                 TextAlign = ContentAlignment.MiddleLeft,
                 ForeColor = ThemeTitle,
                 Font = new Font("Consolas", 9.5F, FontStyle.Regular, GraphicsUnit.Point)
@@ -229,7 +238,7 @@ namespace dsat.Camera
             parent.Controls.Add(bar);
             parent.Controls.Add(valueLabel);
 
-            return y + 30;
+            return y + SliderRowHeight;
         }
 
         private TrackBar CreateSlider(int min, int max)
@@ -240,7 +249,9 @@ namespace dsat.Camera
                 Maximum = max,
                 TickStyle = TickStyle.None,
                 SmallChange = 1,
-                LargeChange = Math.Max(1, (max - min) / 20)
+                LargeChange = Math.Max(1, (max - min) / 20),
+                // 固定高度，避免控件被压缩导致 thumb 退化绘制
+                Height = SliderTrackHeight
             };
         }
 

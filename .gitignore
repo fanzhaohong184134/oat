@@ -32,5 +32,9 @@ bld/[Bb]in/[Oo]bj/
 # Camera capture logs and images
 bin/Release/camera_captures/
 
+# Installer staging / packaged output
+installer/_staging/
+installer/output/
+
 # VS Code
 .vscode/

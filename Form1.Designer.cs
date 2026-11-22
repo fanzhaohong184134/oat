@@ -66,7 +66,6 @@ namespace dsat
             this.baseFileNameLabel = new System.Windows.Forms.Label();
             this.baseFileNameTextBox = new System.Windows.Forms.TextBox();
             this.showPreviewButton = new System.Windows.Forms.Button();
-            this.cameraParamSettingsButton = new System.Windows.Forms.Button();
             this.groupBoxCalibration = new System.Windows.Forms.GroupBox();
             this.groupBoxDataProcessing = new System.Windows.Forms.GroupBox();
             this.imuCsvLabel = new System.Windows.Forms.Label();
@@ -77,7 +76,7 @@ namespace dsat
             this.browseCameraCsvButton = new System.Windows.Forms.Button();
             this.processButton = new System.Windows.Forms.Button();
             this.reportLabel = new System.Windows.Forms.Label();
-            this.leftTableLayout = new System.Windows.Forms.TableLayoutPanel();
+            this.leftSectionsPanel = new dsat.Ui.ResizableSectionPanel();
             this.versionLabel = new System.Windows.Forms.Label();
 
             // ── 挂起布局 ──
@@ -92,7 +91,6 @@ namespace dsat
             this.groupBoxSensorData.SuspendLayout();
             this.groupBoxCameraLog.SuspendLayout();
             this.leftPanel.SuspendLayout();
-            this.leftTableLayout.SuspendLayout();
             this.groupBoxConnection.SuspendLayout();
             this.groupBoxSampling.SuspendLayout();
             this.groupBoxSettings.SuspendLayout();
@@ -180,37 +178,24 @@ namespace dsat
             this.cameraLogRichTextBox.Text = "";
 
             // ================================================================
-            // leftTableLayout (按比例分配4个GroupBox的垂直空间)
+            // leftPanel (左侧纵向分区面板，各区块之间可鼠标拖拽调整高度)
             // ================================================================
-            this.leftTableLayout.ColumnCount = 1;
-            this.leftTableLayout.ColumnStyles.Add(new System.Windows.Forms.ColumnStyle(System.Windows.Forms.SizeType.Percent, 100F));
-            this.leftTableLayout.RowCount = 5;
-            this.leftTableLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 22F));
-            this.leftTableLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 10F));
-            this.leftTableLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 30F));
-            this.leftTableLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 17F));
-            this.leftTableLayout.RowStyles.Add(new System.Windows.Forms.RowStyle(System.Windows.Forms.SizeType.Percent, 21F));
-            this.leftTableLayout.Controls.Add(this.groupBoxConnection, 0, 0);
-            this.leftTableLayout.Controls.Add(this.groupBoxSampling, 0, 1);
-            this.leftTableLayout.Controls.Add(this.groupBoxSettings, 0, 2);
-            this.leftTableLayout.Controls.Add(this.groupBoxCalibration, 0, 3);
-            this.leftTableLayout.Controls.Add(this.groupBoxDataProcessing, 0, 4);
-            this.leftTableLayout.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.leftTableLayout.Location = new System.Drawing.Point(0, 0);
-            this.leftTableLayout.Name = "leftTableLayout";
-            this.leftTableLayout.Size = new System.Drawing.Size(260, 600);
-            this.leftTableLayout.TabIndex = 0;
-
-            // ================================================================
-            // leftPanel (Dock=Fill, 在mainSplitContainer.Panel1内)
-            // ================================================================
-            this.leftPanel.Controls.Add(this.leftTableLayout);
+            this.leftPanel.Controls.Add(this.leftSectionsPanel);
             this.leftPanel.AutoScroll = true;
             this.leftPanel.Dock = System.Windows.Forms.DockStyle.Fill;
             this.leftPanel.Location = new System.Drawing.Point(0, 0);
             this.leftPanel.Name = "leftPanel";
             this.leftPanel.Size = new System.Drawing.Size(260, 600);
             this.leftPanel.TabIndex = 0;
+
+            // ================================================================
+            // leftSectionsPanel (连接 / 采样记录 / 参数设置 / 校准参数导入 / 数据处理)
+            // ================================================================
+            this.leftSectionsPanel.Dock = System.Windows.Forms.DockStyle.Top;
+            this.leftSectionsPanel.Location = new System.Drawing.Point(0, 0);
+            this.leftSectionsPanel.Name = "leftSectionsPanel";
+            this.leftSectionsPanel.Size = new System.Drawing.Size(260, 600);
+            this.leftSectionsPanel.TabIndex = 0;
 
             // ================================================================
             // groupBoxConnection (Height=120)
@@ -365,7 +350,6 @@ namespace dsat
             this.groupBoxSettings.Controls.Add(this.baseFileNameLabel);
             this.groupBoxSettings.Controls.Add(this.baseFileNameTextBox);
             this.groupBoxSettings.Controls.Add(this.showPreviewButton);
-            this.groupBoxSettings.Controls.Add(this.cameraParamSettingsButton);
             this.groupBoxSettings.Dock = System.Windows.Forms.DockStyle.Fill;
             this.groupBoxSettings.Location = new System.Drawing.Point(0, 210);
             this.groupBoxSettings.Name = "groupBoxSettings";
@@ -494,16 +478,6 @@ namespace dsat
             this.showPreviewButton.Text = "相机预览";
             this.showPreviewButton.UseVisualStyleBackColor = true;
             this.showPreviewButton.Click += new System.EventHandler(this.showPreviewButton_Click);
-
-            // ── cameraParamSettingsButton ──
-            this.cameraParamSettingsButton.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left) | System.Windows.Forms.AnchorStyles.Right)));
-            this.cameraParamSettingsButton.Location = new System.Drawing.Point(10, 236);
-            this.cameraParamSettingsButton.Name = "cameraParamSettingsButton";
-            this.cameraParamSettingsButton.Size = new System.Drawing.Size(200, 25);
-            this.cameraParamSettingsButton.TabIndex = 21;
-            this.cameraParamSettingsButton.Text = "相机参数设置";
-            this.cameraParamSettingsButton.UseVisualStyleBackColor = true;
-            this.cameraParamSettingsButton.Click += new System.EventHandler(this.cameraParamSettingsButton_Click);
 
             // ================================================================
             // groupBoxCalibration (校准参数导入)
@@ -648,7 +622,6 @@ namespace dsat
             this.splitContainer.ResumeLayout(false);
             this.groupBoxSensorData.ResumeLayout(false);
             this.groupBoxCameraLog.ResumeLayout(false);
-            this.leftTableLayout.ResumeLayout(false);
             this.leftPanel.ResumeLayout(false);
             this.groupBoxConnection.ResumeLayout(false);
             this.groupBoxConnection.PerformLayout();
@@ -704,7 +677,6 @@ namespace dsat
         private System.Windows.Forms.Label baseFileNameLabel;
         private System.Windows.Forms.TextBox baseFileNameTextBox;
         private System.Windows.Forms.Button showPreviewButton;
-        private System.Windows.Forms.Button cameraParamSettingsButton;
         private System.Windows.Forms.GroupBox groupBoxCalibration;
         private System.Windows.Forms.GroupBox groupBoxDataProcessing;
         private System.Windows.Forms.Label imuCsvLabel;
@@ -715,7 +687,7 @@ namespace dsat
         private System.Windows.Forms.Button browseCameraCsvButton;
         private System.Windows.Forms.Button processButton;
         private System.Windows.Forms.Label reportLabel;
-        private System.Windows.Forms.TableLayoutPanel leftTableLayout;
+        private dsat.Ui.ResizableSectionPanel leftSectionsPanel;
         private System.Windows.Forms.Label versionLabel;
     }
 }

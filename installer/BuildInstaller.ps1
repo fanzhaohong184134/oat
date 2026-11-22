@@ -10,13 +10,25 @@ $ErrorActionPreference = "Stop"
 function Resolve-MSBuild {
     $candidates = @(
         "C:\Program Files (x86)\Microsoft Visual Studio\2019\Community\MSBuild\Current\Bin\MSBuild.exe",
+        "C:\Program Files (x86)\Microsoft Visual Studio\2019\Enterprise\MSBuild\Current\Bin\MSBuild.exe",
         "C:\Program Files\Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\MSBuild.exe",
         "C:\Program Files\Microsoft Visual Studio\2022\Professional\MSBuild\Current\Bin\MSBuild.exe",
-        "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\MSBuild\Current\Bin\MSBuild.exe"
+        "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\MSBuild\Current\Bin\MSBuild.exe",
+        "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\MSBuild\Current\Bin\MSBuild.exe"
     )
 
     foreach ($p in $candidates) {
         if (Test-Path $p) { return $p }
+    }
+
+    # Fall back to vswhere (any VS installation with MSBuild component)
+    $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+    if (Test-Path $vswhere) {
+        $vsPath = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -property installationPath
+        if ($vsPath) {
+            $msb = Join-Path $vsPath "MSBuild\Current\Bin\MSBuild.exe"
+            if (Test-Path $msb) { return $msb }
+        }
     }
 
     $cmd = Get-Command msbuild -ErrorAction SilentlyContinue
@@ -45,6 +57,7 @@ function Resolve-ISCC {
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $sln = Join-Path $repoRoot "dsat.sln"
 $mainOut = Join-Path $repoRoot "bin\$Configuration"
+$adjOut = Join-Path $repoRoot "dsat_adj\bin\$Configuration"
 $stageRoot = Join-Path $repoRoot "installer\_staging"
 $stageApp = Join-Path $stageRoot "app"
 $outDir = Join-Path $repoRoot "installer\output"
@@ -56,7 +69,7 @@ if (-not (Test-Path $sln)) {
 
 if (-not $SkipBuild) {
     $msbuild = Resolve-MSBuild
-    Write-Host "[1/4] Building solution..."
+    Write-Host "[1/5] Building solution..."
     $buildArgs = @(
         $sln,
         "/t:Build",
@@ -74,7 +87,7 @@ if (-not $SkipBuild) {
     }
 }
 
-Write-Host "[2/4] Preparing staging directory..."
+Write-Host "[2/5] Preparing staging directory..."
 if (Test-Path $stageRoot) {
     Remove-Item $stageRoot -Recurse -Force
 }
@@ -102,6 +115,21 @@ foreach ($childOut in $childOutputDirs) {
 
     Get-ChildItem -Path $childOut -File | ForEach-Object {
         Copy-Item $_.FullName (Join-Path $stageApp $_.Name) -Force
+    }
+}
+
+# Calibration bench (dsat_adj) + its engine: optional install component (unchecked by default).
+$calibBenchFiles = @("dsat_adj.exe", "dsat_adj.exe.config", "CalibrationEngine.exe")
+if (-not (Test-Path $adjOut)) {
+    Write-Warning "Calibration bench output folder not found: $adjOut"
+}
+foreach ($name in $calibBenchFiles) {
+    $src = Join-Path $adjOut $name
+    if (Test-Path $src) {
+        Copy-Item $src (Join-Path $stageApp $name) -Force
+    }
+    else {
+        Write-Warning "Missing calibration bench file: $src"
     }
 }
 
@@ -166,14 +194,14 @@ if (Test-Path $legacyResource) {
 # Remove files that should not go to installer payload.
 Get-ChildItem -Path $stageApp -Recurse -Include *.pdb,*.xml | Remove-Item -Force -ErrorAction SilentlyContinue
 
-Write-Host "[3/4] Staging completed: $stageApp"
+Write-Host "[3/5] Staging completed: $stageApp"
 
 if (-not (Test-Path $outDir)) {
     New-Item -ItemType Directory -Path $outDir -Force | Out-Null
 }
 
 if ($SkipIscc) {
-    Write-Host "[4/4] Skip installer compile (--SkipIscc)."
+    Write-Host "[5/5] Skip installer compile (--SkipIscc)."
     Write-Host "You can run ISCC manually with:"
     Write-Host ('ISCC.exe /DSourceDir="{0}" /DOutDir="{1}" "{2}"' -f $stageApp, $outDir, $issPath)
     exit 0
@@ -187,10 +215,13 @@ if (-not $iscc) {
     exit 0
 }
 
-Write-Host "[4/4] Building installer with Inno Setup..."
+Write-Host "[4/5] Building installer with Inno Setup..."
 & $iscc "/DSourceDir=$stageApp" "/DOutDir=$outDir" $issPath
 if ($LASTEXITCODE -ne 0) {
     throw "ISCC failed with exit code $LASTEXITCODE"
 }
 
-Write-Host "Installer generated in: $outDir"
+Write-Host "[5/5] Installer generated in: $outDir"
+Get-ChildItem -Path $outDir -Filter *.exe | ForEach-Object {
+    Write-Host ("  {0}  ({1:N1} MB)" -f $_.FullName, ($_.Length / 1MB))
+}
