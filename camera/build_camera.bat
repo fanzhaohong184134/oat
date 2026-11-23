@@ -5,6 +5,13 @@ REM build_camera.bat - 编译 demo_jpeg_app.exe 和 demo_h264_app.exe
 REM 由 C# 项目的 PreBuildEvent 自动调用
 REM 所有情况都返回 exit /b 0，不阻塞C#编译
 REM 注意: 路径可能含括号，所有path检查用goto代替if块
+REM
+REM 重要: dlls\x64\Release\ 下同时存放「厂商预编译的运行时」——
+REM   websockets.dll (libwebsockets 4.3.99, demo_h264_app.exe 静态依赖它)
+REM   libcurl.dll    (demo_jpeg_app.exe 静态依赖它)
+REM   demo_jpeg_app.exe / demo_h264_app.exe
+REM 这些是厂商二进制，缺少 libsvplayer.lib 等无法重建，已随仓库入库，
+REM 不要删除；重新编译时用本脚本产出的 exe 覆盖即可。
 REM ============================================================
 
 set "SCRIPT_DIR=%~dp0"

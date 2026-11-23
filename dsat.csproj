@@ -215,6 +215,7 @@
   <!-- 复制相机exe和dll到输出目录 (PostBuildEvent) -->
   <Target Name="CopyCameraFiles" AfterTargets="Build">
     <Copy SourceFiles="$(ProjectDir)camera\dlls\x64\Release\demo_jpeg_app.exe" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="Exists('$(ProjectDir)camera\dlls\x64\Release\demo_jpeg_app.exe')" />
+    <Copy SourceFiles="$(ProjectDir)camera\dlls\x64\Release\demo_h264_app.exe" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="Exists('$(ProjectDir)camera\dlls\x64\Release\demo_h264_app.exe')" />
     <Copy SourceFiles="$(ProjectDir)camera\dlls\x64\Release\libcurl.dll" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="Exists('$(ProjectDir)camera\dlls\x64\Release\libcurl.dll')" />
     <Copy SourceFiles="$(ProjectDir)camera\dlls\x64\Release\websockets.dll" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="Exists('$(ProjectDir)camera\dlls\x64\Release\websockets.dll')" />
   </Target>
