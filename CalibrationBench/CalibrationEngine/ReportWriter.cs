@@ -127,7 +127,7 @@ namespace CalibrationEngine
                 sb.AppendLine(string.Format(ci, "| 方位数 / 残差 | (未提供) | ≥3 / <{0:F1}° | ⚠ 待补 |", sup == null ? 0.1 : sup.ToleranceDegC));
             }
             sb.AppendLine();
-            sb.AppendLine("> ψ_offset = h − (AngleZ + D)，h = 相机 X_cam(图像右)相对真北的方位角。它是**复合量**：磁力计剩磁/IMU 零位 + 相机-IMU yaw 失配（0B 只标 pitch/roll）+ 磁北修正残差。");
+            sb.AppendLine("> ψ_offset = h − (AngleZ + D)，h = 相机 X_cam(图像右)相对真北的方位角。它是**复合量**（不是单纯的 IMU 零位偏差）：磁力计剩磁/融合零偏 + 相机-IMU yaw 失配（0B 只标 pitch/roll）+ 磁北修正残差。");
             sb.AppendLine();
 
             // ── 6. Step 0D 综合验证 ──

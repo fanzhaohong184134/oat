@@ -769,7 +769,48 @@
 <h2><span class="no">§5</span>Step 0C 航向 ψ_offset</h2>
 
 <div class="card">
-<p>IMU 的 <code>AngleZ</code> 是相对<b>磁北</b>的航向角。要用它做方位测量，必须先搞清两件事：磁北和真北差多少（<b>D 磁偏角</b>），以及 IMU 零位本身对得准不准（<b>ψ_offset 航向偏置</b>）。</p>
+<p>IMU 的 <code>AngleZ</code> 是芯片 9 轴融合解算出的<b>绝对航向</b>，但它的基准是<b>磁北</b>（由磁力计 + 陀螺融合，寄存器 <code>61_8</code>）。要把它变成可用的相机方位角，中间要连过三关：</p>
+
+<div class="fig">
+<svg viewBox="0 0 1080 190" width="1080" height="190">
+  <defs><marker id="arr5" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto">
+    <path d="M0 0 L8 4.5 L0 9 z" fill="#8b9aa8"/></marker></defs>
+  <g font-family="Microsoft YaHei UI">
+    <rect x="20" y="50" width="215" height="80" rx="10" fill="#dbe9f4" stroke="#2f6f9f" stroke-width="2"/>
+    <text x="127" y="78" text-anchor="middle" font-size="14" font-weight="700" fill="#1d527a">AngleZ</text>
+    <text x="127" y="98" text-anchor="middle" font-size="12" fill="#1b2733">IMU 读数（基准=磁北）</text>
+    <text x="127" y="117" text-anchor="middle" font-size="11.5" fill="#4a5b6b">芯片 9 轴融合的绝对航向</text>
+
+    <path d="M240 90 L275 90" stroke="#8b9aa8" stroke-width="2" marker-end="url(#arr5)"/>
+    <text x="257" y="78" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1d527a">+ D</text>
+
+    <rect x="280" y="50" width="215" height="80" rx="10" fill="#eef1f4" stroke="#8b9aa8" stroke-width="2"/>
+    <text x="387" y="78" text-anchor="middle" font-size="14" font-weight="700" fill="#1b2733">ψ_true</text>
+    <text x="387" y="98" text-anchor="middle" font-size="12" fill="#1b2733">相对真北的方位</text>
+    <text x="387" y="117" text-anchor="middle" font-size="11.5" fill="#4a5b6b">磁北→真北：加磁偏角 D</text>
+
+    <path d="M500 90 L535 90" stroke="#8b9aa8" stroke-width="2" marker-end="url(#arr5)"/>
+    <text x="517" y="78" text-anchor="middle" font-size="11.5" font-weight="700" fill="#8f2a1e">+ ψ_offset</text>
+
+    <rect x="540" y="50" width="250" height="80" rx="10" fill="#e9e2f4" stroke="#6b4d9a" stroke-width="2"/>
+    <text x="665" y="78" text-anchor="middle" font-size="14" font-weight="700" fill="#4a3370">heading h</text>
+    <text x="665" y="98" text-anchor="middle" font-size="12" fill="#1b2733">相机 X_cam 的真方位</text>
+    <text x="665" y="117" text-anchor="middle" font-size="11.5" fill="#4a5b6b">这才是解算真正需要的量</text>
+
+    <rect x="815" y="50" width="245" height="80" rx="10" fill="#fbf0d9" stroke="#b5791f"/>
+    <text x="937" y="74" text-anchor="middle" font-size="12.5" font-weight="700" fill="#7d5210">ψ_offset 里含三件事</text>
+    <text x="937" y="93" text-anchor="middle" font-size="11.5" fill="#1b2733">① 磁力计剩磁/融合零偏</text>
+    <text x="937" y="110" text-anchor="middle" font-size="11.5" fill="#1b2733">② 相机-IMU 的 yaw 失配</text>
+    <text x="937" y="124" text-anchor="middle" font-size="11.5" fill="#1b2733">③ 磁北→真北残余修正误差</text>
+  </g>
+  <text x="20" y="165" font-family="Microsoft YaHei UI" font-size="12" fill="#4a5b6b">
+    ①② 是硬件属性（装配关系、剩磁），换地点不变；③ 随地点极慢变化。真正随地点大变的「局部磁扰」不属于 ψ_offset，单独计入 §6 的预测最终误差。
+  </text>
+</svg>
+<figcaption>图 5.1　AngleZ 到相机真方位要连过三关：D 换基准，ψ_offset 补剩余偏差</figcaption>
+</div>
+
+<p><b>为什么不能只靠 D：</b>磁力计有剩磁、融合有零偏、且相机与 IMU 之间存在 yaw 失配（Step 0B 只标了 pitch/roll，yaw 未单独标定），这些都会叠加成一个固定角。<b>ψ_offset 就是把这些合成到一处的总修正量</b>——它是"把磁力计读数翻译成相机方位"的<b>唯一钥匙</b>。</p>
 
 <div class="fig">
 <svg viewBox="0 0 1080 400" width="1080" height="400">
@@ -844,7 +885,7 @@
 <td><b>磁北</b>相对<b>真北</b>的夹角。IMU 的磁力计感知的是磁北，加上 D 才得到真北</td>
 <td>出厂标称值（查表/台基准测）；现场可按测站更新</td><td>—（基准量）</td></tr>
 <tr><td><b>ψ_offset</b><br>航向偏置</td><td>°</td>
-<td>IMU 航向零位相对真北的<b>系统偏置</b>。即使磁北找对了，IMU 装歪了、磁传感器有剩磁，仍会差一个固定角</td>
+<td><b>从「磁北基准」到「相机 X_cam 真方位」的总修正量</b>（<code>ψ_offset = h − (AngleZ + D)</code>）。它把三件事合成到一处：① 磁力计剩磁/融合零偏；② 相机-IMU 的 <b>yaw 失配</b>（0B 只标 pitch/roll）；③ 磁北→真北的残余修正误差。<b>不是单纯的「IMU 零位偏差」</b></td>
 <td>各方位反算后取<b>圆均值</b>（注意是圆均值，不能算术平均，否则跨 ±180° 会出错）</td>
 <td>残差 &lt; 0.1°</td></tr>
 <tr><td><b>方位数 / 残差</b></td><td>个 / °</td>
