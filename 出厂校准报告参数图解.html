@@ -128,10 +128,16 @@
     <defs>
       <marker id="arrG" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto">
         <path d="M0 0 L8 4.5 L0 9 z" fill="#8b9aa8"/></marker>
-      <marker id="arrRed" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto">
-        <path d="M0 0 L8 4.5 L0 9 z" fill="#c0392b"/></marker>
-      <marker id="arrGrn" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto">
-        <path d="M0 0 L8 4.5 L0 9 z" fill="#2f7a4f"/></marker>
+      <marker id="arrRed" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" refX="11" refY="7" orient="auto">
+        <path d="M0 1 L12 7 L0 13 z" fill="#c0392b"/></marker>
+      <marker id="arrGrn" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" refX="11" refY="7" orient="auto">
+        <path d="M0 1 L12 7 L0 13 z" fill="#2f7a4f"/></marker>
+      <marker id="arrK01" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" refX="11" refY="7" orient="auto">
+        <path d="M0 1 L12 7 L0 13 z" fill="#1b2733"/></marker>
+      <marker id="arrB01" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" refX="11" refY="7" orient="auto">
+        <path d="M0 1 L12 7 L0 13 z" fill="#2f6f9f"/></marker>
+      <marker id="arrA01" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" refX="11" refY="7" orient="auto">
+        <path d="M0 1 L12 7 L0 13 z" fill="#b5791f"/></marker>
     </defs>
 
     <!-- ============ 面板 A：侧视图 ============ -->
@@ -174,53 +180,74 @@
     </g>
 
     <!-- ============ 面板 B：俯视图 ============ -->
-    <g transform="translate(390,40)" font-family="Microsoft YaHei UI">
+    <g transform="translate(370,40)" font-family="Microsoft YaHei UI">
       <text x="165" y="20" text-anchor="middle" font-size="14" font-weight="700" fill="#1b2733">② 俯视图：方位关系</text>
 
-      <circle cx="165" cy="170" r="140" fill="#fbfbfc" stroke="#c8d2dc"/>
-      <circle cx="165" cy="170" r="90" fill="none" stroke="#e4e9ee"/>
-      <circle cx="165" cy="170" r="55" fill="none" stroke="#e4e9ee"/>
+      <circle cx="165" cy="175" r="140" fill="#fbfbfc" stroke="#c8d2dc"/>
+      <circle cx="165" cy="175" r="100" fill="none" stroke="#e4e9ee"/>
+      <circle cx="165" cy="175" r="60" fill="none" stroke="#e4e9ee"/>
 
       <!-- 真北 -->
-      <line x1="165" y1="170" x2="165" y2="30" stroke="#1b2733" stroke-width="3"/>
-      <text x="172" y="42" font-size="12" font-weight="700" fill="#1b2733">真北 N</text>
+      <line x1="165" y1="175" x2="165" y2="50" stroke="#1b2733" stroke-width="3" marker-end="url(#arrK01)"/>
+      <text x="172" y="58" font-size="12" font-weight="700" fill="#1b2733">真北 N</text>
 
       <!-- 磁北 -->
-      <g transform="rotate(-6.5,165,170)">
-        <line x1="165" y1="170" x2="165" y2="30" stroke="#2f6f9f" stroke-width="3" stroke-dasharray="8 4"/>
-        <text x="176" y="62" font-size="11.5" font-weight="700" fill="#1d527a">磁北</text>
+      <g transform="rotate(-7,165,175)">
+        <line x1="165" y1="175" x2="165" y2="50" stroke="#2f6f9f" stroke-width="3" stroke-dasharray="8 4" marker-end="url(#arrB01)"/>
       </g>
-      <path d="M165 30 A140 140 0 0 0 149.15 30.92" fill="none" stroke="#2f6f9f" stroke-width="2"/>
-      <text x="176" y="26" font-size="12" font-weight="700" fill="#1d527a">D</text>
+      <text x="146" y="52" text-anchor="end" font-size="11.5" font-weight="700" fill="#1d527a">磁北</text>
+      <path d="M149.8 51 A125 125 0 0 1 165 50" fill="none" stroke="#2f6f9f" stroke-width="2"/>
+      <text x="140" y="72" text-anchor="end" font-size="12" font-weight="700" fill="#1d527a">D 磁偏角</text>
 
-      <!-- 板 X 轴 α_board (30°) -->
-      <g transform="rotate(30,165,170)">
-        <line x1="165" y1="50" x2="165" y2="290" stroke="#b5791f" stroke-width="2.5"/>
+      <!-- 板 X_B 轴 α_board (20°) -->
+      <g transform="rotate(20,165,175)">
+        <line x1="165" y1="175" x2="165" y2="50" stroke="#b5791f" stroke-width="2.5" stroke-dasharray="8 4" marker-end="url(#arrA01)"/>
       </g>
-      <text x="60" y="232" font-size="11.5" font-weight="700" fill="#7d5210">板 X 轴 α_board</text>
+      <text x="212" y="52" font-size="11.5" font-weight="700" fill="#7d5210">板 X_B 轴 α_board</text>
 
-      <!-- 相机 X 轴 (40° = h) -->
-      <g transform="rotate(40,165,170)">
-        <line x1="165" y1="170" x2="165" y2="50" stroke="#c0392b" stroke-width="3" marker-end="url(#arrRed)"/>
+      <!-- 相机 X 轴 (50° = h) -->
+      <g transform="rotate(50,165,175)">
+        <line x1="165" y1="175" x2="165" y2="50" stroke="#c0392b" stroke-width="3" marker-end="url(#arrRed)"/>
       </g>
-      <text x="252" y="80" font-size="11.5" font-weight="700" fill="#8f2a1e">相机 X 轴（图像右）</text>
+      <text x="248" y="78" font-size="11" font-weight="700" fill="#8f2a1e">相机 X 轴（图像右）</text>
+      <text x="248" y="93" font-size="11" font-weight="700" fill="#8f2a1e">真方位 h</text>
 
-      <!-- h 弧 -->
-      <path d="M165 110 A60 60 0 0 1 210.96 131.43" fill="none" stroke="#c0392b" stroke-width="2"/>
-      <text x="222" y="140" font-size="12" font-weight="700" fill="#8f2a1e">h = heading</text>
+      <!-- h 弧：真北 → 相机 X 轴 -->
+      <path d="M165 70 A105 105 0 0 1 245.4 107.5" fill="none" stroke="#c0392b" stroke-width="3"/>
+      <rect x="186" y="70" width="27" height="21" rx="4" fill="#ffffff" stroke="#c0392b" stroke-width="1.2"/>
+      <text x="199.5" y="85" text-anchor="middle" font-size="14" font-weight="700" fill="#8f2a1e">h</text>
 
-      <!-- θ_img 弧 -->
-      <path d="M242.94 125 A90 90 0 0 1 233.94 112.12" fill="none" stroke="#b5791f" stroke-width="2"/>
-      <text x="248" y="122" font-size="11.5" font-weight="700" fill="#7d5210">θ_img</text>
+      <!-- θ_img 弧：板 X_B 轴 → 相机 X 轴 -->
+      <path d="M188.3 111.1 A68 68 0 0 1 217.1 131.3" fill="none" stroke="#b5791f" stroke-width="3"/>
+      <rect x="188" y="118" width="46" height="19" rx="4" fill="#ffffff" stroke="#b5791f" stroke-width="1.2"/>
+      <text x="211" y="132" text-anchor="middle" font-size="12" font-weight="700" fill="#7d5210">θ_img</text>
 
-      <!-- 中心 -->
-      <circle cx="165" cy="170" r="5" fill="#1b2733"/>
-      <text x="165" y="192" text-anchor="middle" font-size="11" fill="#4a5b6b">天底点</text>
-      <text x="165" y="330" text-anchor="middle" font-size="11.5" fill="#4a5b6b">h = α_board + θ_img</text>
+      <!-- 天底点（相机/IMU 铅垂投影） -->
+      <circle cx="165" cy="175" r="8" fill="#6b4d9a"/>
+      <circle cx="165" cy="175" r="13" fill="none" stroke="#6b4d9a" stroke-width="1.5" stroke-dasharray="3 3"/>
+      <text x="182" y="186" font-size="11" font-weight="700" fill="#4a3370">天底点</text>
+      <text x="182" y="199" font-size="9.5" fill="#4a5b6b">相机/IMU 铅垂投影</text>
+
+      <!-- offset：天底点 → 角标点 -->
+      <line x1="159" y1="183" x2="92" y2="262" stroke="#2f7a4f" stroke-width="3" marker-end="url(#arrGrn)"/>
+      <rect x="98" y="206" width="48" height="19" rx="4" fill="#ffffff" stroke="#2f7a4f" stroke-width="1.2"/>
+      <text x="122" y="220" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1e5738">offset</text>
+
+      <!-- 角标点（测量点）+ 靶标板 -->
+      <g transform="translate(72,268)">
+        <g transform="rotate(20)">
+          <rect x="-26" y="-10" width="52" height="20" rx="3" fill="#fbf0d9" stroke="#b5791f" stroke-width="2"/>
+          <line x1="-8" y1="0" x2="8" y2="0" stroke="#c0392b" stroke-width="2.5"/>
+          <line x1="0" y1="-8" x2="0" y2="8" stroke="#c0392b" stroke-width="2.5"/>
+        </g>
+        <text x="0" y="34" text-anchor="middle" font-size="11.5" font-weight="700" fill="#8f2a1e">角标点（测量点）</text>
+      </g>
+
+      <text x="165" y="350" text-anchor="middle" font-size="12.5" font-weight="700" fill="#4a5b6b">h = α_board + θ_img</text>
     </g>
 
     <!-- ============ 面板 C：换算链 ============ -->
-    <g transform="translate(700,40)" font-family="Microsoft YaHei UI">
+    <g transform="translate(715,40)" font-family="Microsoft YaHei UI">
       <text x="165" y="20" text-anchor="middle" font-size="14" font-weight="700" fill="#1b2733">③ 从像素到 ENU 的换算链</text>
 
       <rect x="15" y="40" width="300" height="52" rx="8" fill="#fbfbfc" stroke="#c8d2dc"/>
@@ -813,67 +840,137 @@
 <p><b>为什么不能只靠 D：</b>磁力计有剩磁、融合有零偏、且相机与 IMU 之间存在 yaw 失配（Step 0B 只标了 pitch/roll，yaw 未单独标定），这些都会叠加成一个固定角。<b>ψ_offset 就是把这些合成到一处的总修正量</b>——它是"把磁力计读数翻译成相机方位"的<b>唯一钥匙</b>。</p>
 
 <div class="fig">
-<svg viewBox="0 0 1080 400" width="1080" height="400">
-  <!-- 俯视图 -->
-  <g transform="translate(420,215)">
-    <circle r="165" fill="#fbfbfc" stroke="#c8d2dc"/>
-    <circle r="120" fill="none" stroke="#e4e9ee" stroke-width="1"/>
-    <circle r="60"  fill="none" stroke="#e4e9ee" stroke-width="1"/>
+<svg viewBox="0 0 1080 520" width="1080" height="520">
+  <defs>
+    <marker id="arrK5" markerUnits="userSpaceOnUse" markerWidth="16" markerHeight="16" refX="13" refY="8" orient="auto">
+      <path d="M0 1 L14 8 L0 15 z" fill="#1b2733"/></marker>
+    <marker id="arrB5" markerUnits="userSpaceOnUse" markerWidth="16" markerHeight="16" refX="13" refY="8" orient="auto">
+      <path d="M0 1 L14 8 L0 15 z" fill="#2f6f9f"/></marker>
+    <marker id="arrR5" markerUnits="userSpaceOnUse" markerWidth="16" markerHeight="16" refX="13" refY="8" orient="auto">
+      <path d="M0 1 L14 8 L0 15 z" fill="#c0392b"/></marker>
+    <marker id="arrA5" markerUnits="userSpaceOnUse" markerWidth="16" markerHeight="16" refX="13" refY="8" orient="auto">
+      <path d="M0 1 L14 8 L0 15 z" fill="#b5791f"/></marker>
+    <marker id="arrG5" markerUnits="userSpaceOnUse" markerWidth="16" markerHeight="16" refX="13" refY="8" orient="auto">
+      <path d="M0 1 L14 8 L0 15 z" fill="#2f7a4f"/></marker>
+  </defs>
 
-    <!-- 真北 -->
-    <line x1="0" y1="0" x2="0" y2="-165" stroke="#1b2733" stroke-width="3"/>
-    <text x="12" y="-150" font-size="13" font-weight="700" fill="#1b2733">真北 N</text>
-    <circle cx="0" cy="-165" r="4" fill="#1b2733"/>
+  <!-- ============ 俯视图 ============ -->
+  <g transform="translate(225,205)" font-family="Microsoft YaHei UI">
+    <circle r="185" fill="#fbfbfc" stroke="#c8d2dc"/>
+    <circle r="140" fill="none" stroke="#e4e9ee"/>
+    <circle r="95"  fill="none" stroke="#e4e9ee"/>
+    <circle r="50"  fill="none" stroke="#e4e9ee"/>
 
-    <!-- 磁北 -->
-    <g transform="rotate(-6.5)">
-      <line x1="0" y1="0" x2="0" y2="-165" stroke="#2f6f9f" stroke-width="3" stroke-dasharray="8 4"/>
-      <text x="12" y="-150" font-size="13" font-weight="700" fill="#1d527a">磁北</text>
-      <circle cx="0" cy="-165" r="4" fill="#2f6f9f"/>
+    <!-- 真北 N -->
+    <line x1="0" y1="0" x2="0" y2="-185" stroke="#1b2733" stroke-width="3.5" marker-end="url(#arrK5)"/>
+    <text x="9" y="-190" font-size="13.5" font-weight="700" fill="#1b2733">真北 N</text>
+
+    <!-- 磁北 (az = -7°) -->
+    <g transform="rotate(-7)">
+      <line x1="0" y1="0" x2="0" y2="-185" stroke="#2f6f9f" stroke-width="3" stroke-dasharray="9 5" marker-end="url(#arrB5)"/>
+    </g>
+    <text x="-30" y="-190" text-anchor="end" font-size="12.5" font-weight="700" fill="#1d527a">磁北</text>
+
+    <!-- D 角：磁北 → 真北 -->
+    <path d="M-20.9 -170.6 A172 172 0 0 1 0 -172" fill="none" stroke="#2f6f9f" stroke-width="3"/>
+    <text x="-44" y="-150" text-anchor="end" font-size="12.5" font-weight="700" fill="#1d527a">D 磁偏角</text>
+
+    <!-- 板 X_B 轴方向 az = α_board = 20° -->
+    <g transform="rotate(20)">
+      <line x1="0" y1="0" x2="0" y2="-165" stroke="#b5791f" stroke-width="3" stroke-dasharray="9 5" marker-end="url(#arrA5)"/>
+    </g>
+    <text x="62" y="-170" font-size="12.5" font-weight="700" fill="#7d5210">板 X_B 轴</text>
+    <text x="62" y="-155" font-size="12.5" font-weight="700" fill="#7d5210">真方位 α_board</text>
+
+    <!-- 相机 X 轴（图像右）方位 h = 50° -->
+    <g transform="rotate(50)">
+      <line x1="0" y1="0" x2="0" y2="-185" stroke="#c0392b" stroke-width="3.5" marker-end="url(#arrR5)"/>
+    </g>
+    <text x="152" y="-108" font-size="12.5" font-weight="700" fill="#8f2a1e">相机 X 轴（图像右）</text>
+    <text x="152" y="-93" font-size="12.5" font-weight="700" fill="#8f2a1e">真方位 h</text>
+
+    <!-- h 弧：真北 → 相机 X 轴（双箭头） -->
+    <path d="M0 -118 A118 118 0 0 1 90.4 -75.8" fill="none" stroke="#c0392b" stroke-width="3.5"
+          marker-start="url(#arrR5)" marker-end="url(#arrR5)"/>
+    <rect x="58" y="-137" width="30" height="22" rx="4" fill="#ffffff" stroke="#c0392b" stroke-width="1.2"/>
+    <text x="73" y="-121" text-anchor="middle" font-size="15" font-weight="700" fill="#8f2a1e">h</text>
+
+    <!-- θ_img 弧：板 X_B 轴 → 相机 X 轴（双箭头） -->
+    <path d="M32.5 -89.3 A95 95 0 0 1 72.8 -61.1" fill="none" stroke="#b5791f" stroke-width="3.5"
+          marker-start="url(#arrA5)" marker-end="url(#arrA5)"/>
+    <rect x="39" y="-100" width="46" height="22" rx="4" fill="#ffffff" stroke="#b5791f" stroke-width="1.2"/>
+    <text x="62" y="-84" text-anchor="middle" font-size="13" font-weight="700" fill="#7d5210">θ_img</text>
+
+    <!-- 角标点（测量点）+ 靶标板 -->
+    <g transform="translate(-118,88)">
+      <g transform="rotate(20)">
+        <rect x="-42" y="-15" width="84" height="30" rx="3" fill="#fbf0d9" stroke="#b5791f" stroke-width="2"/>
+        <line x1="0" y1="0" x2="0" y2="-52" stroke="#b5791f" stroke-width="2.5" marker-end="url(#arrA5)"/>
+        <line x1="-11" y1="0" x2="11" y2="0" stroke="#c0392b" stroke-width="3"/>
+        <line x1="0" y1="-11" x2="0" y2="11" stroke="#c0392b" stroke-width="3"/>
+      </g>
+      <text x="0" y="42" text-anchor="middle" font-size="12.5" font-weight="700" fill="#8f2a1e">角标点（测量点）</text>
     </g>
 
-    <!-- D 角标注 -->
-    <path d="M0 -165 A165 165 0 0 1 18.7 -164" fill="none" stroke="#2f6f9f" stroke-width="2.5"/>
-    <text x="26" y="-166" font-size="12.5" font-weight="700" fill="#1d527a">D</text>
-    <text x="26" y="-150" font-size="11" fill="#4a5b6b">磁偏角</text>
+    <!-- offset：天底点 → 角标点 -->
+    <line x1="-14" y1="10" x2="-79" y2="59" stroke="#2f7a4f" stroke-width="3.5" marker-end="url(#arrG5)"/>
+    <rect x="-88" y="8" width="52" height="20" rx="4" fill="#ffffff" stroke="#2f7a4f" stroke-width="1.2"/>
+    <text x="-62" y="23" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1e5738">offset</text>
 
-    <!-- 相机视轴 -->
-    <g transform="rotate(52)">
-      <line x1="0" y1="0" x2="0" y2="-140" stroke="#c0392b" stroke-width="3"/>
-      <text x="10" y="-125" font-size="12.5" font-weight="700" fill="#8f2a1e">相机视轴 θ</text>
-      <polygon points="0,-150 -6,-138 6,-138" fill="#c0392b"/>
-    </g>
-
-    <!-- 靶标板方位 -->
-    <g transform="rotate(30)">
-      <rect x="-32" y="-165" width="64" height="16" fill="#fbf0d9" stroke="#b5791f" stroke-width="2"/>
-      <text x="-140" y="-152" font-size="12.5" font-weight="700" fill="#7d5210">α_board</text>
-    </g>
-
-    <!-- IMU -->
+    <!-- 天底点（相机/IMU 铅垂投影） -->
     <circle cx="0" cy="0" r="9" fill="#6b4d9a"/>
-    <text x="16" y="6" font-size="12.5" font-weight="700" fill="#4a3370">IMU (AngleZ 读磁北)</text>
+    <circle cx="0" cy="0" r="15" fill="none" stroke="#6b4d9a" stroke-width="1.5" stroke-dasharray="3 3"/>
+    <text x="20" y="8" font-size="11.5" font-weight="700" fill="#4a3370">天底点</text>
+    <text x="20" y="24" font-size="10.5" fill="#4a5b6b">相机/IMU 铅垂投影</text>
   </g>
 
-  <!-- 公式 -->
+  <!-- ============ 图例 ============ -->
+  <g font-family="Microsoft YaHei UI" font-size="11.5" fill="#4a5b6b">
+    <rect x="60" y="440" width="400" height="66" rx="8" fill="#eef1f4" stroke="#c8d2dc"/>
+    <line x1="74" y1="456" x2="104" y2="456" stroke="#c0392b" stroke-width="3.5"/>
+    <text x="112" y="460">相机 X 轴（图像右）— 真方位 h</text>
+    <line x1="74" y1="478" x2="104" y2="478" stroke="#b5791f" stroke-width="3" stroke-dasharray="9 5"/>
+    <text x="112" y="482">板 X_B 轴 — 真方位 α_board</text>
+    <line x1="74" y1="498" x2="104" y2="498" stroke="#2f6f9f" stroke-width="3" stroke-dasharray="9 5"/>
+    <text x="112" y="502">磁北 — 与真北差 D（磁偏角）</text>
+    <line x1="300" y1="456" x2="330" y2="456" stroke="#2f7a4f" stroke-width="3"/>
+    <text x="338" y="460">offset：天底点 → 角标点</text>
+    <line x1="300" y1="478" x2="330" y2="478" stroke="#8f2a1e" stroke-width="2.5"/>
+    <text x="338" y="482">角标点（被测的测量点）</text>
+    <circle cx="315" cy="498" r="7" fill="#6b4d9a"/>
+    <text x="338" y="502">天底点（相机/IMU 铅垂投影）</text>
+  </g>
+
+  <!-- ============ 公式 ============ -->
   <g font-family="Consolas,monospace" font-size="13.5">
-    <rect x="660" y="40" width="390" height="180" rx="8" fill="#0f2233"/>
-    <text x="676" y="68" fill="#7fd4a8" font-size="13">ψ_cam = α_board + θ_img</text>
-    <text x="676" y="92" fill="#7fd4a8" font-size="13">ψ_imu = AngleZ + D</text>
-    <text x="676" y="120" fill="#ffd48a" font-size="13.5">ψ_offset = ψ_cam − ψ_imu</text>
-    <text x="676" y="150" fill="#e8f4ff" font-size="12">θ_img ← PnP 给出板 X 轴在相机系</text>
-    <text x="676" y="170" fill="#e8f4ff" font-size="12">的方位角；AngleZ ← IMU 磁航向</text>
-    <text x="676" y="196" fill="#7fd4a8" font-size="12.5">ψ_offset = 圆均值(各方位)</text>
+    <rect x="500" y="40" width="550" height="200" rx="8" fill="#0f2233"/>
+    <text x="518" y="70" fill="#7fd4a8" font-size="13.5">h    = α_board + θ_img</text>
+    <text x="518" y="94" fill="#7fd4a8" font-size="13.5">ψ_imu = AngleZ + D</text>
+    <text x="518" y="126" fill="#ffd48a" font-size="14">ψ_offset = h − ψ_imu</text>
+    <text x="518" y="158" fill="#e8f4ff" font-size="12">θ_img ← PnP 给出板 X_B 轴在相机系的方位角</text>
+    <text x="518" y="178" fill="#e8f4ff" font-size="12">α_board ← 校准台溯源（台基准量）</text>
+    <text x="518" y="198" fill="#e8f4ff" font-size="12">AngleZ ← IMU 芯片 9 轴融合解算（基准=磁北）</text>
+    <text x="518" y="224" fill="#7fd4a8" font-size="12.5">ψ_offset = 圆均值(各方位)</text>
   </g>
 
   <g font-family="Consolas,monospace">
-    <rect x="40" y="286" width="580" height="96" rx="8" fill="#0f2233"/>
-    <text x="58" y="314" fill="#7fd4a8" font-size="13">残差 = ψ_方位 − ψ_offset</text>
-    <text x="58" y="340" fill="#e8f4ff" font-size="12.5">合格：残差 &lt; 0.1°，方位数 ≥ 8</text>
-    <text x="58" y="364" fill="#ffd48a" font-size="12.5">残差大 → 该方位有磁扰或振动 → ψ 不可信</text>
+    <rect x="500" y="260" width="550" height="100" rx="8" fill="#0f2233"/>
+    <text x="518" y="288" fill="#7fd4a8" font-size="13">残差 = ψ_方位 − ψ_offset</text>
+    <text x="518" y="314" fill="#e8f4ff" font-size="12.5">合格：残差 &lt; 0.1°，方位数 ≥ 8</text>
+    <text x="518" y="338" fill="#ffd48a" font-size="12.5">残差大 → 该方位有磁扰或振动 → ψ 不可信</text>
+  </g>
+
+  <g font-family="Microsoft YaHei UI" font-size="11.5" fill="#4a5b6b">
+    <rect x="500" y="380" width="550" height="126" rx="8" fill="#eef1f4" stroke="#c8d2dc"/>
+    <text x="518" y="404" font-size="12.5" font-weight="700" fill="#1b2733">怎么读这张图</text>
+    <text x="518" y="426">① 相机近铅垂向下看，俯视投影上光轴是个点，</text>
+    <text x="530" y="443">真正有方位的是<tspan font-weight="700" fill="#1b2733">相机 X 轴（图像右）</tspan>，其真方位就是 h。</text>
+    <text x="518" y="465">② θ_img 是板 X_B 轴在<tspan font-weight="700" fill="#1b2733">相机图像里</tspan>的方位角，</text>
+    <text x="530" y="482">即"板轴相对相机 X 轴转了多少"。</text>
+    <text x="518" y="502">③ h 与 α_board 都以真北为基准，两者之差即 θ_img。</text>
   </g>
 </svg>
-<figcaption>图 5　航向标定的角度关系：磁北、真北、相机视轴、靶标板方位</figcaption>
+<figcaption>图 5　航向标定的角度关系：真北、磁北(D)、板 X_B 轴(α_board)、相机 X 轴(h)、θ_img，以及角标点与 offset</figcaption>
 </div>
 
 <table>
