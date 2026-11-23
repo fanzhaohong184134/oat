@@ -16,9 +16,13 @@ namespace CalibrationBench.UI.Acquisition.Real
         private readonly CameraIntrinsics _k;
         private bool _opened;
 
-        public RealSceneCapture(ICameraSource camera, ICharucoPnpSolver pnp, IImuSource imu, CameraIntrinsics intrinsics)
+        /// <summary>板真方位 α_board(°)。用于把 PnP 的板系结果转到 ENU，并反算相机 X 轴真方位。</summary>
+        private readonly double _alphaBoardDeg;
+
+        public RealSceneCapture(ICameraSource camera, ICharucoPnpSolver pnp, IImuSource imu,
+                                CameraIntrinsics intrinsics, double alphaBoardDeg = 0.0)
         {
-            _camera = camera; _pnp = pnp; _imu = imu; _k = intrinsics;
+            _camera = camera; _pnp = pnp; _imu = imu; _k = intrinsics; _alphaBoardDeg = alphaBoardDeg;
         }
 
         private void EnsureOpen()
@@ -40,18 +44,50 @@ namespace CalibrationBench.UI.Acquisition.Real
             double[] t = p.Tvec;
 
             // 相机光心在靶标系: C_B = -R^T * t
+            // C_B 是"相机相对板原点"的板系分量, 需转到 ENU 并取负(得到"目标相对相机")。
             double[] Cb = MulT(R, new[] { -t[0], -t[1], -t[2] });
-            double offsetE = Cb[0], offsetN = Cb[1], Hmm = Cb[2];
 
-            // 板 X 轴(1,0,0)在相机系 = R 第一列；图像方位(v 向下取负→数学系)
+            // 板系 B(OpenCV ChArUco 约定): X_B = 图纸右, Y_B = 图纸下(俯视为 X_B 顺时针 90°),
+            // Z_B = 出纸面方向。板平放地面(打印面朝上)、相机俯视 ⇒ Z_B 竖直向下(−U)。
+            double ab = _alphaBoardDeg / R2D;
+            double xbE = Math.Sin(ab), xbN = Math.Cos(ab);
+            double ybE = Math.Cos(ab), ybN = -Math.Sin(ab);
+            // 相机高度: C_B[2] = 相机沿 Z_B(向下) 的分量 = −H
+            double Hmm = -Cb[2];
+            // 目标(板原点)相对天底点(相机铅垂投影)在 ENU 的矢量
+            double offsetE = -(Cb[0] * xbE + Cb[1] * ybE);
+            double offsetN = -(Cb[0] * xbN + Cb[1] * ybN);
+
+            // R 的行 = 相机轴在板系的分量; 列 = 板轴在相机系的分量。
+            // 板 X 轴(1,0,0)在相机系 = R 第一列 → 图像方位(v 向下取负→数学系)
+            // theta_img = 板 X 轴相对相机 X 轴(图像右)的方位, 逆时针为正
             double vx0 = R[0, 0], vx1 = R[1, 0];
             double thetaImg = Math.Atan2(-vx1, vx0) * R2D;
 
-            // 相机光轴(0,0,1)在靶标系(世界铅垂) = R^T*(0,0,1) = R 第三行
+            // 相机光轴 Z_cam 在板系 = R 第 3 行 (R[2,0], R[2,1], R[2,2])
             double zx = R[2, 0], zy = R[2, 1], zz = R[2, 2];
-            // 近铅垂小倾角(符号约定需在真机上核验，见方案文档 Step 6 注)
-            double pitchCam = Math.Atan2(zx, -zz) * R2D;
-            double rollCam = Math.Atan2(zy, -zz) * R2D;
+            // 光轴方向在 ENU 的水平分量: e = zx·X_B + zy·Y_B (Z_B 竖直, 无水平贡献)
+            double eE = zx * xbE + zy * ybE;
+            double eN = zx * xbN + zy * ybN;
+
+            // 相机 X 轴在板系 = R 第 1 行 → ENU 水平分量
+            double cxe = R[0, 0] * xbE + R[0, 1] * ybE;
+            double cxn = R[0, 0] * xbN + R[0, 1] * ybN;
+            // 相机 Y 轴在板系 = R 第 2 行 → ENU 水平分量
+            double cye = R[1, 0] * xbE + R[1, 1] * ybE;
+            double cyn = R[1, 0] * xbN + R[1, 1] * ybN;
+            double nrmX = Math.Sqrt(cxe * cxe + cxn * cxn);
+            double nrmY = Math.Sqrt(cye * cye + cyn * cyn);
+            if (nrmX < 1e-9) nrmX = 1e-9;
+            if (nrmY < 1e-9) nrmY = 1e-9;
+            double x0E = cxe / nrmX, x0N = cxn / nrmX;   // 相机 X 轴水平单位向量
+            double y0E = cye / nrmY, y0N = cyn / nrmY;   // 相机 Y 轴水平单位向量
+
+            // 相机光轴倾角(相对铅垂)分解到相机自身水平轴:
+            //   正值 = 光轴朝 +X_cam(图像右)/+Y_cam(图像下) 倾 —— 与产品链倾斜修正同约定
+            // zz = Z_cam·Z_B = 光轴沿铅垂向下(−U)方向的分量 ≈ cos(倾角)
+            double pitchCam = Math.Atan2(eE * x0E + eN * x0N, zz) * R2D;
+            double rollCam = Math.Atan2(eE * y0E + eN * y0N, zz) * R2D;
 
             return new AcqFrame
             {

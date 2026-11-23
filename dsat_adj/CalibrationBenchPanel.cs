@@ -391,7 +391,8 @@ namespace dsat_adj
                     new CalibrationBench.UI.Acquisition.Real.IndustrialCameraSource(),
                     new CalibrationBench.UI.Acquisition.Real.OpenCvCharucoPnpSolver(),
                     new CalibrationBench.UI.Acquisition.Real.Bwt901ImuSource(),
-                    k);
+                    k,
+                    s.SimAlphaBoardDeg);
             }
             return new SimulatedBench(s);
         }

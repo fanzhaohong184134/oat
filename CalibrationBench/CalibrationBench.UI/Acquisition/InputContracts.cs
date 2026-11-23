@@ -47,6 +47,7 @@ namespace CalibrationBench.UI.Acquisition
     {
         [DataMember] public double NominalAzimuthDeg, UCorrPx, VCorrPx, H_mm;
         [DataMember] public double ImuAngleXDeg, ImuAngleYDeg, ImuAngleZDeg;
+        [DataMember] public double ThetaImgBoardDeg;
         [DataMember] public double OffsetPnpE_mm, OffsetPnpN_mm;
     }
 

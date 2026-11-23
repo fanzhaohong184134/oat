@@ -52,6 +52,7 @@ namespace CalibrationBench.UI.Acquisition
                 {
                     NominalAzimuthDeg = nominalAz, UCorrPx = f.UCorrPx, VCorrPx = f.VCorrPx, H_mm = f.H_mm,
                     ImuAngleXDeg = f.ImuAngleXDeg, ImuAngleYDeg = f.ImuAngleYDeg, ImuAngleZDeg = f.ImuAngleZDeg,
+                    ThetaImgBoardDeg = f.ThetaImgBoardDeg,
                     OffsetPnpE_mm = f.OffsetPnpE_mm, OffsetPnpN_mm = f.OffsetPnpN_mm
                 });
             }

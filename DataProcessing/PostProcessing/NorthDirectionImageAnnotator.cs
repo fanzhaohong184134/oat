@@ -81,7 +81,10 @@ namespace dsat.DataProcessing.PostProcessing
                             detectedRadius = Math.Max(18f, Math.Min(canvas.Width, canvas.Height) * 0.05f);
                         }
 
-                        double northDeg = NormalizeDegrees(-(frame.InterpolatedImu.AngleZ + config.MagneticDeclination + config.PsiOffset));
+                        // 真北在图像中的方位角(自图像右轴 X_cam 逆时针为正, 图像上方为正)
+                        //   heading = AngleZ + D + ψ_offset  (与 OffsetCalculator 同一约定)
+                        //   相机 X 轴指向真北时真北在图像右方 ⇒ 角度 = heading
+                        double northDeg = NormalizeDegrees(frame.InterpolatedImu.AngleZ + config.MagneticDeclination + config.PsiOffset);
                         if (!metadataOnlyMode)
                         {
                             DrawNorthArrow(g, canvas.Width, canvas.Height, northDeg, origin, detectedRadius, circleDetected, drawDetectedCircleOutline);
@@ -125,9 +128,10 @@ namespace dsat.DataProcessing.PostProcessing
             float cx = origin.X;
             float cy = origin.Y;
             float radius = Math.Max(30f, Math.Min(width, height) * 0.18f);
+            // 图像角 rad: 自图像右轴逆时针(图像上方为正) ⇒ rad=0 指向图像右, rad=90° 指向图像上
             double rad = northDeg * Math.PI / 180.0;
-            float tipX = cx + (float)(radius * Math.Sin(rad));
-            float tipY = cy - (float)(radius * Math.Cos(rad));
+            float tipX = cx + (float)(radius * Math.Cos(rad));
+            float tipY = cy - (float)(radius * Math.Sin(rad));
 
             using (var halo = new Pen(Color.FromArgb(180, 0, 0, 0), 7f))
             using (var pen = new Pen(Color.FromArgb(245, 24, 24), 4f))

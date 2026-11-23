@@ -3,9 +3,12 @@ namespace CalibrationBench.UI.Acquisition
     /// <summary>一帧采集结果：相机拍照→ChArUco→PnP→读 IMU 后的综合量。</summary>
     public sealed class AcqFrame
     {
-        public double ThetaImgBoardDeg;   // 图像中板 X_B 相对相机 X 轴方位
-        public double OffsetPnpE_mm;      // PnP 真值 E
-        public double OffsetPnpN_mm;      // PnP 真值 N
+        /// <summary>板 X_B 轴相对相机 X_cam(图像右)的方位 θ_img(逆时针为正, °)。</summary>
+        public double ThetaImgBoardDeg;
+        /// <summary>PnP 真值: 目标(板原点)相对相机的 ENU 位移 E(mm)。</summary>
+        public double OffsetPnpE_mm;
+        /// <summary>PnP 真值: 目标(板原点)相对相机的 ENU 位移 N(mm)。</summary>
+        public double OffsetPnpN_mm;
         public double H_mm;               // 相机到板面高度(PnP)
         public double PitchCamDeg;        // 相机光轴 pitch(PnP)
         public double RollCamDeg;         // 相机光轴 roll(PnP)

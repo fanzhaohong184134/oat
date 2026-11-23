@@ -235,7 +235,8 @@ namespace CalibrationBench.UI
                     new Acquisition.Real.IndustrialCameraSource(),
                     new Acquisition.Real.OpenCvCharucoPnpSolver(),
                     new Acquisition.Real.Bwt901ImuSource(),
-                    k);
+                    k,
+                    s.SimAlphaBoardDeg);
             }
             return new Acquisition.SimulatedBench(s);
         }

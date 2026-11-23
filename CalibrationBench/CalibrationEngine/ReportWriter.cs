@@ -105,6 +105,8 @@ namespace CalibrationEngine
                 sb.AppendLine(string.Format(ci, "| 最大偏差 | (未提供) | ≤{0:F2}° | ⚠ 待补 |", sup == null ? 0.05 : sup.ToleranceDegB));
             }
             sb.AppendLine();
+            sb.AppendLine("> 约定：δ_pitch = 光轴朝**图像右 (X_cam)** 倾的偏置（配 IMU AngleY）；δ_roll = 光轴朝**图像下 (Y_cam)** 倾的偏置（配 IMU AngleX）。");
+            sb.AppendLine();
 
             // ── 5. Step 0C 航向 ──
             sb.AppendLine("## 5. Step 0C 航向 ψ_offset");
@@ -125,6 +127,8 @@ namespace CalibrationEngine
                 sb.AppendLine(string.Format(ci, "| 方位数 / 残差 | (未提供) | ≥3 / <{0:F1}° | ⚠ 待补 |", sup == null ? 0.1 : sup.ToleranceDegC));
             }
             sb.AppendLine();
+            sb.AppendLine("> ψ_offset = h − (AngleZ + D)，h = 相机 X_cam(图像右)相对真北的方位角。它是**复合量**：磁力计剩磁/IMU 零位 + 相机-IMU yaw 失配（0B 只标 pitch/roll）+ 磁北修正残差。");
+            sb.AppendLine();
 
             // ── 6. Step 0D 综合验证 ──
             sb.AppendLine("## 6. Step 0D 综合验证（PnP 闭合 + 旋转不变性）");
@@ -142,6 +146,8 @@ namespace CalibrationEngine
                 if (d.PerAzimuth != null && d.PerAzimuth.Count > 0)
                 {
                     sb.AppendLine("### 各方位明细");
+                    sb.AppendLine();
+                    sb.AppendLine("> offset 定义：**靶标原点 → 设备铅垂投影(天底点)** 的水平矢量 (E,N)。");
                     sb.AppendLine();
                     sb.AppendLine("| 方位° | 帧数 | offset_sys(E,N) mm | offset_pnp(E,N) mm | 闭合 mm | 磁航向误差° |");
                     sb.AppendLine("|-------|------|--------------------|--------------------|---------|-------------|");

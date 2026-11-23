@@ -25,6 +25,13 @@ namespace CalibrationBench.UI.Acquisition
         private double N(double sigma) { return (_rnd.NextDouble() * 2 - 1) * sigma; }
 
         // ---- ISceneCapture ----
+        /// <remarks>
+        /// 按真实几何合成: 与 RealSceneCapture 同构, 保证模拟链与真实链约定一致
+        /// (否则 0D 在模拟下通过也说明不了真机通过)。
+        ///   约定: heading = 相机 X_cam(图像右)真方位 = AngleZ + D + ψ_offset;
+        ///   板真方位 α_board; 板 X 轴在图像中的方位 θ_img = 相机X轴方位 − α_board。
+        ///   offset_pnp = 目标相对相机的 ENU 位移。
+        /// </remarks>
         public AcqFrame Capture(double nominalAzimuthDeg)
         {
             double fx = 2200, fy = 2200, cx = 1224, cy = 1024;
@@ -34,22 +41,37 @@ namespace CalibrationBench.UI.Acquisition
             double heading = angleZ + _s.SimDeclinationDeg + _s.SimPsiOffsetDeg; // 相机 X 轴真方位
             double h = heading * D2R;
 
-            // 物理 offset(ENU) 固定 → 相机系 [dx;dy]=R(heading)[E;N]
+            // 目标相对天底点(相机铅垂投影)的 ENU 位移 (E, N) 固定 → 相机水平轴分量
+            // 产品链: E = dx·sin h + dy·cos h ; N = dx·cos h − dy·sin h ; 该矩阵自逆(M²=I)
             double E = _s.SimOffsetE_mm, Nn = _s.SimOffsetN_mm;
-            double dx = Math.Cos(h) * E - Math.Sin(h) * Nn;
-            double dy = Math.Sin(h) * E + Math.Cos(h) * Nn;
+            double dxTarget = E * Math.Sin(h) + Nn * Math.Cos(h);
+            double dyTarget = E * Math.Cos(h) - Nn * Math.Sin(h);
 
-            double u = cx + dx * fx / _s.SimH_mm + N(_s.SimNoisePx);
-            double v = cy + dy * fy / _s.SimH_mm + N(_s.SimNoisePx);
+            // 相机真实倾角(相对 IMU): 光轴朝 +X_cam(图像右)倾 = pitch; 朝 +Y_cam(图像下)倾 = roll
+            double pitchTrue = angleY + _s.SimDeltaPitchDeg;
+            double rollTrue = angleX + _s.SimDeltaRollDeg;
+
+            // 倾斜相机下, 主点对应的地面落点是光轴落点而非天底点:
+            //   实测像素位移 ≈ 目标相对天底点位移 − H·tan(倾角)
+            // (产品链用 +H·tan(pitch+δpitch) 把它补偿回来, 故此处的仿真必须含该项。)
+            double dxMeasured = dxTarget - _s.SimH_mm * Math.Tan(pitchTrue * D2R);
+            double dyMeasured = dyTarget - _s.SimH_mm * Math.Tan(rollTrue * D2R);
+
+            double u = cx + dxMeasured * fx / _s.SimH_mm + N(_s.SimNoisePx);
+            double v = cy + dyMeasured * fy / _s.SimH_mm + N(_s.SimNoisePx);
+
+            // 板 X 轴相对相机 X 轴的方位(逆时针为正) = 相机X轴方位 − 板真方位
+            double thetaImg = heading - _s.SimAlphaBoardDeg + N(_s.SimNoiseDeg);
 
             return new AcqFrame
             {
-                ThetaImgBoardDeg = _s.SimAlphaBoardDeg - heading + N(_s.SimNoiseDeg),
+                ThetaImgBoardDeg = thetaImg,
+                // offset_pnp = 目标相对天底点的 ENU 位移(与产品链同量纲同方向)
                 OffsetPnpE_mm = E + N(0.02),
                 OffsetPnpN_mm = Nn + N(0.02),
                 H_mm = _s.SimH_mm,
-                PitchCamDeg = angleY + _s.SimDeltaPitchDeg + N(_s.SimNoiseDeg * 0.3),
-                RollCamDeg = angleX + _s.SimDeltaRollDeg + N(_s.SimNoiseDeg * 0.3),
+                PitchCamDeg = pitchTrue + N(_s.SimNoiseDeg * 0.3),
+                RollCamDeg = rollTrue + N(_s.SimNoiseDeg * 0.3),
                 UCorrPx = u,
                 VCorrPx = v,
                 ImuAngleXDeg = angleX,

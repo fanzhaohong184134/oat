@@ -151,7 +151,11 @@ namespace CalibrationEngine.Models
 
     // ===================== Step 0D 综合验证 =====================
 
-    /// <summary>验证单帧：含 PnP 真值与简化算法所需量。</summary>
+    /// <summary>
+    /// 验证单帧：含 PnP 真值与简化算法所需量。
+    /// 坐标约定：offset = 靶标原点相对相机铅垂投影(天底点)的水平矢量 (E,N)；
+    /// heading = 相机 X_cam(图像右)真方位；θ_img = 板 X_B 轴相对相机 X 轴的方位(逆时针为正)。
+    /// </summary>
     [DataContract]
     public sealed class VerifyFrame
     {
@@ -162,8 +166,9 @@ namespace CalibrationEngine.Models
         [DataMember] public double ImuAngleXDeg; // roll
         [DataMember] public double ImuAngleYDeg; // pitch
         [DataMember] public double ImuAngleZDeg; // yaw(磁北)
-        [DataMember] public double OffsetPnpE_mm;// PnP 真值 E
-        [DataMember] public double OffsetPnpN_mm;// PnP 真值 N
+        [DataMember] public double ThetaImgBoardDeg;  // 板 X_B 轴相对相机 X 轴方位(°, 逆时针为正)
+        [DataMember] public double OffsetPnpE_mm;// PnP 真值 E(目标相对相机铅垂投影)
+        [DataMember] public double OffsetPnpN_mm;// PnP 真值 N(目标相对相机铅垂投影)
     }
 
     [DataContract]

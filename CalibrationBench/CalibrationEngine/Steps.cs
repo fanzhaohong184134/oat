@@ -86,7 +86,8 @@ namespace CalibrationEngine
             var psi = new List<double>();
             foreach (var s in inp.Samples)
             {
-                double psiCam = inp.AlphaBoardDeg - s.ThetaImgBoardDeg;
+                // 相机 X 轴(图像右)真方位 = 板真方位 + 板 X 轴在图像中的方位(逆时针为正)
+                double psiCam = inp.AlphaBoardDeg + s.ThetaImgBoardDeg;
                 double psiImu = s.ImuAngleZDeg + inp.MagneticDeclinationDeg;
                 psi.Add(NormDeg(psiCam - psiImu));
             }
@@ -137,9 +138,10 @@ namespace CalibrationEngine
                     ComputeSysOffset(f, k, inp.DeltaPitch, inp.DeltaRoll, inp.PsiOffsetDeg,
                         inp.MagneticDeclinationDeg, out double dE, out double dN);
                     sumSE += dE; sumSN += dN; sumPE += f.OffsetPnpE_mm; sumPN += f.OffsetPnpN_mm;
-                    // 磁航向误差 = (AngleZ+D+ψ_offset) - 板真方位
+                    // 磁航向误差 = (AngleZ+D+ψ_offset) − 相机 X 轴真方位(α_board + θ_img)
+                    double camAz = inp.AlphaBoardDeg + f.ThetaImgBoardDeg;
                     double magHead = f.ImuAngleZDeg + inp.MagneticDeclinationDeg + inp.PsiOffsetDeg;
-                    sumMagErr += NormDeg(magHead - inp.AlphaBoardDeg);
+                    sumMagErr += NormDeg(magHead - camAz);
                     n++;
                 }
                 double mSE = sumSE / n, mSN = sumSN / n, mPE = sumPE / n, mPN = sumPN / n;
@@ -174,6 +176,17 @@ namespace CalibrationEngine
         }
 
         /// <summary>现场简化算法(Step 4-6): 像素→相机系水平位移→倾斜修正→heading 旋转到 ENU。</summary>
+        /// <remarks>
+        /// 坐标约定(全工程唯一事实源, 采集端/解算端/后处理端必须一致):
+        ///   相机系 C(OpenCV): X_cam = 图像右, Y_cam = 图像下, Z_cam = 光轴向前。
+        ///   heading = 相机 X_cam(图像右)相对真北的方位角 = AngleZ + D + ψ_offset。
+        ///   ENU: E=正东, N=正北, U=向上。
+        /// 由此 X_cam 在 ENU 的单位向量 = (sin h, cos h, 0), Y_cam = Z_cam × X_cam = (cos h, −sin h, 0),
+        /// 故相机系水平分量 → ENU 的变换为:
+        ///   E = dx·sin h + dy·cos h
+        ///   N = dx·cos h − dy·sin h
+        /// (注意与"以 Y_cam 为基准"的旧式矩阵相差 90°, 勿混用。)
+        /// </remarks>
         public static void ComputeSysOffset(VerifyFrame f, CameraIntrinsics k,
             double deltaPitch, double deltaRoll, double psiOffset, double magDecl,
             out double dE, out double dN)
@@ -183,8 +196,8 @@ namespace CalibrationEngine
             dx += f.H_mm * Math.Tan((f.ImuAngleYDeg + deltaPitch) * Deg2Rad);
             dy += f.H_mm * Math.Tan((f.ImuAngleXDeg + deltaRoll) * Deg2Rad);
             double heading = (f.ImuAngleZDeg + magDecl + psiOffset) * Deg2Rad;
-            dE = dx * Math.Cos(heading) + dy * Math.Sin(heading);
-            dN = -dx * Math.Sin(heading) + dy * Math.Cos(heading);
+            dE = dx * Math.Sin(heading) + dy * Math.Cos(heading);
+            dN = dx * Math.Cos(heading) - dy * Math.Sin(heading);
         }
 
         private static double Mean(List<double> v)
