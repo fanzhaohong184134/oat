@@ -44,7 +44,7 @@ namespace CalibrationBench.UI.Acquisition.Real
             double[] t = p.Tvec;
 
             // 相机光心在靶标系: C_B = -R^T * t
-            // C_B 是"相机相对板原点"的板系分量, 需转到 ENU 并取负(得到"目标相对相机")。
+            // C_B 是"相机相对板原点"的板系分量, 需转到 ENU 并取负(得到"天底点→板原点")。
             double[] Cb = MulT(R, new[] { -t[0], -t[1], -t[2] });
 
             // 板系 B(OpenCV ChArUco 约定): X_B = 图纸右, Y_B = 图纸下(俯视为 X_B 顺时针 90°),
@@ -54,7 +54,7 @@ namespace CalibrationBench.UI.Acquisition.Real
             double ybE = Math.Cos(ab), ybN = -Math.Sin(ab);
             // 相机高度: C_B[2] = 相机沿 Z_B(向下) 的分量 = −H
             double Hmm = -Cb[2];
-            // 目标(板原点)相对天底点(相机铅垂投影)在 ENU 的矢量
+            // 天底点(相机铅垂投影) → 目标(板原点) 在 ENU 的矢量
             double offsetE = -(Cb[0] * xbE + Cb[1] * ybE);
             double offsetN = -(Cb[0] * xbN + Cb[1] * ybN);
 

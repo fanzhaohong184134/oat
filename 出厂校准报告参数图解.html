@@ -116,11 +116,141 @@
     <g font-family="Microsoft YaHei UI" font-size="12.5" fill="#4a5b6b">
       <rect x="20" y="182" width="1040" height="92" rx="8" fill="#eef1f4" stroke="#c8d2dc"/>
       <text x="40" y="208" font-size="14" font-weight="700" fill="#1b2733">最终目的</text>
-      <text x="40" y="232">算出靶标原点相对设备铅垂投影（天底点）的水平矢量 (E, N)，单位 mm，精度要求 ≤ 1 mm</text>
+      <text x="40" y="232">把画面上靶标点的像素，换算成该点相对设备铅垂投影（天底点）的水平位移 (E, N)，单位 mm，精度要求 ≤ 1 mm</text>
       <text x="40" y="256">链路上任何一环的残余误差（内参不准 / 安装角偏 / 航向偏）都会直接注入这个结果</text>
     </g>
   </svg>
   <figcaption>图 0　四段式标定链：每一段提供一个"修正量"，最终组合成毫米级的位置解</figcaption>
+  </div>
+
+  <div class="fig">
+  <svg viewBox="0 0 1080 480" width="1080" height="480">
+    <defs>
+      <marker id="arrG" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto">
+        <path d="M0 0 L8 4.5 L0 9 z" fill="#8b9aa8"/></marker>
+      <marker id="arrRed" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto">
+        <path d="M0 0 L8 4.5 L0 9 z" fill="#c0392b"/></marker>
+      <marker id="arrGrn" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto">
+        <path d="M0 0 L8 4.5 L0 9 z" fill="#2f7a4f"/></marker>
+    </defs>
+
+    <!-- ============ 面板 A：侧视图 ============ -->
+    <g transform="translate(20,40)" font-family="Microsoft YaHei UI">
+      <text x="165" y="20" text-anchor="middle" font-size="14" font-weight="700" fill="#1b2733">① 侧视图：几何关系</text>
+
+      <!-- 相机 -->
+      <rect x="125" y="50" width="80" height="36" rx="6" fill="#dbe9f4" stroke="#2f6f9f" stroke-width="2"/>
+      <text x="165" y="42" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1d527a">相机 + IMU</text>
+      <circle cx="165" cy="98" r="6" fill="#2f6f9f"/>
+      <text x="178" y="110" font-size="11" fill="#4a5b6b">光心</text>
+
+      <!-- 光轴（铅垂） -->
+      <line x1="165" y1="98" x2="165" y2="300" stroke="#c0392b" stroke-width="1.8" stroke-dasharray="6 4"/>
+      <text x="172" y="205" font-size="11" fill="#8f2a1e">光轴</text>
+
+      <!-- 地面 -->
+      <line x1="30" y1="300" x2="310" y2="300" stroke="#8b9aa8" stroke-width="3"/>
+      <text x="306" y="322" text-anchor="end" font-size="11.5" fill="#4a5b6b">地面</text>
+
+      <!-- H 标注 -->
+      <line x1="245" y1="98" x2="245" y2="300" stroke="#c0392b" stroke-width="2"/>
+      <line x1="237" y1="98" x2="253" y2="98" stroke="#c0392b" stroke-width="2"/>
+      <line x1="237" y1="300" x2="253" y2="300" stroke="#c0392b" stroke-width="2"/>
+      <text x="252" y="196" font-size="13" font-weight="700" fill="#8f2a1e">H</text>
+      <text x="252" y="213" font-size="11" fill="#4a5b6b">激光测距</text>
+
+      <!-- 靶标板 -->
+      <rect x="235" y="282" width="60" height="18" fill="#fbf0d9" stroke="#b5791f" stroke-width="2"/>
+      <text x="265" y="274" text-anchor="middle" font-size="11" fill="#7d5210">靶标板</text>
+
+      <!-- 天底点 -->
+      <line x1="157" y1="292" x2="173" y2="308" stroke="#1b2733" stroke-width="2"/>
+      <line x1="157" y1="308" x2="173" y2="292" stroke="#1b2733" stroke-width="2"/>
+      <text x="155" y="296" text-anchor="end" font-size="11" fill="#1b2733">天底点</text>
+
+      <!-- offset -->
+      <line x1="167" y1="300" x2="231" y2="300" stroke="#2f7a4f" stroke-width="2.5" marker-end="url(#arrGrn)"/>
+      <text x="199" y="291" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1e5738">offset</text>
+    </g>
+
+    <!-- ============ 面板 B：俯视图 ============ -->
+    <g transform="translate(390,40)" font-family="Microsoft YaHei UI">
+      <text x="165" y="20" text-anchor="middle" font-size="14" font-weight="700" fill="#1b2733">② 俯视图：方位关系</text>
+
+      <circle cx="165" cy="170" r="140" fill="#fbfbfc" stroke="#c8d2dc"/>
+      <circle cx="165" cy="170" r="90" fill="none" stroke="#e4e9ee"/>
+      <circle cx="165" cy="170" r="55" fill="none" stroke="#e4e9ee"/>
+
+      <!-- 真北 -->
+      <line x1="165" y1="170" x2="165" y2="30" stroke="#1b2733" stroke-width="3"/>
+      <text x="172" y="42" font-size="12" font-weight="700" fill="#1b2733">真北 N</text>
+
+      <!-- 磁北 -->
+      <g transform="rotate(-6.5,165,170)">
+        <line x1="165" y1="170" x2="165" y2="30" stroke="#2f6f9f" stroke-width="3" stroke-dasharray="8 4"/>
+        <text x="176" y="62" font-size="11.5" font-weight="700" fill="#1d527a">磁北</text>
+      </g>
+      <path d="M165 30 A140 140 0 0 0 149.15 30.92" fill="none" stroke="#2f6f9f" stroke-width="2"/>
+      <text x="176" y="26" font-size="12" font-weight="700" fill="#1d527a">D</text>
+
+      <!-- 板 X 轴 α_board (30°) -->
+      <g transform="rotate(30,165,170)">
+        <line x1="165" y1="50" x2="165" y2="290" stroke="#b5791f" stroke-width="2.5"/>
+      </g>
+      <text x="60" y="232" font-size="11.5" font-weight="700" fill="#7d5210">板 X 轴 α_board</text>
+
+      <!-- 相机 X 轴 (40° = h) -->
+      <g transform="rotate(40,165,170)">
+        <line x1="165" y1="170" x2="165" y2="50" stroke="#c0392b" stroke-width="3" marker-end="url(#arrRed)"/>
+      </g>
+      <text x="252" y="80" font-size="11.5" font-weight="700" fill="#8f2a1e">相机 X 轴（图像右）</text>
+
+      <!-- h 弧 -->
+      <path d="M165 110 A60 60 0 0 1 210.96 131.43" fill="none" stroke="#c0392b" stroke-width="2"/>
+      <text x="222" y="140" font-size="12" font-weight="700" fill="#8f2a1e">h = heading</text>
+
+      <!-- θ_img 弧 -->
+      <path d="M242.94 125 A90 90 0 0 1 233.94 112.12" fill="none" stroke="#b5791f" stroke-width="2"/>
+      <text x="248" y="122" font-size="11.5" font-weight="700" fill="#7d5210">θ_img</text>
+
+      <!-- 中心 -->
+      <circle cx="165" cy="170" r="5" fill="#1b2733"/>
+      <text x="165" y="192" text-anchor="middle" font-size="11" fill="#4a5b6b">天底点</text>
+      <text x="165" y="330" text-anchor="middle" font-size="11.5" fill="#4a5b6b">h = α_board + θ_img</text>
+    </g>
+
+    <!-- ============ 面板 C：换算链 ============ -->
+    <g transform="translate(700,40)" font-family="Microsoft YaHei UI">
+      <text x="165" y="20" text-anchor="middle" font-size="14" font-weight="700" fill="#1b2733">③ 从像素到 ENU 的换算链</text>
+
+      <rect x="15" y="40" width="300" height="52" rx="8" fill="#fbfbfc" stroke="#c8d2dc"/>
+      <text x="31" y="62" font-size="12.5" font-weight="700" fill="#1b2733">① 画面上靶标点像素 (u, v)</text>
+      <text x="31" y="80" font-size="11.5" fill="#4a5b6b">畸变校正后的靶心坐标</text>
+      <path d="M165 92 L165 112" stroke="#8b9aa8" stroke-width="2" marker-end="url(#arrG)"/>
+
+      <rect x="15" y="116" width="300" height="62" rx="8" fill="#fbfbfc" stroke="#c8d2dc"/>
+      <text x="31" y="138" font-size="12.5" font-weight="700" fill="#1b2733">② 相机系水平位移 (dx, dy)</text>
+      <text x="31" y="156" font-family="Consolas,monospace" font-size="11" fill="#1d527a">dx=(u−cx)/fx·H  dy=(v−cy)/fy·H</text>
+      <text x="31" y="171" font-family="Consolas,monospace" font-size="11" fill="#1e5738">+H·tan(倾角)  倾斜修正</text>
+      <path d="M165 178 L165 198" stroke="#8b9aa8" stroke-width="2" marker-end="url(#arrG)"/>
+
+      <rect x="15" y="202" width="300" height="62" rx="8" fill="#fbfbfc" stroke="#c8d2dc"/>
+      <text x="31" y="224" font-size="12.5" font-weight="700" fill="#1b2733">③ 旋转到 ENU</text>
+      <text x="31" y="242" font-family="Consolas,monospace" font-size="11" fill="#4a3370">h = AngleZ + D + ψ_offset</text>
+      <text x="31" y="257" font-family="Consolas,monospace" font-size="11" fill="#4a3370">X_cam在ENU=(sin h, cos h, 0)</text>
+      <path d="M165 264 L165 284" stroke="#8b9aa8" stroke-width="2" marker-end="url(#arrG)"/>
+
+      <rect x="15" y="288" width="300" height="54" rx="8" fill="#dff0e6" stroke="#2f7a4f" stroke-width="2"/>
+      <text x="31" y="310" font-size="12.5" font-weight="700" fill="#1e5738">④ offset = (E, N)  mm</text>
+      <text x="31" y="328" font-size="11.5" fill="#1b2733">天底点 → 靶标原点 的水平位移</text>
+
+      <rect x="15" y="356" width="300" height="62" rx="8" fill="#fbf0d9" stroke="#b5791f"/>
+      <text x="31" y="378" font-size="12" font-weight="700" fill="#7d5210">免对中的含义</text>
+      <text x="31" y="396" font-size="11.5" fill="#1b2733">架站不要求绝对对准，量出 offset</text>
+      <text x="31" y="412" font-size="11.5" fill="#1b2733">加到测得坐标上即可</text>
+    </g>
+  </svg>
+  <figcaption>图 0.1　总体概念：① 侧视图给出高度与 offset，② 俯视图给出 heading 与 θ_img 的关系，③ 换算链给出像素 → (E, N) 的三步推导</figcaption>
   </div>
 </div>
 
@@ -746,7 +876,7 @@ offset = 30 mm、δψ = 1° 时 → 30 × sin(1°) = 0.52 mm。<b>这就是为�
     <text x="195" y="66" text-anchor="middle" font-size="14" font-weight="700" fill="#7d5210">真值链 offset_pnp</text>
     <text x="195" y="90" text-anchor="middle" font-size="12" fill="#4a5b6b">依赖：靶标板几何 + 相机内参</text>
     <text x="195" y="118" text-anchor="middle" font-size="12.5" fill="#1b2733">ChArUco 角点 → PnP → 位姿</text>
-    <text x="195" y="140" text-anchor="middle" font-size="12.5" fill="#1b2733">→ 靶标原点相对天底点的 (E, N)</text>
+    <text x="195" y="140" text-anchor="middle" font-size="12.5" fill="#1b2733">→ 天底点→靶标原点的 (E, N)</text>
     <text x="195" y="168" text-anchor="middle" font-size="11.5" fill="#8f2a1e">精度只受板与镜头影响</text>
   </g>
 

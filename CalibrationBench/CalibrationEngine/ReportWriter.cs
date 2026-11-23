@@ -147,7 +147,7 @@ namespace CalibrationEngine
                 {
                     sb.AppendLine("### 各方位明细");
                     sb.AppendLine();
-                    sb.AppendLine("> offset 定义：**靶标原点 → 设备铅垂投影(天底点)** 的水平矢量 (E,N)。");
+                    sb.AppendLine("> offset 定义：**设备铅垂投影(天底点) → 靶标原点** 的水平矢量 (E,N)。");
                     sb.AppendLine();
                     sb.AppendLine("| 方位° | 帧数 | offset_sys(E,N) mm | offset_pnp(E,N) mm | 闭合 mm | 磁航向误差° |");
                     sb.AppendLine("|-------|------|--------------------|--------------------|---------|-------------|");

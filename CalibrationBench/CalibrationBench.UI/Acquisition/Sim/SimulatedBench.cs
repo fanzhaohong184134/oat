@@ -41,7 +41,7 @@ namespace CalibrationBench.UI.Acquisition
             double heading = angleZ + _s.SimDeclinationDeg + _s.SimPsiOffsetDeg; // 相机 X 轴真方位
             double h = heading * D2R;
 
-            // 目标相对天底点(相机铅垂投影)的 ENU 位移 (E, N) 固定 → 相机水平轴分量
+            // 天底点(相机铅垂投影) → 目标 的 ENU 位移 (E, N) 固定 → 相机水平轴分量
             // 产品链: E = dx·sin h + dy·cos h ; N = dx·cos h − dy·sin h ; 该矩阵自逆(M²=I)
             double E = _s.SimOffsetE_mm, Nn = _s.SimOffsetN_mm;
             double dxTarget = E * Math.Sin(h) + Nn * Math.Cos(h);
@@ -52,7 +52,7 @@ namespace CalibrationBench.UI.Acquisition
             double rollTrue = angleX + _s.SimDeltaRollDeg;
 
             // 倾斜相机下, 主点对应的地面落点是光轴落点而非天底点:
-            //   实测像素位移 ≈ 目标相对天底点位移 − H·tan(倾角)
+            //   实测像素位移 ≈ 天底点→目标 位移 − H·tan(倾角)
             // (产品链用 +H·tan(pitch+δpitch) 把它补偿回来, 故此处的仿真必须含该项。)
             double dxMeasured = dxTarget - _s.SimH_mm * Math.Tan(pitchTrue * D2R);
             double dyMeasured = dyTarget - _s.SimH_mm * Math.Tan(rollTrue * D2R);
@@ -66,7 +66,7 @@ namespace CalibrationBench.UI.Acquisition
             return new AcqFrame
             {
                 ThetaImgBoardDeg = thetaImg,
-                // offset_pnp = 目标相对天底点的 ENU 位移(与产品链同量纲同方向)
+                // offset_pnp = 天底点 → 目标 的 ENU 位移(与产品链同量纲同方向)
                 OffsetPnpE_mm = E + N(0.02),
                 OffsetPnpN_mm = Nn + N(0.02),
                 H_mm = _s.SimH_mm,
