@@ -62,6 +62,7 @@
     <Compile Include="Camera\CameraManager.cs" />
     <Compile Include="Camera\CameraSamplingLogger.cs" />
     <Compile Include="Camera\CameraControlClient.cs" />
+    <Compile Include="Camera\CameraControlLog.cs" />
     <Compile Include="Camera\CameraSettingsDialog.cs">
       <SubType>Form</SubType>
     </Compile>

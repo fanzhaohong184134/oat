@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Text;
@@ -36,10 +37,10 @@ namespace dsat.Camera
 
         // ── 图像参数（POST /sensor） ──
 
-        /// <summary>目标亮度 target_bright。</summary>
-        public bool SetTargetBright(int value, out string error)
+        /// <summary>图像亮度 brightness，范围 [0,255]。</summary>
+        public bool SetBrightness(int value, out string error)
         {
-            return SetSensorValue("target_bright", value, out error);
+            return SetSensorValue("brightness", value, out error);
         }
 
         /// <summary>对比度 contrast，范围 [0,255]。</summary>
@@ -78,10 +79,101 @@ namespace dsat.Camera
             return SetSensorValue("max_exposure", value, out error);
         }
 
+        /// <summary>目标亮度 target_bright，max_exposure 约束下的自动曝光目标，范围 [0,255]。</summary>
+        public bool SetTargetBright(int value, out string error)
+        {
+            return SetSensorValue("target_bright", value, out error);
+        }
+
         /// <summary>触发模式：true=软触发(值1)，false=自由运行(值3)。</summary>
         public bool SetTriggerMode(bool enabled, out string error)
         {
             return SetSensorValue("trigger", enabled ? 1 : 3, out error);
+        }
+
+        /// <summary>
+        /// 回读相机当前值（GET /sensor?cmd=&lt;名称&gt;）。
+        /// 用于确认「下发成功」不等于「相机真的生效」——回读值与下发值不一致时说明相机未接受该参数。
+        /// </summary>
+        /// <param name="cmd">参数名，如 target_bright / contrast。</param>
+        /// <param name="value">读回的值。</param>
+        /// <param name="error">失败原因。</param>
+        public bool TryReadSensorValue(string cmd, out int value, out string error)
+        {
+            value = 0;
+            error = null;
+
+            Stopwatch sw = Stopwatch.StartNew();
+            string requestUrl = BuildUrl("/sensor?cmd=" + cmd);
+            string responseBody = null;
+
+            try
+            {
+                HttpWebRequest request = (HttpWebRequest)WebRequest.Create(requestUrl);
+                PrepareRequest(request);
+
+                using (HttpWebResponse response = (HttpWebResponse)request.GetResponse())
+                {
+                    int status = (int)response.StatusCode;
+                    responseBody = ReadResponseBody(response);
+                    if (status < 200 || status >= 300)
+                    {
+                        error = "HTTP " + status;
+                        return false;
+                    }
+                }
+
+                if (!TryParseSensorValue(responseBody, out value))
+                {
+                    error = "无法从相机返回中解析出 " + cmd + " 的当前值: " + (responseBody ?? "(空)");
+                    return false;
+                }
+                return true;
+            }
+            catch (WebException ex)
+            {
+                error = DescribeWebException(ex);
+                return false;
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                return false;
+            }
+            finally
+            {
+                sw.Stop();
+                CameraControlLog.Log("GET", requestUrl, null, responseBody, sw.ElapsedMilliseconds, error);
+            }
+        }
+
+        /// <summary>从回读报文中解析数值（形如 {"cmd":"x","value":123}）。</summary>
+        private static bool TryParseSensorValue(string responseBody, out int value)
+        {
+            value = 0;
+            if (string.IsNullOrEmpty(responseBody))
+                return false;
+
+            int idx = responseBody.IndexOf("\"value\"", StringComparison.OrdinalIgnoreCase);
+            if (idx < 0)
+                return false;
+
+            int colon = responseBody.IndexOf(':', idx);
+            if (colon < 0)
+                return false;
+
+            int start = colon + 1;
+            while (start < responseBody.Length && (responseBody[start] == ' ' || responseBody[start] == '"'))
+                start++;
+
+            int end = start;
+            while (end < responseBody.Length && (char.IsDigit(responseBody[end]) || responseBody[end] == '-'))
+                end++;
+
+            if (end <= start)
+                return false;
+
+            return int.TryParse(responseBody.Substring(start, end - start), out value);
         }
 
         // ── 编码参数（POST /vod/webstream+set+1） ──
@@ -199,11 +291,15 @@ namespace dsat.Camera
         {
             error = null;
 
+            Stopwatch sw = Stopwatch.StartNew();
+            string requestUrl = BuildUrl(path);
+            string responseBody = null;
+
             try
             {
                 byte[] payload = Encoding.UTF8.GetBytes(json);
 
-                HttpWebRequest request = (HttpWebRequest)WebRequest.Create(BuildUrl(path));
+                HttpWebRequest request = (HttpWebRequest)WebRequest.Create(requestUrl);
                 PrepareRequest(request);
                 request.Method = "POST";
                 request.ContentType = "application/json";
@@ -217,9 +313,18 @@ namespace dsat.Camera
                 using (HttpWebResponse response = (HttpWebResponse)request.GetResponse())
                 {
                     int status = (int)response.StatusCode;
+                    responseBody = ReadResponseBody(response);
                     if (status < 200 || status >= 300)
                     {
                         error = "HTTP " + status;
+                        return false;
+                    }
+
+                    // 相机可能用 200 + 业务错误码表示失败，这里一并识别。
+                    string businessError = DetectBusinessError(responseBody);
+                    if (businessError != null)
+                    {
+                        error = businessError;
                         return false;
                     }
                 }
@@ -228,12 +333,27 @@ namespace dsat.Camera
             catch (WebException ex)
             {
                 error = DescribeWebException(ex);
+                try
+                {
+                    if (ex.Response is HttpWebResponse errResponse)
+                    {
+                        responseBody = ReadResponseBody(errResponse);
+                    }
+                }
+                catch
+                {
+                }
                 return false;
             }
             catch (Exception ex)
             {
                 error = ex.Message;
                 return false;
+            }
+            finally
+            {
+                sw.Stop();
+                CameraControlLog.Log("POST", requestUrl, json, responseBody, sw.ElapsedMilliseconds, error);
             }
         }
 
@@ -241,14 +361,19 @@ namespace dsat.Camera
         {
             error = null;
 
+            Stopwatch sw = Stopwatch.StartNew();
+            string requestUrl = BuildUrl(path);
+            string responseBody = null;
+
             try
             {
-                HttpWebRequest request = (HttpWebRequest)WebRequest.Create(BuildUrl(path));
+                HttpWebRequest request = (HttpWebRequest)WebRequest.Create(requestUrl);
                 PrepareRequest(request);
 
                 using (HttpWebResponse response = (HttpWebResponse)request.GetResponse())
                 {
                     int status = (int)response.StatusCode;
+                    responseBody = ReadResponseBody(response);
                     if (status < 200 || status >= 300)
                     {
                         error = "HTTP " + status;
@@ -260,6 +385,16 @@ namespace dsat.Camera
             catch (WebException ex)
             {
                 error = DescribeWebException(ex);
+                try
+                {
+                    if (ex.Response is HttpWebResponse errResponse)
+                    {
+                        responseBody = ReadResponseBody(errResponse);
+                    }
+                }
+                catch
+                {
+                }
                 return false;
             }
             catch (Exception ex)
@@ -267,11 +402,86 @@ namespace dsat.Camera
                 error = ex.Message;
                 return false;
             }
+            finally
+            {
+                sw.Stop();
+                CameraControlLog.Log("GET", requestUrl, null, responseBody, sw.ElapsedMilliseconds, error);
+            }
+        }
+
+        /// <summary>
+        /// 读取响应报文（限长，避免异常响应把日志撑爆）。
+        /// </summary>
+        private static string ReadResponseBody(HttpWebResponse response)
+        {
+            try
+            {
+                using (Stream stream = response.GetResponseStream())
+                {
+                    if (stream == null)
+                        return null;
+
+                    byte[] buffer = new byte[2048];
+                    int read = stream.Read(buffer, 0, buffer.Length);
+                    if (read <= 0)
+                        return null;
+
+                    string text = Encoding.UTF8.GetString(buffer, 0, read);
+                    return text.Length > 2000 ? text.Substring(0, 2000) + "...(截断)" : text;
+                }
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// 识别相机返回体中的业务错误码（不同型号的字段名不统一，逐个尝试）。
+        /// 返回 null 表示未发现业务错误。
+        /// </summary>
+        private static string DetectBusinessError(string responseBody)
+        {
+            if (string.IsNullOrEmpty(responseBody))
+                return null;
+
+            string[] errorFields = { "\"error\"", "\"err\"", "\"result\"", "\"code\"", "\"status\"" };
+            string[] failValues = { "-1", "1", "\"fail\"", "\"error\"", "false" };
+
+            foreach (string field in errorFields)
+            {
+                int idx = responseBody.IndexOf(field, StringComparison.OrdinalIgnoreCase);
+                if (idx < 0)
+                    continue;
+
+                int colon = responseBody.IndexOf(':', idx);
+                if (colon < 0)
+                    continue;
+
+                int start = colon + 1;
+                while (start < responseBody.Length && (responseBody[start] == ' ' || responseBody[start] == '"'))
+                    start++;
+
+                foreach (string fail in failValues)
+                {
+                    string token = fail.Trim('"');
+                    if (start + token.Length <= responseBody.Length &&
+                        string.Compare(responseBody, start, token, 0, token.Length, StringComparison.OrdinalIgnoreCase) == 0)
+                    {
+                        return "相机返回业务错误: " + responseBody.Trim();
+                    }
+                }
+            }
+
+            return null;
         }
 
         private static void PrepareRequest(HttpWebRequest request)
         {
-            request.Headers.Add("Accept", AgentHeader);
+            // Accept 是 HttpWebRequest 的受限头，必须用属性赋值；
+            // 用 Headers.Add / Headers["Accept"] 会抛 ArgumentException，
+            // 导致所有参数下发请求在发出前就失败。
+            request.Accept = AgentHeader;
             request.Timeout = 10000;
             request.ReadWriteTimeout = 20000;
             request.KeepAlive = false;

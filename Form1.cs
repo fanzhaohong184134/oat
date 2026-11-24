@@ -1761,6 +1761,9 @@ namespace dsat
                 return;
             }
 
+            // 相机控制日志与拍照文本日志放到同一个 log 目录，便于现场一起取回。
+            CameraControlLog.SetLogDirectory(Path.Combine(_cameraManager.SaveDirectory, "log"));
+
             using (var dialog = new CameraSettingsDialog(new CameraControlClient(ip)))
             {
                 dialog.ShowDialog(this);
