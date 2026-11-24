@@ -485,6 +485,105 @@
 
 <p style="font-size:13.5px;color:#4a5b6b"><b>代码位置：</b>接口 <code>ICharucoPnpSolver.Solve(RawImage, CameraIntrinsics) → PnpRaw</code>（<code>Acquisition/Real/HardwareInterfaces.cs</code>）；参考实现 <code>OpenCvCharucoPnpSolver</code>（<code>Acquisition/Real/Skeletons.cs</code>，<code>DetectMarkers → InterpolateCornersCharuco → EstimatePoseCharucoBoard</code>）；派生换算 <code>RealSceneCapture.Capture</code>（<code>Acquisition/Real/RealSceneCapture.cs</code>）。</p>
 <p style="font-size:13.5px;color:#4a5b6b"><b>⚠ 现状提醒：</b>参考实现默认走 <code>#if USE_OPENCV</code> 未启用分支（骨架抛 <code>NotSupportedException</code>）；<code>PnpRaw.ReprojRms</code> 字段存在但参考实现写死 0——设计文档里"重投影 RMS 超阈丢帧"这条判据<b>目前未落地</b>。</p>
+
+<h4>位姿的 6 个自由度，被榨成 5 个可用的量</h4>
+<p>位姿 = <b>R</b>（板系→相机系旋转，3 个角）+ <b>t</b>（平移，3 个长度），共 6 个自由度。本工程<b>不直接用它</b>，而是按"谁需要什么"拆开取用。关键是搞清 R 的行列含义：</p>
+<div class="formula"><span class="cm">// solvePnP 的定义： p_cam = R · p_board + t</span>
+<span class="cm">// ⇒ R 的【列】= 板轴在相机系里的分量　　R 的【行】= 相机轴在板系里的分量</span>
+<span class="cm">// 相机光心在板系： C_B = −Rᵀ · t</span></div>
+
+<table>
+<tr><th style="width:190px">位姿里的哪个自由度</th><th>取法</th><th>得到什么</th><th>喂给谁</th></tr>
+<tr><td><b>R 的第 1 列</b><br>板 X_B 在相机系</td><td><code>R[0,0], R[1,0]</code> 两个分量 → <code>atan2(−R[1,0], R[0,0])</code><br>（v 向下取负转成数学系，逆时针为正）</td><td><b>θ_img</b><br>板轴在图像里的方位</td><td><b>0C</b>：<code>α_board + θ_img</code> = 相机 X 轴真方位<br>再减 IMU 磁航向 → <b>ψ_offset</b></td></tr>
+<tr><td><b>R 的第 3 行</b><br>光轴 Z_cam 在板系</td><td><code>(R[2,0], R[2,1], R[2,2])</code> → 转到 ENU 得水平分量 <code>e</code> → 投影到相机自身水平轴（由 <b>R 第 1、2 行</b>构成）</td><td><b>pitch_cam / roll_cam</b><br>光轴的倾角</td><td><b>0B</b>：减 IMU 的 AngleY/AngleX → <b>δ_pitch / δ_roll</b></td></tr>
+<tr><td><b>t 的第 3 个分量</b></td><td><code>C_B = −Rᵀt</code> → <code>H = −C_B[2]</code><br>（板平放地面时 Z_B 竖直向下）</td><td><b>H</b><br>相机到板面高度</td><td><b>0D</b>：核对现场激光实测的 H</td></tr>
+<tr><td><b>t 的第 1、2 个分量</b><br>（经 C_B 投影）</td><td><code>offsetE = −(C_B·X_B)</code>、<code>offsetN = −(C_B·Y_B)</code><br>其中 <code>X_B=(sin α, cos α, 0)</code>、<code>Y_B=(cos α, −sin α, 0)</code></td><td><b>offset E / N</b><br>天底点→靶标原点的水平矢量</td><td><b>0D 的真值基准</b>：产品链的 <code>offset_sys</code> 跟它对拍</td></tr>
+<tr><td><b>板原点投影</b><br>（额外一次投影）</td><td>用零畸变参数 <code>projectPoints([0,0,0])</code></td><td><b>UCorr / VCorr</b><br>去畸变后的板原点像素</td><td><b>0D</b>：产品链的起点（<code>dx=(u−cx)/fx·H</code>）</td></tr>
+</table>
+
+<div class="note">
+<b>★ 为什么刻意"只用其中几个"</b><br>
+PnP 给的 6 个自由度里有冗余与噪声——比如板的<b>面内转角</b>对我们要的量几乎没有贡献，而<b>距离</b>在 0B/0C 里也不需要（现场 H 是实测的）。刻意只取需要的组合，有两个好处：<br>
+① <b>避免把无用的自由度带进误差</b>——面内转角的噪声不会污染 θ_img；<br>
+② <b>每个量都能被单独验证</b>——θ_img 与 AngleZ 是两条独立链路，可以对拍；pitch_cam 与 AngleY 也是两条独立链路，可以对拍。<br>
+<b>但 0D 例外：</b>0D 把 offset_pnp 当真值基准时，用的是<b>完整的几何量</b>（含 t 的全部三个分量），此时任何位姿误差都会如实暴露在闭合偏差里——这正是裁判该有的行为。
+</div>
+
+<h4>PnP 算法本身是怎么算的</h4>
+<div class="fig">
+<svg viewBox="0 0 1080 400" width="1080" height="400">
+  <defs>
+    <marker id="arrQ" markerWidth="11" markerHeight="11" refX="9" refY="5.5" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0 L10 5.5 L0 11 z" fill="#7b8a99"/></marker>
+  </defs>
+
+  <!-- ① 检测 -->
+  <rect x="14" y="34" width="196" height="130" rx="9" fill="#dbe9f4" stroke="#2f6f9f" stroke-width="1.6"/>
+  <text x="112" y="57" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="12.5" font-weight="700" fill="#1d527a">① 角点检测</text>
+  <g transform="translate(112,110)">
+    <rect x="-72" y="-38" width="144" height="76" rx="3" fill="#ffffff" stroke="#c8d2dc"/>
+    <g fill="#2f6f9f">
+      <circle cx="-48" cy="-20" r="3"/><circle cx="-16" cy="-20" r="3"/><circle cx="16" cy="-20" r="3"/><circle cx="48" cy="-20" r="3"/>
+      <circle cx="-48" cy="0" r="3"/><circle cx="-16" cy="0" r="3"/><circle cx="16" cy="0" r="3"/><circle cx="48" cy="0" r="3"/>
+      <circle cx="-48" cy="20" r="3"/><circle cx="-16" cy="20" r="3"/><circle cx="16" cy="20" r="3"/><circle cx="48" cy="20" r="3"/>
+    </g>
+  </g>
+  <text x="112" y="156" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="10.5" fill="#4a5b6b">ChArUco：编码标记先定位，</text>
+  <text x="112" y="170" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="10.5" fill="#4a5b6b">再插值出亚像素棋盘角点</text>
+
+  <path d="M214 99 L238 99" stroke="#7b8a99" stroke-width="1.8" marker-end="url(#arrQ)"/>
+
+  <!-- ② 对应 -->
+  <rect x="242" y="34" width="196" height="130" rx="9" fill="#eef1f4" stroke="#c8d2dc" stroke-width="1.6"/>
+  <text x="340" y="57" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="12.5" font-weight="700" fill="#1b2733">② 建立 3D↔2D 对应</text>
+  <text x="340" y="84" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="11" fill="#1b2733">objPoints：板系 3D (mm)</text>
+  <text x="340" y="104" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="11" fill="#1b2733">imgPoints：图像 2D (px)</text>
+  <text x="340" y="128" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="10.5" fill="#4a5b6b">按 id 匹配，顺序必须一致</text>
+  <text x="340" y="148" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="10.5" fill="#4a5b6b">≥6 点才够解算</text>
+
+  <path d="M442 99 L466 99" stroke="#7b8a99" stroke-width="1.8" marker-end="url(#arrQ)"/>
+
+  <!-- ③ 初值 -->
+  <rect x="470" y="34" width="196" height="130" rx="9" fill="#fbf0d9" stroke="#b5791f" stroke-width="1.6"/>
+  <text x="568" y="57" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="12.5" font-weight="700" fill="#7d5210">③ 初值 + 迭代优化</text>
+  <text x="568" y="84" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="11" fill="#1b2733">EPnP 求 R,t 初值</text>
+  <text x="568" y="104" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="11" fill="#1b2733">LM 最小化重投影误差</text>
+  <text x="568" y="128" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="10.5" fill="#4a5b6b">6 个待优化参数：</text>
+  <text x="568" y="146" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="10.5" fill="#4a5b6b">rvec(3) + tvec(3)</text>
+
+  <path d="M670 99 L694 99" stroke="#7b8a99" stroke-width="1.8" marker-end="url(#arrQ)"/>
+
+  <!-- ④ 输出 -->
+  <rect x="698" y="34" width="196" height="130" rx="9" fill="#dff0e6" stroke="#2f7a4f" stroke-width="1.6"/>
+  <text x="796" y="57" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="12.5" font-weight="700" fill="#1e5738">④ 位姿 + 校验</text>
+  <text x="796" y="84" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="11" fill="#1b2733">rvec, tvec</text>
+  <text x="796" y="104" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="11" fill="#1b2733">+ 重投影 RMS 校验</text>
+  <text x="796" y="128" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="10.5" fill="#4a5b6b">RMS 超阈 → 丢帧</text>
+  <text x="796" y="148" text-anchor="Microsoft YaHei UI" font-size="10.5" fill="#8f2a1e">（⚠ 目前未落地）</text>
+
+  <!-- 优化方程 -->
+  <rect x="14" y="190" width="640" height="196" rx="9" fill="#0f2233"/>
+  <text x="34" y="218" font-family="Consolas,monospace" font-size="13.5" fill="#7fd4a8">// 目标函数：所有角点的重投影误差平方和</text>
+  <text x="34" y="246" font-family="Consolas,monospace" font-size="13.5" fill="#e8f4ff">min Σᵢ ‖ π(K, D, R, t, Pᵢ) − pᵢ ‖²</text>
+  <text x="34" y="272" font-family="Consolas,monospace" font-size="12.5" fill="#8fd3ff">// 投影（带畸变 Brown-Conrady）</text>
+  <text x="34" y="296" font-family="Consolas,monospace" font-size="13.5" fill="#7fd4a8">x' = (R·P + t)ₓ / (R·P + t)_z</text>
+  <text x="34" y="320" font-family="Consolas,monospace" font-size="13.5" fill="#7fd4a8">y' = (R·P + t)ᵧ / (R·P + t)_z</text>
+  <text x="34" y="344" font-family="Consolas,monospace" font-size="12.5" fill="#ffd48a">r² = x'² + y'²</text>
+  <text x="34" y="366" font-family="Consolas,monospace" font-size="12.5" fill="#ffd48a">x''=x'(1+k1r²+k2r⁴) + 2p1x'y' + p2(r²+2x'²)</text>
+  <text x="34" y="382" font-family="Consolas,monospace" font-size="12.5" fill="#ffd48a">y''=y'(1+k1r²+k2r⁴) + p1(r²+2x'²) + 2p2x'y'</text>
+
+  <rect x="670" y="190" width="396" height="196" rx="9" fill="#ffffff" stroke="#c8d2dc"/>
+  <text x="690" y="218" font-family="Microsoft YaHei UI" font-size="13" font-weight="700" fill="#1b2733">三条工程要点</text>
+  <text x="690" y="246" font-family="Microsoft YaHei UI" font-size="11.5" fill="#1b2733">· <tspan font-weight="700">解算用带畸变，输出用去畸变</tspan></text>
+  <text x="702" y="264" font-family="Microsoft YaHei UI" font-size="11" fill="#4a5b6b">π 里带 D_dist；板原点像素另用零畸变投</text>
+  <text x="690" y="290" font-family="Microsoft YaHei UI" font-size="11.5" fill="#1b2733">· <tspan font-weight="700">t 的单位是 mm</tspan>（与 objPoints 同尺度）</text>
+  <text x="702" y="308" font-family="Microsoft YaHei UI" font-size="11" fill="#4a5b6b">所以 H 直接是 mm，不必再换算</text>
+  <text x="690" y="334" font-family="Microsoft YaHei UI" font-size="11.5" fill="#1b2733">· <tspan font-weight="700">平面靶标有 PnP 退化方向</tspan></text>
+  <text x="702" y="352" font-family="Microsoft YaHei UI" font-size="11" fill="#4a5b6b">板与像平面平行时深度方向弱 → 角点</text>
+  <text x="702" y="368" font-family="Microsoft YaHei UI" font-size="11" fill="#4a5b6b">要足够多、分布要散，否则 t_z 抖动大</text>
+</svg>
+<figcaption>图 0.7　PnP 的四步：检测 → 建立对应 → EPnP 初值 + LM 优化 → 位姿输出（含重投影校验）</figcaption>
+</div>
 </div>
 
 <div class="card">
@@ -939,6 +1038,110 @@
 主界面的『相机标定』向导面板已是<b>只读模式</b>，只展示参数并提示用『导入出厂校准 / 现场参数』写配置。所以 0A 的输入一定是<b>外部程序产出的</b>。
 </div>
 
+<h4>算法原理：Zhang 法（张正友标定）</h4>
+<p>为什么"拍 15 张不同角度的图"就能解出内参？核心是一句话：<b>一张图只能给出 2 个约束（fx, fy 比 + 主点），但每张图给了 N 个角点 → N 个约束</b>。N 张图 × N 个角点 ≫ 8 个待求参数，所以能解。</p>
+
+<div class="fig">
+<svg viewBox="0 0 1080 420" width="1080" height="420">
+  <defs>
+    <marker id="arrZ" markerWidth="11" markerHeight="11" refX="9" refY="5.5" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0 L10 5.5 L0 11 z" fill="#7b8a99"/></marker>
+  </defs>
+
+  <!-- 阶段 A -->
+  <rect x="14" y="30" width="330" height="376" rx="9" fill="#dbe9f4" stroke="#2f6f9f" stroke-width="1.6"/>
+  <text x="179" y="54" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="13" font-weight="700" fill="#1d527a">阶段 A　求「标定板 ↔ 相机」的旋转</text>
+  <text x="179" y="76" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="11" fill="#4a5b6b">每张图独立解，互不干扰</text>
+
+  <rect x="32" y="92" width="294" height="86" rx="7" fill="#ffffff" stroke="#c8d2dc"/>
+  <text x="50" y="114" font-family="Microsoft YaHei UI" font-size="11.5" font-weight="700" fill="#1b2733">A1　单应矩阵 H</text>
+  <text x="50" y="136" font-family="Microsoft YaHei UI" font-size="11" fill="#1b2733">平面标定板 → 图像，存在一个单应</text>
+  <text x="50" y="154" font-family="Microsoft YaHei UI" font-size="11" fill="#1b2733">H = λ·[r₁ r₂ t]</text>
+  <text x="50" y="172" font-family="Microsoft YaHei UI" font-size="10.5" fill="#4a5b6b">用 ≥4 组对应点解 8 个未知数</text>
+
+  <path d="M179 182 L179 198" stroke="#7b8a99" stroke-width="1.8" marker-end="url(#arrZ)"/>
+
+  <rect x="32" y="202" width="294" height="92" rx="7" fill="#ffffff" stroke="#c8d2dc"/>
+  <text x="50" y="224" font-family="Microsoft YaHei UI" font-size="11.5" font-weight="700" fill="#1b2733">A2　约束：‖r₁‖=‖r₂‖, r₁·r₂=0</text>
+  <text x="50" y="246" font-family="Microsoft YaHei UI" font-size="11" fill="#1b2733">旋转向量两列必然等长且正交</text>
+  <text x="50" y="264" font-family="Microsoft YaHei UI" font-size="11" fill="#1b2733">⇒ B = K⁻ᵀK⁻¹ 的 2 个方程</text>
+  <text x="50" y="284" font-family="Microsoft YaHei UI" font-size="10.5" fill="#4a5b6b">每图给 2 个方程 → N 图给 2N 个</text>
+
+  <path d="M179 298 L179 314" stroke="#7b8a99" stroke-width="1.8" marker-end="url(#arrZ)"/>
+
+  <rect x="32" y="318" width="294" height="72" rx="7" fill="#ffffff" stroke="#c8d2dc"/>
+  <text x="50" y="340" font-family="Microsoft YaHei UI" font-size="11.5" font-weight="700" fill="#1b2733">A3　解 B → 相机内参</text>
+  <text x="50" y="362" font-family="Microsoft YaHei UI" font-size="11" fill="#1b2733">v = (B₃₃, −B₁₃, B₂₃)ᵀ</text>
+  <text x="50" y="382" font-family="Microsoft YaHei UI" font-size="11" fill="#1b2733">α = √(1/vₓ)　β = √(1/v_y)　γ=0</text>
+
+  <!-- 阶段 B -->
+  <rect x="364" y="30" width="330" height="376" rx="9" fill="#fbf0d9" stroke="#b5791f" stroke-width="1.6"/>
+  <text x="529" y="54" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="13" font-weight="700" fill="#7d5210">阶段 B　求「畸变系数」</text>
+  <text x="529" y="76" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="11" fill="#4a5b6b">把 K 定下来，才能算归一化坐标</text>
+
+  <rect x="382" y="92" width="294" height="104" rx="7" fill="#ffffff" stroke="#c8d2dc"/>
+  <text x="400" y="114" font-family="Microsoft YaHei UI" font-size="11.5" font-weight="700" fill="#1b2733">B1　归一化 + 畸变前移</text>
+  <text x="400" y="136" font-family="Microsoft YaHei UI" font-size="11" fill="#1b2733">x = (u−cx)/fx　y = (v−cy)/fy</text>
+  <text x="400" y="156" font-family="Microsoft YaHei UI" font-size="11" fill="#1b2733">用刚求出的 K 把像素归一化</text>
+  <text x="400" y="176" font-family="Microsoft YaHei UI" font-size="10.5" fill="#4a5b6b">此时得到「理想针孔」下的像点</text>
+  <text x="400" y="190" font-family="Microsoft YaHei UI" font-size="10.5" fill="#4a5b6b">与 3D 点相比 → 残差就是畸变</text>
+
+  <path d="M529 200 L529 216" stroke="#7b8a99" stroke-width="1.8" marker-end="url(#arrZ)"/>
+
+  <rect x="382" y="220" width="294" height="92" rx="7" fill="#ffffff" stroke="#c8d2dc"/>
+  <text x="400" y="242" font-family="Microsoft YaHei UI" font-size="11.5" font-weight="700" fill="#1b2733">B2　解 k1,k2,p1,p2</text>
+  <text x="400" y="264" font-family="Microsoft YaHei UI" font-size="11" fill="#1b2733">畸变模型（Brown-Conrady）：</text>
+  <text x="400" y="284" font-family="Microsoft YaHei UI" font-size="10.5" fill="#4a5b6b">x'' = x(1+k1r²+k2r⁴) + 2p1xy + p2(r²+2x²)</text>
+  <text x="400" y="302" font-family="Microsoft YaHei UI" font-size="10.5" fill="#4a5b6b">y'' = y(1+k1r²+k2r⁴) + p1(r²+2x²) + 2p2xy</text>
+
+  <path d="M529 316 L529 332" stroke="#7b8a99" stroke-width="1.8" marker-end="url(#arrZ)"/>
+
+  <rect x="382" y="336" width="294" height="54" rx="7" fill="#ffffff" stroke="#c8d2dc"/>
+  <text x="400" y="358" font-family="Microsoft YaHei UI" font-size="11.5" font-weight="700" fill="#1b2733">B3　全局非线性优化</text>
+  <text x="400" y="378" font-family="Microsoft YaHei UI" font-size="11" fill="#1b2733">LM 同时精化全部参数 + 求位姿</text>
+
+  <!-- 阶段 C -->
+  <rect x="714" y="30" width="352" height="376" rx="9" fill="#dff0e6" stroke="#2f7a4f" stroke-width="1.6"/>
+  <text x="890" y="54" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="13" font-weight="700" fill="#1e5738">阶段 C　统一优化 + 自检</text>
+
+  <rect x="732" y="92" width="316" height="132" rx="7" fill="#ffffff" stroke="#c8d2dc"/>
+  <text x="750" y="114" font-family="Microsoft YaHei UI" font-size="11.5" font-weight="700" fill="#1b2733">C1　目标函数</text>
+  <text x="750" y="136" font-family="Microsoft YaHei UI" font-size="11" fill="#1b2733">min Σᵢ ‖ π(K,D,R,t,Pᵢ) − pᵢ ‖²</text>
+  <text x="750" y="158" font-family="Microsoft YaHei UI" font-size="11" fill="#1b2733">待优化：8 个内参 + 每图 6 个位姿</text>
+  <text x="750" y="178" font-family="Microsoft YaHei UI" font-size="10.5" fill="#4a5b6b">A、B 两阶段只是给初值</text>
+  <text x="750" y="198" font-family="Microsoft YaHei UI" font-size="10.5" fill="#4a5b6b">最终值来自这一步的 LM</text>
+  <text x="750" y="216" font-family="Microsoft YaHei UI" font-size="10.5" fill="#4a5b6b">（calibrateCamera 内部就是它）</text>
+
+  <rect x="732" y="238" width="316" height="90" rx="7" fill="#ffffff" stroke="#c8d2dc"/>
+  <text x="750" y="260" font-family="Microsoft YaHei UI" font-size="11.5" font-weight="700" fill="#1b2733">C2　重投影 RMS 自检</text>
+  <text x="750" y="282" font-family="Microsoft YaHei UI" font-size="11" fill="#1b2733">用最终 K,D 重投影全部角点</text>
+  <text x="750" y="302" font-family="Microsoft YaHei UI" font-size="11" fill="#1b2733">RMS = √(1/N Σ ‖Δ‖²)</text>
+  <text x="750" y="320" font-family="Microsoft YaHei UI" font-size="10.5" fill="#4a5b6b">N = 图数 × 每图角点数</text>
+
+  <rect x="732" y="342" width="316" height="48" rx="7" fill="#ffffff" stroke="#c8d2dc"/>
+  <text x="750" y="364" font-family="Microsoft YaHei UI" font-size="11.5" font-weight="700" fill="#1b2733">C3　落盘</text>
+  <text x="750" y="382" font-family="Microsoft YaHei UI" font-size="10.5" fill="#4a5b6b">K + D + ImageWidth/Height → JSON</text>
+
+  <path d="M348 218 L360 218" stroke="#7b8a99" stroke-width="1.8" marker-end="url(#arrZ)"/>
+  <path d="M698 218 L710 218" stroke="#7b8a99" stroke-width="1.8" marker-end="url(#arrZ)"/>
+</svg>
+<figcaption>图 3.1　Zhang 法的三个阶段：A 解单应与旋转约束 → B 解畸变 → C 全局非线性优化与自检</figcaption>
+</div>
+
+<div class="note">
+<b>★ 一句话抓住 Zhang 法的巧思</b><br>
+单应矩阵 H 只包含<b>旋转</b>信息（平移被尺度 λ 吸收掉了），但旋转矩阵天然满足两个约束——<b>两列等长、两列正交</b>。把这个约束写成关于内参的方程，每张图就贡献 2 个关于 K 的方程。<b>N 张图 → 2N 个方程 → 解出 K（5 个参数，含 γ=0 假设）</b>。<br>
+然后用 K 把像素归一化，残差里剩下的就是畸变；最后把所有参数（K、D、每图位姿）一起丢进 LM 做<b>全局精化</b>——前面的线性解只配当值初值。
+</div>
+
+<h4>为什么必须"多姿态"—— 从约束数说起</h4>
+<table>
+<tr><th style="width:200px">采图方式</th><th>能提供什么</th><th>后果</th></tr>
+<tr><td><b>只平移，板始终正对相机</b></td><td>每张图的单应 H 只反映<b>平移</b>；旋转恒为 0 ⇒ ‖r₁‖=‖r₂‖ 与 r₁·r₂=0 两个约束<b>退化成同一个</b></td><td>只得到 1 个独立方程/图；<b>p1/p2 无解</b>（切向畸变恒为 0），K 也只能靠先验猜</td></tr>
+<tr><td><b>只倾斜，不平移</b></td><td>能解 K，但所有图的旋转<b>共面</b>（都绕同一根轴）</td><td>焦距与畸变<b>强相关</b>：fx 偏大则 k1 偏小，反之亦然，RMS 看着还行但值不可信</td></tr>
+<tr><td><b>倾斜 + 平移 + 面内旋转 + 变距离</b></td><td>旋转张成完整 3 维 ⇒ 约束满秩；不同视场角 ⇒ 畸变与焦距可分离</td><td>唯一能给出<b>可信</b>内参的方式</td></tr>
+</table>
+
 <h4>那 15 张图到底怎么摆？</h4>
 <p>这是最容易做错的一步。答案是：<b>不只是"挪位置"，必须同时有倾斜和面内旋转</b>。全平移的 15 张图会解出一组"看起来能算、实际不可信"的内参。</p>
 
@@ -1057,7 +1260,7 @@
   <text x="540" y="376" font-family="Microsoft YaHei UI" font-size="11.8" fill="#1b2733">· <tspan font-weight="700">面内旋转</tspan> 3 张（0°/30°/60°）—— 给切向畸变</text>
   <text x="540" y="398" font-family="Microsoft YaHei UI" font-size="11.8" fill="#1b2733">· 每张都要<tspan font-weight="700">看清整块板</tspan>，角点不得被画面裁掉</text>
 </svg>
-<figcaption>图 3.1　15 张标定图的四种摆法：位置覆盖、面板倾斜、面内旋转、距离变化必须同时具备</figcaption>
+<figcaption>图 3.2　15 张标定图的四种摆法：位置覆盖、面板倾斜、面内旋转、距离变化必须同时具备</figcaption>
 </div>
 
 <div class="note">
@@ -1502,6 +1705,85 @@ offset = 30 mm、δψ = 1° 时 → 30 × sin(1°) = 0.52 mm。<b>这就是为�
 <tr><td><b>闭合 mm</b></td><td>该方位两者的距离</td><td>每行都应 &lt; 0.5；某行突出说明该方位有异常</td></tr>
 <tr><td><b>磁航向误差°</b></td><td><code>(AngleZ + D + ψ_offset) − (α_board + θ_img)</code> 的平均</td><td>理论上应为 0；偏离说明该方位磁扰或振动</td></tr>
 </table>
+
+<h3>为什么现场不跑 PnP？—— 出厂与现场的分工</h3>
+<p>§6 的对拍只在<b>出厂校准台</b>上做。一旦设备出厂到现场，PnP 就<b>再也不跑了</b>。这不是偷懒，是刻意的分工：</p>
+
+<div class="fig">
+<svg viewBox="0 0 1080 400" width="1080" height="400">
+  <defs>
+    <marker id="arrS2" markerWidth="11" markerHeight="11" refX="9" refY="5.5" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0 L10 5.5 L0 11 z" fill="#7b8a99"/></marker>
+    <marker id="arrG2" markerWidth="11" markerHeight="11" refX="9" refY="5.5" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0 L10 5.5 L0 11 z" fill="#2f7a4f"/></marker>
+  </defs>
+
+  <!-- 出厂 -->
+  <rect x="14" y="30" width="500" height="356" rx="10" fill="#fbf0d9" stroke="#b5791f" stroke-width="1.8"/>
+  <text x="264" y="56" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="13.5" font-weight="700" fill="#7d5210">出厂校准台（跑 PnP）</text>
+  <text x="264" y="76" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="11" fill="#4a5b6b">地面铺 ChArUco 靶标板，板坐标已溯源</text>
+
+  <rect x="34" y="92" width="460" height="52" rx="7" fill="#ffffff" stroke="#c8d2dc"/>
+  <text x="52" y="114" font-family="Microsoft YaHei UI" font-size="11.5" fill="#1b2733">① 采图 + ChArUco 检角点 → <tspan font-weight="700">PnP 解位姿</tspan>（每帧一次）</text>
+  <text x="52" y="134" font-family="Microsoft YaHei UI" font-size="11" fill="#4a5b6b">得到 R, t → θ_img / pitch_cam / roll_cam / H / offset_pnp</text>
+
+  <path d="M264 148 L264 162" stroke="#7b8a99" stroke-width="1.8" marker-end="url(#arrS2)"/>
+
+  <rect x="34" y="166" width="460" height="80" rx="7" fill="#ffffff" stroke="#c8d2dc"/>
+  <text x="52" y="188" font-family="Microsoft YaHei UI" font-size="11.5" font-weight="700" fill="#1b2733">② 把 PnP 的输出拿去和 IMU 对拍 → 解出三个标定量</text>
+  <text x="52" y="210" font-family="Microsoft YaHei UI" font-size="11" fill="#1b2733">0B：pitch_cam − AngleY = <tspan font-weight="700">δ_pitch</tspan>　　roll_cam − AngleX = <tspan font-weight="700">δ_roll</tspan></text>
+  <text x="52" y="232" font-family="Microsoft YaHei UI" font-size="11" fill="#1b2733">0C：(α_board + θ_img) − (AngleZ + D) = <tspan font-weight="700">ψ_offset</tspan></text>
+
+  <path d="M264 250 L264 264" stroke="#7b8a99" stroke-width="1.8" marker-end="url(#arrS2)"/>
+
+  <rect x="34" y="268" width="460" height="52" rx="7" fill="#dff0e6" stroke="#2f7a4f" stroke-width="1.6"/>
+  <text x="52" y="290" font-family="Microsoft YaHei UI" font-size="11.5" font-weight="700" fill="#1e5738">③ 固化 → calibration_config.json</text>
+  <text x="52" y="310" font-family="Microsoft YaHei UI" font-size="11" fill="#1b2733">内参 + δpitch/δroll + ψ_offset + D + α_board</text>
+
+  <rect x="34" y="332" width="460" height="42" rx="7" fill="#fbe4e1" stroke="#c0392b" stroke-width="1.6"/>
+  <text x="52" y="352" font-family="Microsoft YaHei UI" font-size="11.5" font-weight="700" fill="#8f2a1e">④ 0D 用 offset_pnp 当真值，检验整条产品链 → 放行门</text>
+  <text x="52" y="369" font-family="Microsoft YaHei UI" font-size="10.5" fill="#8f2a1e">PnP 在此扮演「裁判」</text>
+
+  <!-- 现场 -->
+  <rect x="566" y="30" width="500" height="356" rx="10" fill="#dbe9f4" stroke="#2f6f9f" stroke-width="1.8"/>
+  <text x="816" y="56" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="13.5" font-weight="700" fill="#1d527a">现场作业（不跑 PnP）</text>
+  <text x="816" y="76" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="11" fill="#4a5b6b">地面只放一个十字测量标志，不是 ChArUco 板</text>
+
+  <rect x="586" y="92" width="460" height="52" rx="7" fill="#ffffff" stroke="#c8d2dc"/>
+  <text x="604" y="114" font-family="Microsoft YaHei UI" font-size="11.5" fill="#1b2733">① 采图 + <tspan font-weight="700">只取标志中心一个像素</tspan>（不检测角点）</text>
+  <text x="604" y="134" font-family="Microsoft YaHei UI" font-size="11" fill="#4a5b6b">现场录入：H（激光测距）、D（磁偏角）</text>
+
+  <path d="M816 148 L816 162" stroke="#7b8a99" stroke-width="1.8" marker-end="url(#arrS2)"/>
+
+  <rect x="586" y="166" width="460" height="118" rx="7" fill="#0f2233"/>
+  <text x="604" y="190" font-family="Consolas,monospace" font-size="12.5" fill="#7fd4a8">// 简化算法（OffsetCalculator.Calculate）</text>
+  <text x="604" y="214" font-family="Consolas,monospace" font-size="12.5" fill="#7fd4a8">dx = (u − cx)/fx · H</text>
+  <text x="604" y="236" font-family="Consolas,monospace" font-size="12.5" fill="#ffd48a">dx += H·tan(AngleY + δpitch)</text>
+  <text x="604" y="258" font-family="Consolas,monospace" font-size="12.5" fill="#ffd48a">dy += H·tan(AngleX + δroll)</text>
+  <text x="604" y="278" font-family="Consolas,monospace" font-size="12.5" fill="#8fd3ff">E = dx·sin h + dy·cos h　h = AngleZ+D+ψ</text>
+
+  <path d="M816 288 L816 302" stroke="#7b8a99" stroke-width="1.8" marker-end="url(#arrS2)"/>
+
+  <rect x="586" y="306" width="460" height="68" rx="7" fill="#ffffff" stroke="#c8d2dc"/>
+  <text x="604" y="328" font-family="Microsoft YaHei UI" font-size="11.5" font-weight="700" fill="#1b2733">② 输出 offset (E, N) —— 设备相对标志点的真实位置</text>
+  <text x="604" y="348" font-family="Microsoft YaHei UI" font-size="11" fill="#4a5b6b">MAD 剔除异常 → 均值 + 1σ，有效帧 ≥5</text>
+  <text x="604" y="366" font-family="Microsoft YaHei UI" font-size="11" fill="#4a5b6b">坐标补偿：E_corrected = E_measured + ΔE/1000</text>
+
+  <!-- 中间箭头 -->
+  <path d="M514 210 L560 210" stroke="#2f7a4f" stroke-width="2.4" marker-end="url(#arrG2)"/>
+  <text x="537" y="200" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="10.5" font-weight="700" fill="#1e5738">固化</text>
+</svg>
+<figcaption>图 6.1　出厂与现场的分工：PnP 只在出厂校准台上跑，标定量固化后现场只跑简化算法</figcaption>
+</div>
+
+<div class="note">
+<b>★ 为什么现场不用 PnP—— 三个理由</b><br>
+<b>① 现场没有 ChArUco 板。</b>校准台上的靶标板是<b>台基准的一部分</b>（格距、平整度、真方位都有证书）；现场只需要知道"设备相对我要测的那个点的位置"，放一个十字测量标志就够——它的绝对坐标由人拿仪器量，不需要高精度。<br>
+<b>② 现场要的是"一个点"，不是"一个位姿"。</b>产品链要的是 offset (E, N) 两个数；PnP 解出的 6 个自由度里只有一部分有用，为了 2 个数去解 6 个参数，噪声只会更多。<br>
+<b>③ 现场不能依赖转台。</b>PnP 真值链需要"板相对相机"的精确几何；现场设备架在任意位置、地面未必水平，转台也不存在。而产品链只用内参 + H + IMU 三个已标定量，<b>对架站姿态无要求</b>（除了 H 要实测）。<br>
+<b>代价与补偿：</b>简化算法牺牲了 PnP 的自检能力——它<b>不会告诉你哪里错了</b>。所以 §6 的对拍必须在出厂时做：只有那时才知道"内参 + δ + ψ 这三个参数凑在一起是对的"。<b>出厂没做 0D，现场就无从发现标定出了问题。</b>
+</div>
+
 
 <div class="key">
 <b>§6 的真正意义：</b>它是<b>全系统级</b>的验证。§3–§5 分别只验证了"这一项参数自洽"，而 §6 让 §3/§4/§5 的成果<b>同时上场</b>，用一条不依赖它们的真值链做裁判。所以 §6 不通过，唯一的结论就是"三个标定里有至少一个不对"——而 0D 输出的<b>归档输入 JSON</b>（已用 config 覆盖）保证了裁判用的是真实标定值，不是采集时的占位值。
