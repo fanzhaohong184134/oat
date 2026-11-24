@@ -248,6 +248,9 @@ namespace dsat.Camera
                 TickStyle = TickStyle.None,
                 SmallChange = 1,
                 LargeChange = Math.Max(1, (max - min) / 20),
+                // 必须关闭 AutoSize：TrackBar 开启自动尺寸时会把高度强制改回系统首选高度，
+                // 覆盖下面的固定高度，导致每行滑块相互重叠、首个滑块的 thumb 被下一行裁掉一截。
+                AutoSize = false,
                 // 固定高度，避免控件被压缩导致 thumb 退化绘制
                 Height = SliderTrackHeight
             };

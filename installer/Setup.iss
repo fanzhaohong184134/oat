@@ -20,7 +20,7 @@ AppId={{A1F4A3E9-6F5B-4B90-8F45-6E6A5132F4F5}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher={#AppPublisher}
-DefaultDirName={autopf}\Wit\{#AppName}
+DefaultDirName={autopf}\{#AppName}
 DisableDirPage=no
 UsePreviousAppDir=no
 ; 不从上次安装记录恢复任务勾选状态，保证「校准台」始终默认不勾选

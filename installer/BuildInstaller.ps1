@@ -56,8 +56,8 @@ function Resolve-ISCC {
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $sln = Join-Path $repoRoot "dsat.sln"
-$mainOut = Join-Path $repoRoot "bin\$Configuration"
-$adjOut = Join-Path $repoRoot "dsat_adj\bin\$Configuration"
+$mainOut = Join-Path $repoRoot "src\dsat\bin\$Configuration"
+$adjOut = Join-Path $repoRoot "src\dsat_adj\bin\$Configuration"
 $stageRoot = Join-Path $repoRoot "installer\_staging"
 $stageApp = Join-Path $stageRoot "app"
 $outDir = Join-Path $repoRoot "installer\output"
@@ -101,10 +101,10 @@ Copy-Item (Join-Path $mainOut "*") $stageApp -Recurse -Force
 
 # Ensure calibration and post-processing child apps (and their dependencies) are included.
 $childOutputDirs = @(
-    (Join-Path $repoRoot "DataProcessing\Calibration\CameraCalibrationApp\bin\$Configuration"),
-    (Join-Path $repoRoot "DataProcessing\Calibration\InstrumentCalibrationApp\bin\$Configuration"),
-    (Join-Path $repoRoot "DataProcessing\Calibration\MountingCalibrationApp\bin\$Configuration"),
-    (Join-Path $repoRoot "DataProcessing\PostProcessing\PostProcessingApp\bin\$Configuration")
+    (Join-Path $repoRoot "src\shared\DataProcessing\Calibration\CameraCalibrationApp\bin\$Configuration"),
+    (Join-Path $repoRoot "src\shared\DataProcessing\Calibration\InstrumentCalibrationApp\bin\$Configuration"),
+    (Join-Path $repoRoot "src\shared\DataProcessing\Calibration\MountingCalibrationApp\bin\$Configuration"),
+    (Join-Path $repoRoot "src\shared\DataProcessing\PostProcessing\PostProcessingApp\bin\$Configuration")
 )
 
 foreach ($childOut in $childOutputDirs) {

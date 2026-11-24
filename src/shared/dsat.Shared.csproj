@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
+    <ProjectGuid>{B2C3D4E5-6F7A-4B8C-9D0E-1F2A3B4C5D67}</ProjectGuid>
+    <OutputType>Library</OutputType>
+    <RootNamespace>dsat.Shared</RootNamespace>
+    <AssemblyName>dsat.Shared</AssemblyName>
+    <BaseIntermediateOutputPath>obj\dsat.Shared\</BaseIntermediateOutputPath>
+    <TargetFrameworkVersion>v4.6.1</TargetFrameworkVersion>
+    <FileAlignment>512</FileAlignment>
+    <Deterministic>true</Deterministic>
+    <LangVersion>8.0</LangVersion>
+    <TargetFrameworkProfile />
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+    <Optimize>false</Optimize>
+    <OutputPath>bin\Debug\</OutputPath>
+    <IntermediateOutputPath>obj\dsat.Shared\Debug\</IntermediateOutputPath>
+    <DefineConstants>DEBUG;TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
+    <PlatformTarget>AnyCPU</PlatformTarget>
+    <DebugType>pdbonly</DebugType>
+    <Optimize>true</Optimize>
+    <OutputPath>bin\Release\</OutputPath>
+    <IntermediateOutputPath>obj\dsat.Shared\Release\</IntermediateOutputPath>
+    <DefineConstants>TRACE</DefineConstants>
+    <ErrorReport>prompt</ErrorReport>
+    <WarningLevel>4</WarningLevel>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Xml.Linq" />
+    <Reference Include="System.Data.DataSetExtensions" />
+    <Reference Include="Microsoft.CSharp" />
+    <Reference Include="System.Data" />
+    <Reference Include="System.Deployment" />
+    <Reference Include="System.Drawing" />
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.Runtime.Serialization" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Xml" />
+    <Reference Include="Windows">
+      <HintPath>_DII\Windows.winmd</HintPath>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup>
+    <!-- WitSdk 传感器通信框架 -->
+    <Compile Include="WitSdk\**\*.cs" />
+    <!-- BWT901BLE 蓝牙 IMU 驱动 -->
+    <Compile Include="ble5\**\*.cs" />
+    <!-- 相机管理 -->
+    <Compile Include="camera\*.cs" />
+    <!-- 标定面板 -->
+    <Compile Include="CalibrationPanels\*.cs" />
+    <!-- 标定算法 -->
+    <Compile Include="DataProcessing\Calibration\*.cs" />
+    <!-- 后处理算法 -->
+    <Compile Include="DataProcessing\PostProcessing\*.cs" />
+    <!-- 采样日志 -->
+    <Compile Include="Sampling\*.cs" />
+    <!-- UI 组件 -->
+    <Compile Include="ui\*.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Folder Include="WitSdk\" />
+    <Folder Include="ble5\" />
+    <Folder Include="camera\" />
+    <Folder Include="CalibrationPanels\" />
+    <Folder Include="DataProcessing\Calibration\" />
+    <Folder Include="DataProcessing\PostProcessing\" />
+    <Folder Include="Sampling\" />
+    <Folder Include="ui\" />
+    <Folder Include="_DII\" />
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+</Project>

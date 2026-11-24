@@ -44,10 +44,11 @@ installer/output/
 
 # 供应商相机运行时（厂商二进制，无法由源码重建，必须随仓库分发）
 # 上面的 x64/ 与 *.dll|*.exe 规则会排除它们，这里显式取消排除。
-!camera/dlls/
-!camera/dlls/x64/
-!camera/dlls/x64/Release/
-!camera/dlls/x64/Release/websockets.dll
-!camera/dlls/x64/Release/libcurl.dll
-!camera/dlls/x64/Release/demo_jpeg_app.exe
-!camera/dlls/x64/Release/demo_h264_app.exe
+!src/shared/camera/dlls/
+!src/shared/camera/dlls/x64/
+!src/shared/camera/dlls/x64/Release/
+!src/shared/camera/dlls/x64/Release/websockets.dll
+!src/shared/camera/dlls/x64/Release/libcurl.dll
+!src/shared/camera/dlls/x64/Release/demo_jpeg_app.exe
+!src/shared/camera/dlls/x64/Release/demo_h264_app.exe
+!src/shared/camera/dlls/x64/Release/ffmpeg.exe
