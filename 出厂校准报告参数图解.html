@@ -32,7 +32,7 @@
     font-family:Consolas,"Courier New",monospace;font-size:13.5px;color:#0f4c75;}
   .formula{background:#0f2233;color:#e8f4ff;padding:15px 20px;border-radius:8px;
     font-family:Consolas,"Courier New",monospace;font-size:14.5px;overflow-x:auto;
-    margin:14px 0;line-height:1.9;}
+    margin:14px 0;line-height:1.9;white-space:pre;}
   .formula .cm{color:#7fd4a8;}
   .formula .kw{color:#7fb8e6;}
   .formula .vr{color:#ffd48a;}
@@ -350,6 +350,104 @@
 <h2><span class="no">§0.1</span>输入输出明细</h2>
 
 <div class="card">
+<h4 style="margin-top:0">一次采集（每一帧）的数据来源链——0B / 0C / 0D 共用</h4>
+<p>0B、0C、0D 三个步骤的输入<b>不是各自独立产生的</b>：它们共用同一条采集链——拍一帧 → PnP 解出板在相机系里的姿态 → 同时读一次 IMU → 再打上转台的名义方位 → 合成一个 <code>AcqFrame</code>。区别只在于<b>怎么写进各自的 JSON</b>（逐帧写 / 方位内平均）。</p>
+
+<div class="fig">
+<svg viewBox="0 0 1080 400" width="1080" height="400">
+  <defs>
+    <marker id="arrS" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0 L11 6 L0 12 z" fill="#7b8a99"/></marker>
+    <marker id="arrO" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0 L11 6 L0 12 z" fill="#2f7a4f"/></marker>
+  </defs>
+
+  <text x="20" y="24" font-family="Microsoft YaHei UI" font-size="14" font-weight="700" fill="#1b2733">一帧 AcqFrame 里每个量的出处</text>
+
+  <!-- 相机侧 -->
+  <rect x="16" y="40" width="230" height="100" rx="9" fill="#dbe9f4" stroke="#2f6f9f" stroke-width="1.6"/>
+  <text x="131" y="63" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="13" font-weight="700" fill="#1d527a">相机侧（PnP）</text>
+  <text x="131" y="86" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="11.8" fill="#1b2733">工业相机抓帧 → RawImage</text>
+  <text x="131" y="106" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="11.8" fill="#1b2733">ChArUco 角点 → solvePnP(Rvec, Tvec)</text>
+  <text x="131" y="126" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="11.5" fill="#4a5b6b">+ 板原点畸变校正像素 U, V</text>
+
+  <path d="M250 90 L282 90" stroke="#7b8a99" stroke-width="1.8" marker-end="url(#arrS)"/>
+
+  <rect x="286" y="40" width="286" height="100" rx="9" fill="#eef1f4" stroke="#c8d2dc" stroke-width="1.6"/>
+  <text x="429" y="63" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="13" font-weight="700" fill="#1b2733">PnP 派生量</text>
+  <text x="429" y="86" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="11.5" fill="#1b2733">R = Rodrigues(Rvec)；C_B = -R^T · t</text>
+  <text x="429" y="106" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="11.5" fill="#1b2733">θ_img = atan2(-R[1,0], R[0,0])</text>
+  <text x="429" y="126" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="11.5" fill="#1b2733">pitch/roll = atan2(光轴ENU水平分量·相机轴, R[2,2])</text>
+
+  <!-- IMU 侧 -->
+  <rect x="16" y="160" width="230" height="96" rx="9" fill="#e9e2f4" stroke="#6b4d9a" stroke-width="1.6"/>
+  <text x="131" y="183" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="13" font-weight="700" fill="#4a3370">IMU 侧（BWT901BLE）</text>
+  <text x="131" y="206" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="11.8" fill="#1b2733">寄存器 61_6 / 61_7 / 61_8</text>
+  <text x="131" y="226" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="11.8" fill="#1b2733">与 PnP <tspan font-weight="700">同一帧</tspan>读取</text>
+  <text x="131" y="246" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="11.5" fill="#4a5b6b">9 轴融合解算的绝对角</text>
+
+  <path d="M250 208 L282 208" stroke="#7b8a99" stroke-width="1.8" marker-end="url(#arrS)"/>
+
+  <rect x="286" y="160" width="286" height="96" rx="9" fill="#eef1f4" stroke="#c8d2dc" stroke-width="1.6"/>
+  <text x="429" y="183" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="13" font-weight="700" fill="#1b2733">IMU 三轴角</text>
+  <text x="429" y="205" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="11.5" fill="#1b2733">AngleX → ImuAngleXDeg（roll）</text>
+  <text x="429" y="224" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="11.5" fill="#1b2733">AngleY → ImuAngleYDeg（pitch）</text>
+  <text x="429" y="243" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="11.5" fill="#1b2733">AngleZ → ImuAngleZDeg（航向，基准磁北）</text>
+
+  <!-- 转台侧 -->
+  <rect x="16" y="276" width="230" height="82" rx="9" fill="#fbf0d9" stroke="#b5791f" stroke-width="1.6"/>
+  <text x="131" y="299" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="13" font-weight="700" fill="#7d5210">转台侧</text>
+  <text x="131" y="322" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="11.8" fill="#1b2733">MoveTo(phi) → Lock() → 稳态等待</text>
+  <text x="131" y="342" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="11.5" fill="#4a5b6b">phi = k × 方位间隔°</text>
+
+  <path d="M250 317 L282 317" stroke="#7b8a99" stroke-width="1.8" marker-end="url(#arrS)"/>
+
+  <rect x="286" y="276" width="286" height="82" rx="9" fill="#eef1f4" stroke="#c8d2dc" stroke-width="1.6"/>
+  <text x="429" y="299" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="13" font-weight="700" fill="#1b2733">名义方位</text>
+  <text x="429" y="322" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="11.8" fill="#1b2733">NominalAzimuthDeg = phi</text>
+  <text x="429" y="342" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="11.5" fill="#4a5b6b">k = 0…方位数−1，仅作分组标签</text>
+
+  <!-- 汇合 -->
+  <path d="M576 90 L600 176" stroke="#7b8a99" stroke-width="1.8" fill="none" marker-end="url(#arrS)"/>
+  <path d="M576 208 L596 208" stroke="#7b8a99" stroke-width="1.8" marker-end="url(#arrS)"/>
+  <path d="M576 317 L600 240" stroke="#7b8a99" stroke-width="1.8" fill="none" marker-end="url(#arrS)"/>
+
+  <rect x="602" y="140" width="212" height="160" rx="9" fill="#dff0e6" stroke="#2f7a4f" stroke-width="1.8"/>
+  <text x="708" y="165" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="13" font-weight="700" fill="#1e5738">AcqFrame（一帧）</text>
+  <text x="708" y="190" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="11.3" fill="#1b2733">PitchCamDeg / RollCamDeg</text>
+  <text x="708" y="210" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="11.3" fill="#1b2733">ThetaImgBoardDeg</text>
+  <text x="708" y="230" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="11.3" fill="#1b2733">H_mm / UCorrPx / VCorrPx</text>
+  <text x="708" y="250" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="11.3" fill="#1b2733">OffsetPnpE_mm / N_mm</text>
+  <text x="708" y="270" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="11.3" fill="#1b2733">ImuAngleX / Y / ZDeg</text>
+  <text x="708" y="290" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="11.3" fill="#1b2733">NominalAzimuthDeg</text>
+
+  <!-- 输出 -->
+  <path d="M818 175 L846 80" stroke="#2f7a4f" stroke-width="1.8" fill="none" marker-end="url(#arrO)"/>
+  <path d="M818 210 L846 186" stroke="#2f7a4f" stroke-width="1.8" marker-end="url(#arrO)"/>
+  <path d="M818 245 L846 296" stroke="#2f7a4f" stroke-width="1.8" fill="none" marker-end="url(#arrO)"/>
+
+  <rect x="850" y="40" width="214" height="80" rx="9" fill="#ffffff" stroke="#2f7a4f" stroke-width="1.6"/>
+  <text x="957" y="63" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="12.5" font-weight="700" fill="#1e5738">0B_input.json</text>
+  <text x="957" y="85" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="11.3" fill="#1b2733">逐帧写 Samples[]（不取均值）</text>
+  <text x="957" y="105" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="11" fill="#4a5b6b">铅垂悬挂 · 镜头朝下 · 静止至稳态</text>
+
+  <rect x="850" y="146" width="214" height="80" rx="9" fill="#ffffff" stroke="#2f7a4f" stroke-width="1.6"/>
+  <text x="957" y="169" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="12.5" font-weight="700" fill="#1e5738">0C_input.json</text>
+  <text x="957" y="191" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="11.3" fill="#1b2733">每方位一组，方位内多帧已平均</text>
+  <text x="957" y="211" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="11" fill="#4a5b6b">方位数 / 方位间隔 / 每方位帧数</text>
+
+  <rect x="850" y="252" width="214" height="80" rx="9" fill="#ffffff" stroke="#2f7a4f" stroke-width="1.6"/>
+  <text x="957" y="275" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="12.5" font-weight="700" fill="#1e5738">0D_input.json</text>
+  <text x="957" y="297" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="11.3" fill="#1b2733">逐帧保留全部量</text>
+  <text x="957" y="317" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="11" fill="#4a5b6b">8 方位 × 每方位 N 帧</text>
+
+  <text x="20" y="382" font-family="Microsoft YaHei UI" font-size="11.5" fill="#4a5b6b">蓝色=相机/PnP 侧　紫色=IMU 侧　橙色=转台侧　绿色=合成与写出；三条采集源在<tspan font-weight="700" fill="#1b2733">同一帧</tspan>时刻读取，所以 PnP 与 IMU 的时间差只影响瞬时姿态，不影响两者的角度关系。</text>
+</svg>
+<figcaption>图 0.6　一次采集的数据来源链：相机侧、IMU 侧、转台侧三条源在同一帧汇合成 AcqFrame，再分别写成 0B/0C/0D 三种输入 JSON</figcaption>
+</div>
+</div>
+
+<div class="card">
 <h3>Step 0A　相机内参</h3>
 <table>
 <tr><th style="width:110px">方向</th><th>字段</th><th>类型/单位</th><th>含义</th></tr>
@@ -366,6 +464,20 @@
 <tr><td><b>写 config</b></td><td colspan="3"><code>Fx, Fy, Cx, Cy, K1, K2, P1, P2, ImageWidth, ImageHeight</code>　+　标记 <code>HasIntrinsics = true</code></td></tr>
 </table>
 <p style="font-size:13.5px;color:#4a5b6b"><b>输入从哪来：</b>由棋盘格标定程序产出（<code>camera_input_*.json</code>），或由 <code>CameraCalibration.exe</code> 标定后回填。<b>注意：</b>0A 不产生原始素材，它消费的是已标定好的内参值。</p>
+
+<h4>逐字段来源</h4>
+<table>
+<tr><th style="width:200px">输入字段</th><th>来源</th><th>备注</th></tr>
+<tr><td><code>Intrinsics.Fx / Fy</code></td><td>棋盘格标定（<code>calibrateCamera</code>）解出的焦距，单位 px</td><td>决定"像素 ↔ 角度"的换算比例</td></tr>
+<tr><td><code>Intrinsics.Cx / Cy</code></td><td>同上，主点像素</td><td>图像中心附近的畸变让主点略偏离几何中心</td></tr>
+<tr><td><code>Intrinsics.K1 / K2</code></td><td>同上，径向畸变系数</td><td>量产相机 K1 通常是负值</td></tr>
+<tr><td><code>Intrinsics.P1 / P2</code></td><td>同上，切向畸变系数</td><td>量级通常比 K1 小 1–2 个数量级</td></tr>
+<tr><td><code>Intrinsics.ImageWidth / ImageHeight</code></td><td>相机分辨率（标定时的分辨率，须与实际采集一致）</td><td>分辨率改了内参即失效</td></tr>
+<tr><td><code>ReprojRms</code></td><td>标定程序输出的重投影 RMS</td><td>&lt;0 表示未提供，该项不参与判定</td></tr>
+<tr><td><code>RmsLimitPx</code></td><td><b>不是采集量</b>——合格阈值，由规范给定（默认 0.5 px）</td><td>改阈值等于改放行门</td></tr>
+<tr><td><code>DeviceId</code></td><td>采集编排区『设备编号』</td><td>决定归档目录 <code>device_info\&lt;设备号&gt;\</code></td></tr>
+</table>
+<p style="font-size:13.5px;color:#4a5b6b"><b>产出路径：</b>标定结果写成 <code>camera_calibration\input\camera_input_&lt;时间戳&gt;.json</code> → <code>CameraCalibration.exe</code> 读入并写入 <code>calibration_config.json</code> → 再由本步骤的输入 JSON 引用（或直接用 config 的值填 <code>0A_input.json</code>）。</p>
 </div>
 
 <div class="card">
@@ -387,6 +499,25 @@
 <tr><td><b>写 config</b></td><td colspan="3"><code>DeltaPitch, DeltaRoll</code>　+　标记 <code>HasMounting = true</code></td></tr>
 </table>
 <p style="font-size:13.5px;color:#4a5b6b"><b>输入从哪来：</b>采集编排区『采集 0B(静止)』→ <code>acquired\0B_input.json</code>。采集时须设备铅垂悬挂、镜头朝下、静止至稳态；相机倾角由 PnP 给出，IMU 倾角同时读取。</p>
+
+<h4>逐字段来源</h4>
+<table>
+<tr><th style="width:200px">输入字段</th><th>来源</th><th>备注</th></tr>
+<tr><td><code>PitchCamDeg</code></td><td><b>PnP 给出</b>：取 R 第 3 行（光轴 <code>Z_cam</code> 在板系的分量），把它转到 ENU 得水平分量 <code>e</code>，再投影到相机自身水平轴 <code>X_cam</code> 上：<code>atan2(e·x̂₀, R[2,2])</code></td><td>正 = 光轴朝图像右倾</td></tr>
+<tr><td><code>RollCamDeg</code></td><td><b>PnP 给出</b>：同上，但投影到 <code>Y_cam</code>：<code>atan2(e·ŷ₀, R[2,2])</code></td><td>正 = 光轴朝图像下倾</td></tr>
+<tr><td><code>ImuAngleYDeg</code></td><td><b>IMU 同步读取</b>：BWT901BLE 寄存器 <code>61_7</code>（AngleY），与 PnP <b>同一帧</b></td><td>与 <code>PitchCamDeg</code> 配对</td></tr>
+<tr><td><code>ImuAngleXDeg</code></td><td><b>IMU 同步读取</b>：寄存器 <code>61_6</code>（AngleX），与 PnP <b>同一帧</b></td><td>与 <code>RollCamDeg</code> 配对</td></tr>
+<tr><td><code>DeviceId</code></td><td>采集编排区『设备编号』</td><td>—</td></tr>
+<tr><td><code>ToleranceDeg</code></td><td><b>不是采集量</b>——常量 0.05°（判定阈值）</td><td>写死在编排器里</td></tr>
+</table>
+
+<div class="note">
+<b>★ 0B 的样本组织方式：逐帧写，不取均值</b><br>
+采集编排『采集 0B(静止)』按<b>静止帧数</b>（默认 20）逐帧写入 <code>Samples[]</code>，每一帧一组 4 个量，<b>不做平均</b>。因为 0B 要的不是"平均装了多少"，而是"同一姿态下各次读数的<b>离散度</b>"——引擎对每帧算 <code>δ_pitch = PitchCamDeg − ImuAngleYDeg</code>、<code>δ_roll = RollCamDeg − ImuAngleXDeg</code>，再取各帧相对均值的最大偏差作为重复性指标。<br>
+<b>因此：</b>0B 采集时设备必须<b>铅垂悬挂、镜头朝下、静止至稳态</b>——任何晃动都会直接变成 δ 的抖动，让重复性指标虚高。
+</div>
+
+<p style="font-size:13.5px;color:#4a5b6b"><b>δ 的物理含义：</b><code>δ_pitch</code> = 相机光轴 pitch 减 IMU 的 pitch —— 即"相机绕自身 Y_cam 轴相对 IMU 转了多少"。它不是 IMU 的零位误差，而是<b>相机与 IMU 两个坐标系之间的安装角</b>（出厂后固化进 config，产品链每次测量都要用它做倾斜修正）。</p>
 </div>
 
 <div class="card">
@@ -409,6 +540,38 @@
 <tr><td><b>写 config</b></td><td colspan="3"><code>PsiOffset, AlphaBoard, MagneticDeclination</code>　+　标记 <code>HasHeading = true</code></td></tr>
 </table>
 <p style="font-size:13.5px;color:#4a5b6b"><b>输入从哪来：</b>采集编排区『采集 0C/0D(多方位)』→ <code>acquired\0C_input.json</code>（8 方位，每方位多帧已均值）。</p>
+
+<h4>逐字段来源</h4>
+<table>
+<tr><th style="width:200px">输入字段</th><th>来源</th><th>备注</th></tr>
+<tr><td><code>Samples[].NominalAzimuthDeg</code></td><td><b>转台名义角</b>：<code>phi = k × 方位间隔°</code>（k = 0, 1, …, 方位数−1）。由『方位间隔°』与『方位数』两个界面参数算出，写的是<b>转台被命令转到的角</b>，不是转台实测反馈角</td><td>只作<b>分组标签</b>与明细表索引，<b>不参与 ψ_offset 的解算</b></td></tr>
+<tr><td><code>Samples[].ThetaImgBoardDeg</code></td><td><b>PnP 给出</b>：R 的第一列 = 板 X_B 轴在相机系的分量 <code>(R[0,0], R[1,0])</code>，取 <code>θ_img = atan2(−R[1,0], R[0,0])</code>（v 向下取负转成数学系，逆时针为正）</td><td>该方位内多帧<b>已算术平均</b>后写入</td></tr>
+<tr><td><code>Samples[].ImuAngleZDeg</code></td><td><b>IMU 给出</b>：BWT901BLE 寄存器 <code>61_8</code>（AngleZ），芯片 9 轴融合解算的<b>绝对航向</b>，基准是<b>磁北</b>，与 PnP 同帧读取</td><td>该方位内多帧<b>已算术平均</b>后写入</td></tr>
+<tr><td><code>AlphaBoardDeg</code></td><td><b>台基准量，操作员手工录入</b>（界面『α板方位°』）：板 X_B 轴的真方位 α_board，出厂溯源精度 &lt; 0.1°</td><td>不来自任何传感器</td></tr>
+<tr><td><code>MagneticDeclinationDeg</code></td><td><b>当地量，操作员手工录入</b>（界面『磁偏角D°』）：磁北相对真北的偏角，东偏为正</td><td>不来自任何传感器</td></tr>
+<tr><td><code>DeviceId</code></td><td>采集编排区『设备编号』</td><td>—</td></tr>
+<tr><td><code>ToleranceDeg</code></td><td><b>不是采集量</b>——常量 0.1°（残差判定阈值）</td><td>写死在编排器里</td></tr>
+</table>
+
+<div class="note">
+<b>★ 0C 的样本组织方式：每方位一组，组内已平均</b><br>
+采集编排『采集 0C/0D(多方位)』对每个方位执行 <code>MoveTo(phi) → Lock() → 稳态等待 → 采 N 帧</code>，然后把该方位的 N 帧<b>算术平均</b>成<b>一组</b>写入 <code>Samples[]</code>：<br>
+<code>ThetaImgBoardDeg = Σ θ_img,i / N</code>　　<code>ImuAngleZDeg = Σ AngleZ,i / N</code>　　<code>NominalAzimuthDeg = phi</code>（不参与平均）<br>
+<b>为什么平均：</b>θ_img 与 AngleZ 都带随机噪声（角点定位抖动、磁噪），单帧读数不足以定出 0.1° 量级的残差；方位内平均把噪声压下去，同时方位数 ≥ 8 用来检验<b>转台每转一格 ψ_offset 是否一致</b>（一致性越好，说明安装越稳、磁环境越均匀）。<br>
+<b>注意：</b>这里是<b>方位内</b>的算术平均，不是跨 ±180° 的圆平均——一个方位内是<b>停转连采</b>，θ_img 与 AngleZ 都连续不跨界（芯片 AngleZ 输出范围本身就只有 ±180°），算术平均成立；<b>跨方位</b>汇总 ψ_offset 时才可能跨 ±180°，那里必须用圆均值（引擎的 <code>CircularMean</code>）。
+</div>
+
+<h4>引擎怎么用这三个字段</h4>
+<div class="formula"><span class="cm">// 每个方位反算一个 ψ_offset</span>
+<span class="kw">double</span> psiCam = inp.AlphaBoardDeg + s.ThetaImgBoardDeg;     <span class="cm">// 图像链：板真方位 + 板轴在图中的方位 = 相机 X 轴真方位</span>
+<span class="kw">double</span> psiImu = s.ImuAngleZDeg + inp.MagneticDeclinationDeg; <span class="cm">// 磁链：磁航向 + 磁偏角 = 真航向</span>
+<span class="kw">double</span> psi    = NormDeg(psiCam - psiImu);                   <span class="cm">// 两条链之差 = 该方位的 ψ_offset</span>
+
+<span class="cm">// 8 个方位的 ψ_offset 取圆均值 → 总 ψ_offset</span>
+<span class="kw">double</span> mean   = CircularMean(psi);   <span class="cm">// 跨 ±180° 必须用圆均值，不能算术平均</span>
+<span class="kw">double</span> maxRes = max |psiᵢ − mean|; <span class="cm">// 最大残差</span>
+<span class="kw">bool</span>   passed = maxRes &lt;= inp.ToleranceDeg; <span class="cm">// 0.1°</span></div>
+<p style="font-size:13.5px;color:#4a5b6b"><b>读法：</b><code>NominalAzimuthDeg</code> 只是"第几个方位"的标签，真正的信息量在 <code>θ_img</code>（图像链给出的相机真方位）与 <code>AngleZ</code>（磁链给出的真航向）之差——两条<b>互相独立</b>的链路能对拍出同一个数，才说明整条链是自洽的。</p>
 </div>
 
 <div class="card">
@@ -443,17 +606,39 @@
 </div>
 
 <p style="font-size:13.5px;color:#4a5b6b"><b>输入从哪来：</b>采集编排区『采集 0C/0D(多方位)』→ <code>acquired\0D_input.json</code>（8 方位 × 每方位 N 帧）。</p>
+
+<h4>逐字段来源</h4>
+<table>
+<tr><th style="width:200px">输入字段</th><th>来源</th><th>备注</th></tr>
+<tr><td><code>Frames[].NominalAzimuthDeg</code></td><td>转台名义角 <code>phi</code>（同 0C）</td><td>用于按方位分组</td></tr>
+<tr><td><code>Frames[].UCorrPx / VCorrPx</code></td><td><b>PnP 给出</b>：ChArUco 检出的板原点，<b>已去畸变</b>的像素坐标</td><td>产品链用它算"目标在图像里的偏移"</td></tr>
+<tr><td><code>Frames[].H_mm</code></td><td><b>PnP 给出</b>：<code>H = −C_B[2]</code>（相机光心沿板 Z_B 向下的距离）</td><td>出厂为 0，现场须实测录入</td></tr>
+<tr><td><code>Frames[].ThetaImgBoardDeg</code></td><td><b>PnP 给出</b>：<code>atan2(−R[1,0], R[0,0])</code>（同 0C，<b>不取均值</b>，逐帧原值）</td><td>0D 用它算相机真方位</td></tr>
+<tr><td><code>Frames[].OffsetPnpE_mm / N_mm</code></td><td><b>PnP 给出</b>：把 <code>C_B</code> 投影到板 X_B/Y_B 在 ENU 的分量后取负 ⇒ <b>天底点 → 靶标原点</b> 的水平矢量</td><td><b>0D 的真值基准</b>，产品链的结果要跟它对拍</td></tr>
+<tr><td><code>Frames[].ImuAngleXDeg / YDeg / ZDeg</code></td><td><b>IMU 给出</b>：寄存器 <code>61_6 / 61_7 / 61_8</code>，逐帧原值</td><td>Z 参与产品链的航向合成</td></tr>
+<tr><td><code>Intrinsics</code></td><td>0A 成果（config 覆盖）</td><td>—</td></tr>
+<tr><td><code>DeltaPitch / DeltaRoll</code></td><td>0B 成果（config 覆盖）</td><td>—</td></tr>
+<tr><td><code>PsiOffsetDeg</code></td><td>0C 成果（config 覆盖）</td><td>—</td></tr>
+<tr><td><code>MagneticDeclinationDeg / AlphaBoardDeg</code></td><td>0C 写入 config 的台基准量（config 覆盖）</td><td>—</td></tr>
+<tr><td><code>SigmaRotLimit_mm / ClosureLimit_mm / ClosureMeanLimit_mm</code></td><td><b>不是采集量</b>——判据阈值，默认 0.3 / 0.5 / 0.3</td><td>放行门</td></tr>
+</table>
+
+<div class="note">
+<b>★ 0D 与 0C 的关键差别：0D 不取均值</b><br>
+同一次『采集 0C/0D(多方位)』动作，0C 的 <code>Samples[]</code> 是<b>每方位一组、组内已平均</b>；0D 的 <code>Frames[]</code> 是<b>逐帧原值全留</b>（8 方位 × 每方位 N 帧）。原因：0C 只求一个标量 ψ_offset，平均掉噪声即可；0D 要算<b>旋转不变性</b>（各方位 offset 是否收敛到同一点）与<b>闭合偏差</b>（产品链 vs PnP 真值），这些量都依赖单帧的原始分散度，平均掉就看不出散布了。
+</div>
 </div>
 
 <div class="card">
 <h3>四步速查表</h3>
 <table>
 <tr><th>步骤</th><th>输入 JSON</th><th>输入来源</th><th>输出 JSON</th><th>写 config</th><th>判据</th></tr>
-<tr><td><b>0A</b></td><td><code>0A_input.json</code></td><td>棋盘格标定程序</td><td><code>0A_output.json</code></td><td>内参 + HasIntrinsics</td><td>RMS &lt; 0.5 px</td></tr>
-<tr><td><b>0B</b></td><td><code>0B_input.json</code></td><td>采集 0B(静止)</td><td><code>0B_output.json</code></td><td>δpitch/δroll + HasMounting</td><td>偏差 ≤ 0.05°</td></tr>
-<tr><td><b>0C</b></td><td><code>0C_input.json</code></td><td>采集 0C/0D(多方位)</td><td><code>0C_output.json</code></td><td>ψ_offset/D/α_board + HasHeading</td><td>残差 &lt; 0.1°，方位 ≥ 8</td></tr>
-<tr><td><b>0D</b></td><td><code>0D_input.json</code></td><td>采集 0C/0D(多方位)</td><td><code>0D_output.json</code> + <code>*.md</code></td><td><b>不写</b></td><td>σ_rot≤0.3, 闭合max&lt;0.5, 均值≤0.3, 预测&lt;1 mm</td></tr>
+<tr><td><b>0A</b></td><td><code>0A_input.json</code></td><td>棋盘格标定程序（<code>camera_input_*.json</code>）</td><td><code>0A_output.json</code></td><td>内参 + HasIntrinsics</td><td>RMS &lt; 0.5 px</td></tr>
+<tr><td><b>0B</b></td><td><code>0B_input.json</code></td><td>采集 0B(静止) → 逐帧 <b>PnP 倾角 + IMU 倾角</b></td><td><code>0B_output.json</code></td><td>δpitch/δroll + HasMounting</td><td>偏差 ≤ 0.05°</td></tr>
+<tr><td><b>0C</b></td><td><code>0C_input.json</code></td><td>采集 0C/0D(多方位) → 每方位一组 <b>转台名义角 + PnP θ_img + IMU AngleZ</b>（方位内已平均）</td><td><code>0C_output.json</code></td><td>ψ_offset/D/α_board + HasHeading</td><td>残差 &lt; 0.1°，方位 ≥ 8</td></tr>
+<tr><td><b>0D</b></td><td><code>0D_input.json</code></td><td>采集 0C/0D(多方位) → <b>逐帧全量</b>（PnP 真值 + IMU 三轴 + 转台名义角）</td><td><code>0D_output.json</code> + <code>*.md</code></td><td><b>不写</b></td><td>σ_rot≤0.3, 闭合max&lt;0.5, 均值≤0.3, 预测&lt;1 mm</td></tr>
 </table>
+<p style="font-size:13.5px;color:#4a5b6b"><b>三者的输入都在同一条采集链上</b>（见图 0.6），差别只在<b>取平均还是逐帧留</b>：0B 逐帧（要看离散度）、0C 方位内平均（噪声压到 0.1° 量级）、0D 逐帧全留（要看旋转不变性与闭合散布）。</p>
 
 <h4>执行顺序（含为何这样排）</h4>
 <table>
