@@ -448,6 +448,46 @@
 </div>
 
 <div class="card">
+<h3>相机侧算法　PnP 位姿解算（0B/0C/0D 共用的那一半）</h3>
+<p>上一张图里"相机侧（PnP）"那个框，展开就是下面这张表。<b>PnP 是"单张图 → 相机相对板位姿"的解算</b>，它的输出再派生出 0B/0C/0D 要用的全部角度与位置量。</p>
+
+<h4>输入</h4>
+<table>
+<tr><th style="width:170px">输入</th><th>内容</th><th>要求 / 来源</th></tr>
+<tr><td><code>imgPoints</code></td><td>ChArUco 角点在<b>原始图像</b>上的像素坐标</td><td>亚像素级；<b>≥ 6 个角点</b>，不足则该帧直接判失败</td></tr>
+<tr><td><code>objPoints</code></td><td>对应角点在<b>板系 B</b> 的 3D 坐标 (mm)</td><td>由板的格距与原点定义生成，是<b>已知常量</b></td></tr>
+<tr><td><code>K</code>（内参）</td><td><code>fx, fy, cx, cy</code></td><td><b>必须先有 Step 0A 成果</b>——没内参就没法解 PnP</td></tr>
+<tr><td><code>D_dist</code>（畸变）</td><td><code>k1, k2, p1, p2</code></td><td>同上，来自 0A</td></tr>
+<tr><td><code>RawImage</code></td><td>相机抓到的一帧（Data/Width/Height/PixelFormat）</td><td>工业相机 SDK</td></tr>
+</table>
+<p style="font-size:13.5px;color:#4a5b6b"><b>畸变处理约定：</b>PnP 用<b>带畸变</b>模型求解（把 k1,k2,p1,p2 一起喂进去），而输出的板原点像素是<b>去畸变</b>后的——因为产品链的 <code>dx = (u−cx)/fx · H</code> 用的是无畸变针孔关系。两边必须分开，否则会重复补偿。</p>
+
+<h4>输出</h4>
+<table>
+<tr><th style="width:170px">输出</th><th>内容</th><th>派生出（用到哪个步骤）</th></tr>
+<tr><td><code>Rvec / Tvec</code></td><td>旋转向量 + 平移 (mm)，板系→相机系</td><td>中间量，引擎内部不直接用</td></tr>
+<tr><td><code>R</code> = Rodrigues(Rvec)</td><td>3×3 旋转矩阵</td><td>—</td></tr>
+<tr><td><code>C_B</code> = −Rᵀ·t</td><td>相机<b>光心</b>在板系的坐标</td><td>中间量</td></tr>
+<tr><td><code>ThetaImgBoardDeg</code></td><td><code>atan2(−R[1,0], R[0,0])</code>　板 X_B 轴相对相机 X 轴的方位</td><td><b>0C</b>（方位内平均）、<b>0D</b>（逐帧）</td></tr>
+<tr><td><code>PitchCamDeg</code> / <code>RollCamDeg</code></td><td>光轴 ENU 水平分量分解到相机自身 X/Y 轴</td><td><b>0B</b>、<b>0D</b></td></tr>
+<tr><td><code>H_mm</code></td><td><code>−C_B[2]</code>　相机到板面高度</td><td><b>0D</b>（现场 H 的核对值）</td></tr>
+<tr><td><code>UCorrPx</code> / <code>VCorrPx</code></td><td>板原点的<b>去畸变</b>像素</td><td><b>0D</b>（产品链起点）</td></tr>
+<tr><td><code>OffsetPnpE_mm</code> / <code>N_mm</code></td><td><code>−(C_B·X_B, C_B·Y_B)</code>　<b>天底点 → 靶标原点</b> 的水平矢量</td><td><b>0D 的真值基准</b>（产品链结果跟它对拍）</td></tr>
+</table>
+
+<div class="note">
+<b>★ PnP 的输出有「双重身份」</b><br>
+同一个 PnP，在不同步骤里扮演不同角色：<br>
+· 在 <b>0B / 0C</b> 里它是<b>角度真值来源</b>——<code>pitch_cam / roll_cam / θ_img</code> 用来和 IMU 读数对拍，差值就是安装角 δ 与航向偏置 ψ_offset。<br>
+· 在 <b>0D</b> 里它是<b>位置真值基准</b>——<code>offset_pnp</code> 用来和"简化算法算出来的" <code>offset_sys</code> 对拍，闭合偏差就是放行判据。<br>
+这正是 0D 能当"放行门"的原因：两条互相独立的链（PnP 真值链 vs 产品链）在同一批数据上必须闭合。
+</div>
+
+<p style="font-size:13.5px;color:#4a5b6b"><b>代码位置：</b>接口 <code>ICharucoPnpSolver.Solve(RawImage, CameraIntrinsics) → PnpRaw</code>（<code>Acquisition/Real/HardwareInterfaces.cs</code>）；参考实现 <code>OpenCvCharucoPnpSolver</code>（<code>Acquisition/Real/Skeletons.cs</code>，<code>DetectMarkers → InterpolateCornersCharuco → EstimatePoseCharucoBoard</code>）；派生换算 <code>RealSceneCapture.Capture</code>（<code>Acquisition/Real/RealSceneCapture.cs</code>）。</p>
+<p style="font-size:13.5px;color:#4a5b6b"><b>⚠ 现状提醒：</b>参考实现默认走 <code>#if USE_OPENCV</code> 未启用分支（骨架抛 <code>NotSupportedException</code>）；<code>PnpRaw.ReprojRms</code> 字段存在但参考实现写死 0——设计文档里"重投影 RMS 超阈丢帧"这条判据<b>目前未落地</b>。</p>
+</div>
+
+<div class="card">
 <h3>Step 0A　相机内参</h3>
 <table>
 <tr><th style="width:110px">方向</th><th>字段</th><th>类型/单位</th><th>含义</th></tr>
@@ -879,6 +919,155 @@
 </svg>
 <figcaption>图 3　重投影 RMS：内参自洽性的客观检验</figcaption>
 </div>
+
+<h4>标定算法（棋盘格）的输入与输出</h4>
+<p>内参不是"测"出来的，是<b>解</b>出来的——用一批已知 3D 坐标的角点，反解出把 3D 投成 2D 所需的那组参数。</p>
+
+<table>
+<tr><th style="width:150px">环节</th><th>输入</th><th>输出</th></tr>
+<tr><td><b>① 采图</b></td><td>≥15 张棋盘格图（板几何已知：角点数 + 格子边长 mm）</td><td>图像文件</td></tr>
+<tr><td><b>② 检角点</b></td><td>单张图</td><td><code>findChessboardCorners</code> → 角点像素 → <code>cornerSubPix</code> <b>亚像素精化</b></td></tr>
+<tr><td><b>③ 建对应</b></td><td>每图角点像素 + 板几何生成的 3D 网格坐标</td><td><code>objPoints[i]</code> / <code>imgPoints[i]</code> 一一对应（<b>顺序必须一致</b>）</td></tr>
+<tr><td><b>④ 解算</b></td><td>全部 (objPoints, imgPoints) + 图像尺寸</td><td><code>calibrateCamera</code> → <b>K</b>（fx,fy,cx,cy）+ <b>D_dist</b>（k1,k2,p1,p2）</td></tr>
+<tr><td><b>⑤ 自检</b></td><td>K, D_dist + 全部角点</td><td>重投影 RMS（px），<b>&lt; 0.5 合格</b></td></tr>
+<tr><td><b>⑥ 落盘</b></td><td>K, D_dist, ImageWidth, ImageHeight</td><td><code>camera_input_*.json</code> → <code>CameraCalibration.exe</code> → <code>calibration_config.json</code></td></tr>
+</table>
+
+<div class="note">
+<b>⚠ 本工程只"收"不"算"</b><br>
+<a href="#"><code>DataProcessing/Calibration/CameraCalibrator.cs</code></a> 里的 <code>CalibrateFromImages</code> 直接抛 <code>NotImplementedException</code>，提示语写得很清楚：<b>"需要用 Python OpenCV 标定工具生成 camera_intrinsics.json"</b>。<code>CameraCalibration.exe</code> 也不做图像处理，它只是<b>搬运工</b>——读 <code>camera_input_*.json</code> 的 10 个数，写进 <code>calibration_config.json</code>。<br>
+主界面的『相机标定』向导面板已是<b>只读模式</b>，只展示参数并提示用『导入出厂校准 / 现场参数』写配置。所以 0A 的输入一定是<b>外部程序产出的</b>。
+</div>
+
+<h4>那 15 张图到底怎么摆？</h4>
+<p>这是最容易做错的一步。答案是：<b>不只是"挪位置"，必须同时有倾斜和面内旋转</b>。全平移的 15 张图会解出一组"看起来能算、实际不可信"的内参。</p>
+
+<div class="fig">
+<svg viewBox="0 0 1080 430" width="1080" height="430">
+  <defs>
+    <marker id="arrP" markerWidth="11" markerHeight="11" refX="9" refY="5.5" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0 L10 5.5 L0 11 z" fill="#7b8a99"/></marker>
+  </defs>
+
+  <text x="20" y="26" font-family="Microsoft YaHei UI" font-size="14" font-weight="700" fill="#1b2733">四个必须同时变的量（缺一项，内参就解不准）</text>
+
+  <!-- ① 位置 -->
+  <rect x="16" y="46" width="245" height="150" rx="9" fill="#dbe9f4" stroke="#2f6f9f" stroke-width="1.6"/>
+  <text x="138" y="69" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="12.5" font-weight="700" fill="#1d527a">① 画面位置覆盖</text>
+  <g>
+    <rect x="36" y="84" width="205" height="92" rx="4" fill="#ffffff" stroke="#c8d2dc"/>
+    <circle cx="86" cy="112" r="3" fill="#c0392b"/><circle cx="136" cy="112" r="3" fill="#c0392b"/>
+    <circle cx="186" cy="112" r="3" fill="#c0392b"/>
+    <circle cx="86" cy="140" r="3" fill="#c0392b"/><circle cx="136" cy="140" r="3" fill="#c0392b"/>
+    <circle cx="186" cy="140" r="3" fill="#c0392b"/>
+    <circle cx="86" cy="162" r="3" fill="#c0392b"/><circle cx="136" cy="162" r="3" fill="#c0392b"/>
+    <rect x="40" y="88" width="92" height="76" rx="3" fill="none" stroke="#2f6f9f" stroke-width="1.4" stroke-dasharray="4 3"/>
+    <rect x="145" y="88" width="92" height="76" rx="3" fill="none" stroke="#2f6f9f" stroke-width="1.4" stroke-dasharray="4 3"/>
+  </g>
+  <text x="138" y="190" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="11" fill="#4a5b6b">角点要散到<tspan font-weight="700" fill="#1b2733">整个画幅</tspan>，不能都在中间</text>
+
+  <!-- ② 倾斜 -->
+  <rect x="283" y="46" width="245" height="150" rx="9" fill="#dff0e6" stroke="#2f7a4f" stroke-width="1.6"/>
+  <text x="405" y="69" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="12.5" font-weight="700" fill="#1e5738">② 板面倾斜</text>
+  <g transform="translate(405,130)">
+    <!-- 台面（侧视：一条水平线） -->
+    <line x1="-96" y1="38" x2="96" y2="38" stroke="#8b9aa8" stroke-width="2"/>
+    <text x="-96" y="56" font-family="Microsoft YaHei UI" font-size="10.5" fill="#4a5b6b">台面</text>
+    <!-- 板：绕横轴倾斜 θ -->
+    <g transform="rotate(-26)">
+      <rect x="-76" y="-11" width="152" height="22" rx="2" fill="#fdf3e2" stroke="#2f7a4f" stroke-width="2"/>
+      <g fill="#2f7a4f" opacity="0.45">
+        <circle cx="-50" cy="0" r="2.6"/><circle cx="-25" cy="0" r="2.6"/><circle cx="0" cy="0" r="2.6"/>
+        <circle cx="25" cy="0" r="2.6"/><circle cx="50" cy="0" r="2.6"/>
+      </g>
+    </g>
+    <!-- θ 弧 -->
+    <path d="M-58 38 A58 58 0 0 0 -52 11" fill="none" stroke="#c0392b" stroke-width="1.8"/>
+    <text x="-66" y="20" font-family="Microsoft YaHei UI" font-size="11.5" font-weight="700" fill="#8f2a1e">θ</text>
+  </g>
+  <text x="405" y="190" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="11" fill="#4a5b6b">绕横轴、纵轴都要<tspan font-weight="700" fill="#1b2733">前后左右倾</tspan></text>
+
+  <!-- ③ 面内旋转 -->
+  <rect x="550" y="46" width="245" height="150" rx="9" fill="#fbf0d9" stroke="#b5791f" stroke-width="1.6"/>
+  <text x="672" y="69" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="12.5" font-weight="700" fill="#7d5210">③ 面内旋转</text>
+  <g transform="translate(672,132)">
+    <rect x="-92" y="-40" width="184" height="80" rx="3" fill="#ffffff" stroke="#8b9aa8" stroke-width="1.4" stroke-dasharray="4 3"/>
+    <g transform="rotate(-18)">
+      <rect x="-92" y="-40" width="184" height="80" rx="3" fill="#fdf3e2" stroke="#b5791f" stroke-width="2"/>
+      <g fill="#b5791f" opacity="0.55">
+        <circle cx="-60" cy="-18" r="3"/><circle cx="-20" cy="-18" r="3"/><circle cx="20" cy="-18" r="3"/><circle cx="60" cy="-18" r="3"/>
+        <circle cx="-60" cy="0" r="3"/><circle cx="-20" cy="0" r="3"/><circle cx="20" cy="0" r="3"/><circle cx="60" cy="0" r="3"/>
+        <circle cx="-60" cy="18" r="3"/><circle cx="-20" cy="18" r="3"/><circle cx="20" cy="18" r="3"/><circle cx="60" cy="18" r="3"/>
+      </g>
+    </g>
+    <path d="M92 0 A20 20 0 0 0 79 6" fill="none" stroke="#c0392b" stroke-width="1.8"/>
+    <text x="98" y="26" font-family="Microsoft YaHei UI" font-size="11" fill="#8f2a1e">ψ</text>
+  </g>
+  <text x="672" y="190" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="11" fill="#4a5b6b">板绕自身法线<tspan font-weight="700" fill="#1b2733">转几个角度</tspan>分别拍</text>
+
+  <!-- ④ 距离 -->
+  <rect x="817" y="46" width="245" height="150" rx="9" fill="#e9e2f4" stroke="#6b4d9a" stroke-width="1.6"/>
+  <text x="939" y="69" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="12.5" font-weight="700" fill="#4a3370">④ 距离变化</text>
+  <g transform="translate(920,128)">
+    <!-- 台面 -->
+    <line x1="-78" y1="40" x2="78" y2="40" stroke="#8b9aa8" stroke-width="2"/>
+    <!-- 板平放在台面上 -->
+    <rect x="-48" y="32" width="96" height="8" rx="2" fill="#fbf0d9" stroke="#b5791f" stroke-width="1.6"/>
+    <g fill="#b5791f" opacity="0.5">
+      <circle cx="-32" cy="36" r="2.2"/><circle cx="-16" cy="36" r="2.2"/><circle cx="0" cy="36" r="2.2"/>
+      <circle cx="16" cy="36" r="2.2"/><circle cx="32" cy="36" r="2.2"/>
+    </g>
+    <!-- 相机位 1（远，H₁ 大） -->
+    <g>
+      <rect x="-42" y="-62" width="18" height="28" rx="3" fill="#dbe9f4" stroke="#2f6f9f" stroke-width="1.8"/>
+      <circle cx="-33" cy="-31" r="3" fill="#2f6f9f"/>
+      <path d="M-33 -27 L-33 -8" stroke="#2f6f9f" stroke-width="1.6"/>
+      <path d="M-37 -14 L-33 -8 L-29 -14" fill="none" stroke="#2f6f9f" stroke-width="1.6"/>
+      <text x="-70" y="-64" font-family="Microsoft YaHei UI" font-size="10.5" fill="#1d527a">位1 远</text>
+    </g>
+    <!-- 相机位 2（近，H₂ 小） -->
+    <g>
+      <rect x="14" y="-22" width="18" height="26" rx="3" fill="#dbe9f4" stroke="#2f6f9f" stroke-width="1.8"/>
+      <circle cx="23" cy="7" r="3" fill="#2f6f9f"/>
+      <path d="M23 11 L23 27" stroke="#2f6f9f" stroke-width="1.6"/>
+      <path d="M19 21 L23 27 L27 21" fill="none" stroke="#2f6f9f" stroke-width="1.6"/>
+      <text x="38" y="-8" font-family="Microsoft YaHei UI" font-size="10.5" fill="#1d527a">位2 近</text>
+    </g>
+    <!-- H₁ -->
+    <path d="M-33 -8 L-33 31" stroke="#c0392b" stroke-width="1.4" stroke-dasharray="4 3"/>
+    <text x="-29" y="16" font-family="Microsoft YaHei UI" font-size="10.5" font-weight="700" fill="#8f2a1e">H₁</text>
+    <!-- H₂ -->
+    <path d="M23 27 L23 31" stroke="#c0392b" stroke-width="1.4" stroke-dasharray="4 3"/>
+    <text x="27" y="36" font-family="Microsoft YaHei UI" font-size="10.5" font-weight="700" fill="#8f2a1e">H₂</text>
+  </g>
+  <text x="939" y="190" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="11" fill="#4a5b6b">覆盖 <tspan font-weight="700" fill="#1b2733">0.3–0.5 m</tspan>（与工作 H 一致）</text>
+
+  <!-- 为什么 -->
+  <rect x="16" y="216" width="1046" height="92" rx="9" fill="#eef1f4" stroke="#c8d2dc" stroke-width="1.5"/>
+  <text x="36" y="243" font-family="Microsoft YaHei UI" font-size="13.5" font-weight="700" fill="#1b2733">为什么要四个都变？—— 每个参数都需要"梯度"才能被看见</text>
+  <text x="36" y="268" font-family="Microsoft YaHei UI" font-size="11.8" fill="#1b2733">· 全平移（板始终正对相机）→ 解出的<tspan font-weight="700">切向畸变 p1/p2 几乎为 0</tspan>，且主点会跑到图像中心附近，内参没有可信度</text>
+  <text x="36" y="290" font-family="Microsoft YaHei UI" font-size="11.8" fill="#1b2733">· 板始终平行于像平面 → <tspan font-weight="700">焦距 fx/fy 与畸变强相关</tspan>，两者互相补偿，解出的 fx 偏大、畸变偏大</text>
+  <text x="36" y="312" font-family="Microsoft YaHei UI" font-size="11.8" fill="#1b2733">· 面内不旋转 → 无法区分板自身<tspan font-weight="700">绕光轴的旋转</tspan>与相机绕光轴的旋转，位姿解算退化</text>
+
+  <!-- 一组 15 张的建议 -->
+  <rect x="16" y="326" width="1046" height="86" rx="9" fill="#ffffff" stroke="#2f7a4f" stroke-width="1.6"/>
+  <text x="36" y="352" font-family="Microsoft YaHei UI" font-size="13.5" font-weight="700" fill="#1e5738">一组 15 张的建议配比（覆盖即可，不必拘泥）</text>
+  <text x="36" y="376" font-family="Microsoft YaHei UI" font-size="11.8" fill="#1b2733">· <tspan font-weight="700">正对</tspan>平移 3 张：中心、左上、右下 —— 给主点与基本尺度</text>
+  <text x="36" y="398" font-family="Microsoft YaHei UI" font-size="11.8" fill="#1b2733">· <tspan font-weight="700">绕横轴倾</tspan> 3 张 + <tspan font-weight="700">绕纵轴倾</tspan> 3 张 + <tspan font-weight="700">绕斜轴倾</tspan> 3 张（±20°~±35°）—— 给 fx/fy 与径向畸变</text>
+  <text x="540" y="376" font-family="Microsoft YaHei UI" font-size="11.8" fill="#1b2733">· <tspan font-weight="700">面内旋转</tspan> 3 张（0°/30°/60°）—— 给切向畸变</text>
+  <text x="540" y="398" font-family="Microsoft YaHei UI" font-size="11.8" fill="#1b2733">· 每张都要<tspan font-weight="700">看清整块板</tspan>，角点不得被画面裁掉</text>
+</svg>
+<figcaption>图 3.1　15 张标定图的四种摆法：位置覆盖、面板倾斜、面内旋转、距离变化必须同时具备</figcaption>
+</div>
+
+<div class="note">
+<b>★ 三个容易踩的坑</b><br>
+<b>① 板要"手持/夹持"在相机前，不是平铺在台面上拍。</b>设计指南原文是"在工作 H 附近<b>手持/夹持</b>棋盘格"——板必须能自由改变朝向和距离。若把板平铺在台面上、只挪位置，那就退化成"全平移"，畸变解不准。<br>
+<b>② 焦距必须锁死。</b>标定期间不能变焦、不能自动对焦漂移；分辨率也不能中途改。设计指南的验收清单里有"对焦与照明：在工作 H 对焦清晰"这一条。<br>
+<b>③ 距离要覆盖工作区间。</b>0.3–0.5 m（与工作 H 一致）。全在一个距离上拍，焦距与畸变的相关性无法打破。
+</div>
+
+<p style="font-size:13.5px;color:#4a5b6b"><b>为什么倾斜不能省—— 一句话版本：</b>畸变是"随视场角变化的"，只有当不同视场角位置的角点都被采到，才能把"焦距"和"畸变"这两个互相纠缠的效应分开。<b>板正对相机时，整个画面只有一个视场角，畸变无解。</b></p>
 </div>
 
 
