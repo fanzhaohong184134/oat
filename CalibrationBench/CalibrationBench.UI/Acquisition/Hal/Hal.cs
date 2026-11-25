@@ -13,6 +13,8 @@ namespace CalibrationBench.UI.Acquisition
         public double PitchCamDeg;        // 相机光轴 pitch(PnP)
         public double RollCamDeg;         // 相机光轴 roll(PnP)
         public double UCorrPx, VCorrPx;   // 畸变校正后靶心像素
+        public double ReprojRms;           // PnP 重投影 RMS(px)，丢帧判据用
+        public int PointCount;             // PnP 参与解算的角点数
         public double ImuAngleXDeg;       // IMU roll
         public double ImuAngleYDeg;       // IMU pitch
         public double ImuAngleZDeg;       // IMU yaw(磁北)

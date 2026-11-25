@@ -251,6 +251,74 @@ namespace dsat.Camera
         }
 
         /// <summary>
+        /// 单张拍照：拍一帧并返回保存的文件路径(供标定等单帧场景使用)。
+        /// 命令: demo_jpeg_app.exe -i {ip} -n 1 -d 1
+        /// 失败返回 null(并通过 OnStatusChanged 给出原因)。
+        /// </summary>
+        public string GrabSingle()
+        {
+            try
+            {
+                string exePath = GetExePath();
+                if (!File.Exists(exePath))
+                {
+                    OnStatusChanged?.Invoke("demo_jpeg_app.exe 未找到: " + exePath);
+                    return null;
+                }
+
+                if (!EnsureWritableSaveDirectory())
+                {
+                    OnStatusChanged?.Invoke("保存目录不可写: " + _saveDirectory);
+                    return null;
+                }
+
+                ProcessStartInfo psi = new ProcessStartInfo
+                {
+                    FileName = exePath,
+                    Arguments = string.Format("-i {0} -n 1 -d 1", _cameraIp),
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true,
+                    WorkingDirectory = _saveDirectory
+                };
+
+                using (Process proc = Process.Start(psi))
+                {
+                    var readTask = proc.StandardOutput.ReadToEndAsync();
+                    if (!readTask.Wait(10000))
+                    {
+                        try { proc.Kill(); } catch { }
+                        OnStatusChanged?.Invoke("单张拍照超时，请检查IP地址和网络");
+                        return null;
+                    }
+
+                    string output = readTask.Result;
+                    Match m = Regex.Match(output, @"\[1\] Saved: (\S+) \((\d+) bytes\)");
+                    if (!m.Success)
+                    {
+                        OnStatusChanged?.Invoke("单张拍照失败: " + output.Trim());
+                        return null;
+                    }
+
+                    string fileName = m.Groups[1].Value;
+                    string filePath = Path.Combine(_saveDirectory, fileName);
+                    if (!File.Exists(filePath))
+                    {
+                        OnStatusChanged?.Invoke("拍照文件未生成: " + filePath);
+                        return null;
+                    }
+                    return filePath;
+                }
+            }
+            catch (Exception ex)
+            {
+                OnStatusChanged?.Invoke("单张拍照异常: " + ex.Message);
+                return null;
+            }
+        }
+
+        /// <summary>
         /// 开始连续拍照
         /// 命令: demo_jpeg_app.exe -i {ip} -d {interval} -f {prefix}
         /// 通过解析stdout实时获取拍照日志

@@ -36,7 +36,7 @@ namespace CalibrationBench.UI.Acquisition.Real
             EnsureOpen();
             var img = _camera.Grab();
             var p = _pnp.Solve(img, _k);
-            if (!p.Ok) throw new InvalidOperationException("PnP 失败(角点不足/离焦/板出视场)。");
+            if (!p.Ok) throw new InvalidOperationException("PnP 失败：" + (p.Message ?? "角点不足/离焦/板出视场。"));
             var imu = _imu.ReadLatest();
 
             // R: 靶标系→相机系 (solvePnP: p_cam = R*p_board + t)
@@ -99,6 +99,8 @@ namespace CalibrationBench.UI.Acquisition.Real
                 RollCamDeg = rollCam,
                 UCorrPx = p.OriginU,
                 VCorrPx = p.OriginV,
+                ReprojRms = p.ReprojRms,
+                PointCount = p.PointCount,
                 ImuAngleXDeg = imu.AngleXDeg,
                 ImuAngleYDeg = imu.AngleYDeg,
                 ImuAngleZDeg = imu.AngleZDeg

@@ -1,0 +1,836 @@
+# 侦侦拍SDK图传API手册
+
+深圳市优微视技术有限公司 Version v1.0, 2024‑7‑31
+
+## 目录
+
+1. 介绍
+   - 1.1. 介绍
+   - 1.2. 术语与缩写解释
+   - 1.3. 参考资料
+2. 软件概述
+   - 2.1. 硬件平台
+   - 2.2. 系统结构
+3. windows编程
+   - 3.1. 编译器安装
+   - 3.2. 工程目录结构
+   - 3.3. 工程创建
+   - 3.4. 工程设置
+4. 相机触发及图像获取
+   - 4.1. 相机触发
+   - 4.2. 图像获取
+5. 码流获取及通信
+   - 5.1. 通信过程
+   - 5.2. 接口函数
+6. 图像调节
+   - 6.1. 图像处理单元
+   - 6.2. 参数配置
+   - 6.3. 参数范围
+   - 6.4. 接口函数
+7. 接口总览与详解
+   - 7.1. 接口总览
+   - 7.2. 接口详解
+   - 7.3. HTTP接口对照表
+   - 7.4. 典型调用流程
+   - 7.5. 完整示例
+8. 低延迟模式
+   - 8.1. 关于低延迟
+   - 8.2. 低延迟措施
+9. 相机编程
+   - 9.1. 相机控制程序的上传和下载
+   - 9.2. 相机固件上传
+10. 其他
+    - 10.1.第三方库文件的编译
+11. [修改记录](chrome://doubao-chat/chat/38454960863510274#chapter‑11‑修改记录)
+
+## Chapter 1. 介绍
+
+### 1.1. 介绍
+
+使用优微视图传API,可方便地从相机获取码流和图像,设置相机。
+
+在网络传输和解码上使用了tcp和websockets协议,保证数据的可靠性。同时使用了码流缓存控制策略和解码输出策略,保证了解码的实时性。
+
+本文档从系统结构,码流获取及通信,帮助使用优微视图传客户端软件的人员进行二次开发。
+
+### 1.2. 术语与缩写解释
+
+| 缩写,术语及符号 | 解释                                                         |
+| --------------- | ------------------------------------------------------------ |
+| 无线图传        | 无线图像传输                                                 |
+| 相机            | 图传图像的发送端                                             |
+| websockets      | HTML5 开始提供的一种在单个TCP连接上进行全双工通讯的协议      |
+| Gen Graphics    | GPU technology in Intel processors                           |
+| H.264           | ISO/IEC 14496‑10 and ITU‑T H.264, MPEG‑4 Part 10, Advanced Video Coding (AVC), May 2005 |
+| H.265/HEVC      | High Efficiency Video Coding. ISO/IEC 23008‑2 MPEG‑H Part 2 and ITU‑T H.265 |
+| MSVC            | 微软(MS)的VC运行库GPU                                        |
+
+### 1.3. 参考资料
+
+| 序号 | 文档名称                                        | 文档编号 | 版本 | 发布日期 |
+| ---- | ----------------------------------------------- | -------- | ---- | -------- |
+| 1    | https://docs.microsoft.com/zh‑cn/windows/win32/ |          |      |          |
+
+## Chapter 2. 软件概述
+
+### 2.1. 硬件平台
+
+API需要运行在windows环境中需要有有线或无线网络。
+
+### 2.2. 系统结构
+
+1. 图传API,首先判断运行环境,建立获取码流进程,并等待和相机通信后获取的码流。
+2. 图传API和相机组成了CS(Client‑Server)结构的压缩图像传输系统。图传软件使用websocket协议和相机进行通信。作为客户端的图传API,向相机的特定端口发起连接。相机确认并升级为websocket协议后,通过特定的端口向图传API端推送编码压缩后的码流。
+3. 图传API客户端通过指定的端口持续接收码流,并将码流保存在一个循环buffer中。
+
+## Chapter 3. windows编程
+
+### 3.1. 编译器安装
+
+windows环境的编程需要使用到其VS软件的IDE和编译器,可以从微软的网站上下载并安装。下面以vs2019为例。
+
+从微软网站上下载 [vs2019 community](https://docs.microsoft.com/zh‑cn/visualstudio/releases/2019/release‑notes)
+
+在Visual Studio installer中选择,使用C++的桌面开发。
+
+根据运行的环境选择相应版本的sdk。
+
+> 安装详细信息 IntelliCode C++ AddressSanitizer IntelliTrace MSVC v142 ‑VS 2019 C++ ARM64生成工具 适用于最新v142生成工具的C++MFC(x86‑x64) 对v142生成工具的C++/CLI支持(最新) 用于v142生成工具的C++模块(x64/x86‑ARM64) 适用于Windows的C++Clang工具(12.0.0) JavaScript诊断 IncrediBuild‑生成加速 Windows 11SDK(10.0.22000.0) Windows 10 SDK (10.0.18362.0) Windows 10 SDK (10.0.17763.0) Windows 10 SDK (10.0.17134.0) Windows 10 SDK(10.0.16299.0) MSVC v141 ‑VS 2017C++x64/x86生成工具 MSVC v140‑VS 2015C++生成工具(v14.00) 单个组件 .NET Framework4.6.1目标包
+
+### 3.2. 工程目录结构
+
+```
+libsvplayer
+├── 3dparty                 第三方库
+│   ├── include             第三方库头文件
+│   │   ├── libwebsockets
+│   │   └── curl
+│   ├── source              第三方库源文件
+│   │   ├── libwebsockets
+│   │   └── curl
+│   └── libs                第三方已编译库文件
+│       ├── debug
+│       │   ├── websockets.lib
+│       │   └── libcurl_a_debug.lib
+│       └── release
+│           ├── websockets.lib
+│           └── libcurl_a.lib
+├── demos
+│   ├── build               编译结果
+│   │   ├── bin
+│   │   │   ├── debug
+│   │   │   └── release
+│   │   └── objs            编译中间文件
+│   ├── dlls                预编译的动态库
+│   ├── include             头文件
+│   ├── src                 源代码
+│   │   ├── demo_h264.c     码流获取
+│   │   ├── demo_jpeg.c     图片获取
+│   │   └── demo_yuv.c      原始yuv获取
+│   ├── demos.sln           工程文件
+│   ├── demo_h264.vcxproj   h264 项目文件
+│   ├── demo_jpeg.vcxproj   jpeg 项目文件
+│   └── demo_yuv.vcxproj    yuv 项目文件
+```
+
+### 3.3. 工程创建
+
+1. 打开vs2019,新建一个工程
+2. 选择windows桌面程序
+3. 设置程序名和工程存放位置
+4. 创建include和src文件夹,并将相应的文件拷贝到对应的目录中。
+
+### 3.4. 工程设置
+
+1. 右键点击工程名,打开工程设置。
+
+2. 根据程序运行的平台,选择sdk版本。
+
+3. 在字符集选择中选择**多字节字符集**,因为依赖的库文件是以多字节字符编译的,需要保持一致。
+
+   > 注意选择不同的字符集,会遇到找不到库中函数的问题。
+
+4. 设置包含头文件的目录和库文件目录。
+
+5. 预处理宏定义 Debug配置预处理器定义添加:
+
+```
+NOMINMAX;_WIN32;WIN32;_DEBUG;_CONSOLE;CURL_STATICLIB;
+```
+
+Release配置预处理器定义添加:
+
+```
+$(MfxDefinitions);NDEBUG;NOMINMAX;_WIN32;WIN32;_CONSOLE;SAVE_RECON;
+```
+
+> 图传API库使用了如下库: ‑ libwebsockets ‑ libcurl
+
+Debug链接器‑输入附加依赖项:
+
+```
+Comctl32.lib;dxgi.lib;websockets.lib;libcurl_a_debug.lib;ws2_32.lib;Crypt32.lib;Wldap32.lib;Normaliz.lib;
+```
+
+Release链接器‑输入附加依赖项:
+
+```
+Comctl32.lib;dxgi.lib;websockets.lib;libcurl_a.lib;ws2_32.lib;Crypt32.lib;Wldap32.lib;Normaliz.lib;
+```
+
+> 提示:Debug版本和Release版本的库,libcurl使用的分别是 `libcurl_a_debug.lib` 和 `libcurl_a.lib`。
+
+## Chapter 4. 相机触发及图像获取
+
+### 4.1. 相机触发
+
+除了获取实时的h264码流,也可以按需要获取单帧的图像。首先用http协议向相机发送触发命令。
+
+相机可以通过多种方式触发,包括GPIO触发,通过http网络命令触发。
+
+通过设置相机IP。并通过http网络命令触发的时候,使用libcurl库,向相机发出trigger命令,即可触发相机 获取实时图像并进行处理。
+
+**API定义**
+
+```
+NI_S32 sv_set_server (NI_CHAR* ip);
+NI_S32 sv_trigger (NI_S32 val);
+```
+
+### 4.2. 图像获取
+
+相机图像也是通过http协议获取。向相机发送acquire命令,会返回jpeg格式的图像。发送acquireimg命令 ,会返回YUV420原始图像。
+
+**API定义**
+
+```
+NI_S32 sv_get_jpeg(NI_VOID* buf,NI_S32 len);
+NI_S32 sv_get_yuv(NI_VOID* buf,NI_S32 len);
+```
+
+示例代码
+
+```
+#include <stdio.h>
+#include <stdlib.h>
+#include "ni_type.h"
+#include "ni_debug.h"
+#include "sv_api.h"
+#define BUFF_LEN 8192
+
+int main(int argc, const char *argv[])
+{
+    void* ctx = NULL;
+    FILE* pf = NULL;
+    int len;
+    unsigned char* buff = NULL;
+    char ip[] = "192.168.0.38";
+
+    /*设置相机ip*/
+    sv_set_server(ip);
+
+    /*创建JPEG文件*/
+    pf = fopen("out.jpg","wb");
+    if(NULL == pf){
+        return 0;
+    }
+
+    /*分配缓存*/
+    len = 3840*2160/2; /*buffer 为图像尺寸的一半*/
+    buff = (NI_U8*)malloc(len);
+    if(NULL == buff){
+        fclose(pf);
+        return 0;
+    }
+
+    /*触发相机,获取最新图像*/
+    sv_trigger(1);
+    /*获取循环buffer中的数据*/
+    sv_get_jpeg(buff,len);
+    /*写入内存*/
+    fwrite(buff,len,1,pf);
+
+    /*释放资源*/
+    free(buff);
+    fclose(pf);
+    return 0;
+}
+```
+
+## Chapter 5. 码流获取及通信
+
+### 5.1. 通信过程
+
+1. 创建通信进程。根据用户提供的ip地址,构建websockets通信。
+2. 相机接受到通信请求后,建立一个client记录,并将其放入队列中,并根据队列中的句柄发送码流。
+3. 在获得推送的码流后,图传客户端将码流存入循环buffer,并通知解码进程。
+
+在websockets通信过程中会遇到通信中断的情况,造成通信中断的原因很多,其中比较常见的包括路由器间隔一定时间将刷新cache。其时间各个厂家的设定不同,通常为5分钟或10分钟。
+
+为了处理这种状况,在websockets通信处理中遇到通信被关闭,会判断是否为客户端软件主动关闭,否则会重新进行连接。这部分代码在 `LWS_CALLBACK_CLIENT_CLOSED` 处理分支中,使用 `ws_connect_attempt` 进行重新连接。此处理不会关闭解码及销毁循环buffer。在解码端对此处理无感。
+
+在第一次获得码流包,会判断是否为码流的header信息,如果是则保存到特定内存,以帮助解码器判断图像大小等信息。这部分是另外保存的不会影响解码码流存取。
+
+### 5.2. 接口函数
+
+通信相关代码在 `ws_client.c` 中。其使用 `ws_init` 函数创建websockets通信client。其传入的参数rb是通过 `rb_create` 创建的循环buffer。 `rb_create` 的参数len是循环buffer内存的大小。 `ws_init` 的另外一个参数ip是相机的ip。
+
+**API定义**
+
+```
+ring_buffer_t* rb_create(int len);
+void* ws_init(void* rb,const char* ip);
+int ws_get_data(void* pdata,int len);
+```
+
+示例代码
+
+```
+#include <stdio.h>
+#include <stdlib.h>
+#include "ni_type.h"
+#include "ni_debug.h"
+#include "libwebsockets.h"
+#include "ring_buffer.h"
+#include "ws_client.h"
+
+int g_is_on = NI_TRUE;
+
+int main(int argc, const char *argv[])
+{
+    void* ctx = NULL;
+    FILE* pf = NULL;
+    int len;
+    int ret;
+    unsigned char* buff = NULL;
+    char ip[] = "192.168.0.35";
+
+    len = 10*1024*1024;
+    /*初始化循环buff*/
+    ring_buffer_t* rb = rb_create(len);
+    /*初始化码流获取客户端*/
+    ctx = ws_init(rb,ip);
+
+    /*创建码流文件*/
+    pf = fopen("out.h264","wb");
+    if(NULL == pf){
+        return 0;
+    }
+
+    /*分配缓存*/
+    len = 3840*2160/2;
+    buff = (NI_U8*)malloc(len);
+    if(NULL == buff){
+        fclose(pf);
+        return 0;
+    }
+
+    while(NI_TRUE == g_is_on){
+        /*获取循环buffer中的数据*/
+        ret = ws_get_data(buff,len);
+        /*写入内存*/
+        if(ret > 0){
+            fwrite(buff+4,ret‑4,1,pf);
+        }
+        else{
+            Sleep(1);
+        }
+    }
+
+    /*停止码流获取*/
+    ws_stop(ctx);
+    /*释放资源*/
+    free(buff);
+    fclose(pf);
+    return 0;
+}
+```
+
+> 在 ws_init 中会建立一个线程,负责处理与相机通信相关的处理。 在退出的时候需要使用 `ws_exit()` 和 `rb_destory()` 销毁相关资源。
+
+## Chapter 6. 图像调节
+
+### 6.1. 图像处理单元
+
+图像采集的过程如下:
+
+光线首先经过镜头,进入传感器sensor,并在sensor上转换为电荷,电荷被sensor上的处理电路转换后形成数字信号,数字信号会通过接口传送到位于主处理器ISP单元,在ISP单元进行一系列的算法处理后被送入视频输入单元VedioInput(VI),由VI存入内存,等待进一步的处理。控制图像的参数分别用于控制上述三个单元中的采集和处理过程。
+
+- **曝光时间**：sensor积累电荷的时间,光线通过镜头进入传感器sensor后,sensor上的感光电路,会收集光线的能量并转换为电信号,光线照射感光电路到电量被读出的时间就是参数exposure。
+- **(模拟增益(dB) = again \times 10 \div 3)**：对sensor的输出电荷的总的放大系数,在将电信号转换为数字信号的过程中,会将通过模拟到数字转换电路,再乘以一个参数,这个参数就是(模拟增益(dB) = again \times 10 \div 3)again。
+- **(数字增益(dB) = dgain \times 10 \div 3)**：在得到图像像素点的数字信号后,会再乘以一个值,用来对信号进行放大,这个参数就是(数字增益(dB) = dgain \times 10 \div 3)dgain。
+- **目标亮度和最大曝光时间**：ISP中不仅包括了一系列的数字逻辑,也包括了软件处理模块,其中自动曝光就是其中之一。自动曝光算法通过统计sensor图像的整体或局部信息,自动调节曝光时间,(模拟增益(dB) = again \times 10 \div 3)和(数字增益(dB) = dgain \times 10 \div 3)的过程。这个调节的过程需要一些约束信息。其中目标亮度target_bright用来确定调节的亮度目标值。而最大曝光max_exposure用来约束允许的曝光最大值。
+- **抗闪**：由于人造光源的电源工频与sensor的帧率不匹配而导致的画面闪烁,一般通过限定曝光时间和修改sensor 的帧率来达到抗闪烁的效果。
+- **对比度和饱和度**：由于sensor的感光特性和人的眼睛是不同的,因而会有一系列的图像处理单元来转换这些不同,在视频输入单元VI中有一个色彩转换模块CSC,其用于部分的调整亮度,对比度和色彩饱和度。
+
+### 6.2. 参数配置
+
+调整曝光时间 在使用手工曝光的时候,需要首先配置曝光exposure,这个参数决定了sensor的曝光时间,曝光时间越长 ,图像就越亮,噪声也越少。反之图像越暗,噪声也越多。曝光的单位为微妙。
+
+调整增益 用exposure调整曝光后,如果图像的亮度还不够,可以(模拟增益(dB) = again \times 10 \div 3)again和(数字增益(dB) = dgain \times 10 \div 3)dgain。优先使用(模拟增益(dB) = again \times 10 \div 3)。这里的增益调整是把图像的亮度值乘以配置的增益。可以保留大部分的图像信息,而且增益的调节非常的精细,在优微视的传感器中,这个精细度是10bit的,也就是说可以调节到1/1024。
+
+调整自动曝光参数 通过上一节的图我们知道自动曝光,是在ISP的处理单元的一个软件模块,会根据图像的当前的亮度和设定 的目标亮度以及最大曝光时间,动态的调整sensor的曝光exposure和增益again和dgain。
+
+调整对比度和饱和度 经过ISP处理后的图像进入图像采集单元VI,在这个单元中有一个CSC模块,可以完成图像的亮度进一步调 整,并修改图像的对比度和颜色饱和度。在这个单元中亮度的调整非常的简单,就是把图像的亮度值加上或 者减去配置的亮度值。这样做,不是理想的调节方式,因为会造成图像的溢出。通常只用到对比度和色度的 调节。
+
+### 6.3. 参数范围
+
+曝光时间 调整范围为 [9,4500] 扫描线,步长为1扫描线,对于YV0500每个扫描线的时间为: 扫描线时间 = $ \frac{1}{4500} (s) = \frac{1000000 }{4500} (us) = 222 (us) $ 即曝光时间为 [2000,10000000] us。
+
+(模拟增益(dB) = again \times 10 \div 3) 范围为 [0,2048],步长为0.33,(模拟增益(dB) = again \times 10 \div 3)的计算为: $(模拟增益(dB) = again \times 10 \div 3)(dB) = again \times 10 \div 3$
+
+(数字增益(dB) = dgain \times 10 \div 3) — 范围为 [0,2048],步长为0.33,(数字增益(dB) = dgain \times 10 \div 3)的计算为: $(数字增益(dB) = dgain \times 10 \div 3)(dB) = dgain \times 10 \div 3$
+
+对比度 — 调整范围为 [0,255],步长为1。 饱和度 — 调整范围为 [0,255],步长为1。
+
+### 6.4. 接口函数
+
+#### 6.4.1. 概述
+
+`sv_api.h` 是侦侦拍相机(优微视无线相机)的控制与单帧取图客户端接口。它以 HTTP 客户端(libcurl)的方式访问相机内置的 Web 服务,完成两类工作:
+
+1. 参数配置:向相机 POST 一条 JSON 命令,修改传感器参数(曝光、增益、亮度、对比度、饱和度)或编码参数(码率、帧率、GOP、分辨率)。
+2. 单帧取图:触发相机采集,随后 GET 一幅图像(JPEG压缩图或 YUV420原始图)到调用者提供的缓冲区。
+
+> 它**不负责视频码流的获取**——实时 H.264 码流由 `ws_client.h`(WebSocket)负责,两者相互独立,可同时使用。
+
+**依赖**
+
+| 依赖             | 说明                                                         |
+| ---------------- | ------------------------------------------------------------ |
+| ni_type.h        | ni_s32 、 ni_char 、 ni_void 等基础类型宏; sv_api.h 自身未包含它 ,调用方必须先 `#include "ni_type.h"` |
+| curl.h / libcurl | 所有接口内部使用 curl_easy_* ,链接需引入 libcurl(含 ws2_32.lib 、 Crypt32.lib 、 Wldap32.lib 、 Normaliz.lib ) |
+| ni_debug.h       | 内部错误日志 ni_trace                                        |
+
+> 线程安全:接口本身不加锁。sv_api_t上下文只在 `sv_set_server()` 中写入,之后仅被读取;每次调用都会新建并销毁自己的 CURL句柄。因此在 `sv_set_server()` 完成后,多个线程用同一 ctx 并发调用 sv_set_* / sv_get_* 是安全的;但不要一边调用 `sv_set_server()` 一边并发取图。
+
+#### 6.4.2. 数据结构
+
+```
+typedef struct _sv_api_t {
+    char ip[64];
+    int trig_mode;
+} sv_api_t;
+```
+
+| 字段      | 类型     | 说明                                                         |
+| --------- | -------- | ------------------------------------------------------------ |
+| ip        | char[64] | 相机 IP 地址,由 `sv_set_server()` 写入,长度必须小于 64 字节(含结束符),如 `"192.168.0.38"` |
+| trig_mode | int      | 保留字段。当前实现中没有任何代码读写它,置 0 即可,不要依赖其行为 |
+
+> 该结构体由调用方分配(栈、堆或全局均可),库内部不分配、不释放。
+
+## Chapter 7. 类型与返回值约定
+
+`ni_type.h` 中的相关定义:
+
+| 宏         | 实际类型      | 说明        |
+| ---------- | ------------- | ----------- |
+| ni_s32     | int           | 32 位有符号 |
+| ni_u32     | unsigned int  |             |
+| ni_char    | char          |             |
+| ni_u8      | unsigned char |             |
+| ni_void    | void          |             |
+| ni_success | 0             | 成功        |
+| ni_failure | -1            | 失败        |
+
+所有接口返回 ni_s32。返回值语义在实现中并不统一,使用时务必按函数区分:
+
+| 返回行为                                      | 涉及函数                                                     |
+| --------------------------------------------- | ------------------------------------------------------------ |
+| 0 成功, -1 失败                               | sv_set_server 、 sv_trigger 、 sv_set_trigger                |
+| 恒返回 1 (表示"请求已发出")                   | sv_set_light 、 sv_set_contrast 、 sv_set_saturation 、 sv_set_again 、 sv_set_dgain 、 sv_set_exp_time 、 sv_set_max_exp 、 sv_set_bit_rate 、 sv_set_frame_rate 、 sv_set_gop 、 sv_set_width 、 sv_set_height |
+| 返回实际写入缓冲区的字节数, 0 表示无数据/失败 | sv_get_jpeg 、 sv_get_yuv                                    |
+
+> 结论:不能用 `ret == ni_success` 统一判断成功。对 sv_set_* 参数类接口,应判断 `ret > 0`;对取图接口,应判断 `ret > 0` 且与预期的图像长度比较。
+
+### 7.1. 接口总览
+
+| 分组 | 函数              | 作用                                              | 底层请求                  |
+| ---- | ----------------- | ------------------------------------------------- | ------------------------- |
+| 会话 | sv_set_server     | 设置相机 IP                                       | 无(仅写 ctx‑>ip )         |
+| 触发 | sv_trigger        | 触发相机执行一次采集脚本                          | GET /trigger              |
+| 触发 | sv_set_trigger    | 设置触发模式                                      | POST /sensor              |
+| 图像 | sv_set_light      | 设置目标亮度 target_bright                        | POST /sensor              |
+| 图像 | sv_set_contrast   | 设置对比度 contrast                               | POST /sensor              |
+| 图像 | sv_set_saturation | 设置饱和度 saturation                             | POST /sensor              |
+| 图像 | sv_set_again      | 设置(模拟增益(dB) = again \times 10 \div 3) again | POST /sensor              |
+| 图像 | sv_set_dgain      | 设置(数字增益(dB) = dgain \times 10 \div 3) dgain | POST /sensor              |
+| 图像 | sv_set_exp_time   | 设置曝光时间 exp_time                             | POST /sensor              |
+| 图像 | sv_set_max_exp    | 设置最大曝光 max_exposure                         | POST /sensor              |
+| 编码 | sv_set_bit_rate   | 设置码率                                          | POST /vod/webstream+set+1 |
+| 编码 | sv_set_frame_rate | 设置帧率                                          | POST /vod/webstream+set+1 |
+| 编码 | sv_set_gop        | 设置 GOP 长度                                     | POST /vod/webstream+set+1 |
+| 编码 | sv_set_width      | 设置图像宽度                                      | POST /vod/webstream+set+1 |
+| 编码 | sv_set_height     | 设置图像高度                                      | POST /vod/webstream+set+1 |
+| 取图 | sv_get_jpeg       | 取一帧 JPEG 图像                                  | GET /acquire              |
+| 取图 | sv_get_yuv        | 取一帧 YUV420 原始图像                            | GET /acquireimg           |
+
+> 所有请求都附带 HTTP 头 `Accept: Agent‑007`,并设置低速保护:60 秒内平均速率低于 30 B/s 即中断(`CURLOPT_LOW_SPEED_TIME=60`、`CURLOPT_LOW_SPEED_LIMIT=30`)。未设置总超时,网络异常时调用可能阻塞较久。
+
+### 7.2. 接口详解
+
+#### sv_set_server
+
+```
+ni_s32 sv_set_server(sv_api_t* ctx, ni_char* ip);
+```
+
+设置相机 IP(本会话内有效),是所有网络请求的前置步骤。此函数不发网络包。
+
+| 参数 | 方向      | 说明                                              |
+| ---- | --------- | ------------------------------------------------- |
+| ctx  | 输入/输出 | 调用方分配的上下文,不能为 NULL                    |
+| ip   | 输入      | 相机 IP 字符串,如 `"192.168.0.38"` ;长度必须 < 64 |
+
+返回:成功 `ni_success(0)`;ctx/ip 为 NULL 或 ip 长度 >= 64 时返回 `ni_failure(-1)`。
+
+> 实现要点:内部先 memset(ctx‑>ip, 0, 64) 再 strcpy_s,可重复调用以切换相机。
+
+#### sv_trigger
+
+```
+ni_s32 sv_trigger(sv_api_t* ctx, ni_s32 val);
+```
+
+触发相机执行一次采集,用于"按需取单帧"的场景(如接 GPIO 触发、外部事件触发)。内部向相机发起 `GET http://<ip>/trigger`。
+
+| 参数 | 说明                                                         |
+| ---- | ------------------------------------------------------------ |
+| ctx  | 上下文,需先调用 sv_set_server()                              |
+| val  | 实现中未使用 。传 0 或 1 效果相同,均为触发一次;请传 1 以免误导 |
+
+返回:恒为 `ni_success(0)`。即使网络失败也返回 0——必须通过后续 sv_get_jpeg/sv_get_yuv 的返回字节数判断采集是否真正成功。
+
+> 与 sv_set_trigger 的区别:`sv_trigger` 是"立即触发一次",`sv_set_trigger` 是"修改相机的触发模式设置"。
+
+#### sv_set_trigger
+
+```
+ni_s32 sv_set_trigger(sv_api_t* ctx, ni_s32 val);
+```
+
+设置相机触发模式,请求体为 `{"cmd":"trigger","value":V}`,其中 V = val ? 1 : 3。
+
+| val  | 实际下发 | 含义                      |
+| ---- | -------- | ------------------------- |
+| 非 0 | value: 1 | 触发模式 A(软触发/使能)   |
+| 0    | value: 3 | 触发模式 B(关闭/自由运行) |
+
+返回:`ni_success(0)`(此函数显式返回 0,与其他参数类接口不同)。
+
+#### 图像参数设置接口族
+
+这一族接口签名完全一致,只是下发的命令名不同:
+
+```
+ni_s32 sv_set_light (sv_api_t* ctx, ni_s32 val);     /* target_bright */
+ni_s32 sv_set_contrast (sv_api_t* ctx, ni_s32 val);   /* contrast */
+ni_s32 sv_set_saturation(sv_api_t* ctx, ni_s32 val);  /* saturation */
+ni_s32 sv_set_again (sv_api_t* ctx, ni_s32 val);      /* again */
+ni_s32 sv_set_dgain (sv_api_t* ctx, ni_s32 val);     /* dgain */
+ni_s32 sv_set_exp_time (sv_api_t* ctx, ni_s32 val);  /* exp_time */
+ni_s32 sv_set_max_exp (sv_api_t* ctx, ni_s32 val);   /* max_exposure */
+```
+
+| 函数              | 参数                                    | 下发 JSON( POST /sensor )             | 参数范围(参考手册)                                  |
+| ----------------- | --------------------------------------- | ------------------------------------- | --------------------------------------------------- |
+| sv_set_light      | 目标亮度                                | `{"cmd":"target_bright","value":val}` | 自动曝光的目标亮度,具体范围随相机型号               |
+| sv_set_contrast   | 对比度                                  | `{"cmd":"contrast","value":val}`      | [0,255] ,步长 1                                     |
+| sv_set_saturation | 饱和度                                  | `{"cmd":"saturation","value":val}`    | [0,255] ,步长 1                                     |
+| sv_set_again      | (模拟增益(dB) = again \times 10 \div 3) | `{"cmd":"again","value":val}`         | [0,2048] ,增益(dB) = val × 10 ÷ 3                   |
+| sv_set_dgain      | (数字增益(dB) = dgain \times 10 \div 3) | `{"cmd":"dgain","value":val}`         | [0,2048] ,换算同上                                  |
+| sv_set_exp_time   | 曝光时间                                | `{"cmd":"exp_time","value":val}`      | 以扫描线为单位, [9,4500] (YV0500 每扫描线约 222 μs) |
+| sv_set_max_exp    | 最大曝光                                | `{"cmd":"max_exposure","value":val}`  | 约束自动曝光的曝光上限                              |
+
+返回:恒为 1(底层 set_sensor() 在 curl_easy_perform 之后无条件 return 1),不反映 HTTP 是否成功。若需确认参数是否真正生效,应另用 GET /sensor 读回比对(该读回函数 get_sensor() 为 static,未在头文件导出)。
+
+> 注意:这些接口只下发单个字段,不会覆盖其他参数;相机端按 JSON 中的键逐项更新。
+
+#### 编码参数设置接口族
+
+```
+ni_s32 sv_set_bit_rate (sv_api_t* ctx, ni_s32 val);
+ni_s32 sv_set_frame_rate(sv_api_t* ctx, ni_s32 val);
+ni_s32 sv_set_gop (sv_api_t* ctx, ni_s32 val);
+ni_s32 sv_set_width (sv_api_t* ctx, ni_s32 val);
+ni_s32 sv_set_height (sv_api_t* ctx, ni_s32 val);
+```
+
+这五个接口走编码器通道,POST `http://<ip>/vod/webstream+set+1`。
+
+| 函数              | 参数               | 下发 JSON           |
+| ----------------- | ------------------ | ------------------- |
+| sv_set_bit_rate   | 目标码率           | `{"bitrate":val}`   |
+| sv_set_frame_rate | 帧率               | `{"framerate":val}` |
+| sv_set_gop        | GOP 长度(I 帧间隔) | `{"nGOP":val}`      |
+| sv_set_width      | 图像宽度(像素)     | `{"width":val}`     |
+| sv_set_height     | 图像高度(像素)     | `{"height":val}`    |
+
+返回:恒为 1。
+
+> 单位:头文件未定义单位,按相机 Web 接口惯例,bitrate 通常为 bps、framerate 为 fps、nGOP 为帧数。修改分辨率前请确认相机传感器与编码器支持该尺寸;分辨率变更通常需要重新建立码流连接。
+
+#### sv_get_jpeg
+
+```
+ni_s32 sv_get_jpeg(sv_api_t* ctx, ni_void* buf, ni_s32 len);
+```
+
+从相机取一帧 JPEG 图像,等价于 `GET http://<ip>/acquire`,响应体直接写入 buf。
+
+| 参数 | 说明                      |
+| ---- | ------------------------- |
+| ctx  | 上下文,需已设置 IP        |
+| buf  | 输出缓冲区,调用方分配     |
+| len  | 缓冲区大小(字节),必须 > 0 |
+
+返回:实际写入的字节数;0 表示未取到数据。
+
+> 缓冲区大小:不应小于该分辨率下 JPEG 的实际大小。参考 demo 的用法是 `len = 3840*2160/2`(约 4 MB);建议按最大值预留,并检查返回值是否接近 len。 调用顺序:通常 `sv_trigger()` → 等待相机完成采集处理 → `sv_get_jpeg()`。相机端负责"触发后把最新一帧准备好",本接口内部没有重试与延时。
+
+#### sv_get_yuv
+
+```
+ni_s32 sv_get_yuv(sv_api_t* ctx, ni_void* buf, ni_s32 len);
+```
+
+从相机取一帧 YUV420 原始图像,等价于 `GET http://<ip>/acquireimg`。
+
+| 参数 | 说明               |
+| ---- | ------------------ |
+| ctx  | 上下文,需已设置 IP |
+| buf  | 输出缓冲区         |
+| len  | 缓冲区大小(字节)   |
+
+返回:实际写入的字节数;0 表示未取到数据。
+
+> 缓冲区大小:YUV420 每像素 1.5 字节,4K(3840×2160)一帧约 12.4 MB,需按 `width * height * 3 / 2` 分配。该容量远大于 JPEG 版本,务必单独计算。
+
+### 7.3. HTTP 接口对照表
+
+| 方法 | 路径                  | 请求体                    | 对应 API                                                     | 说明                             |
+| ---- | --------------------- | ------------------------- | ------------------------------------------------------------ | -------------------------------- |
+| GET  | /trigger              | 无                        | sv_trigger                                                   | 触发一次采集                     |
+| GET  | /acquire              | 无                        | sv_get_jpeg                                                  | 取 JPEG 图                       |
+| GET  | /acquireimg           | 无                        | sv_get_yuv                                                   | 取 YUV420 原始图                 |
+| GET  | /sensor               | 无                        | (内部 get_sensor ,未导出)                                    | 读全部传感器参数, 返回 JSON      |
+| POST | /sensor               | `{"cmd":"xxx","value":N}` | sv_set_trigger 、 sv_set_light 、 sv_set_contrast 、 sv_set_saturation 、 sv_set_again 、 sv_set_dgain 、 sv_set_exp_time 、 sv_set_max_exp | 设置传感器参数                   |
+| POST | /vod/webstream+set+1  | `{"key":N}`               | sv_set_bit_rate 、 sv_set_frame_rate 、 sv_set_gop 、 sv_set_width 、 sv_set_height | 设置编码参数                     |
+| GET  | /vod/webstream+list+1 | 无                        | (内部 get_encoder ,未导出)                                   | 读编码参数                       |
+| POST | /uploadjs             | 脚本内容                  | 无对应 API                                                   | 上传相机脚本(需自行用 curl 实现) |
+| GET  | /dldscript            | 无                        | 无对应 API                                                   | 下载相机脚本                     |
+
+### 7.4. 典型调用流程
+
+**单帧取图**
+
+1. `sv_set_server(&ctx, "192.168.0.38")` 设置相机IP
+2. `sv_trigger()` 发送GET /trigger触发采集
+3. 相机返回200 OK
+4. `sv_get_jpeg()` GET /acquire 获取JPEG数据流
+5. 根据返回字节数处理图像
+
+**参数调节**
+
+1. `sv_set_server` 设置上下文IP
+2. 判断调节类型
+   - 传感器参数：调用 `sv_set_light / contrast / saturation / again / dgain / exp_time / max_exp`，底层POST `/sensor`
+   - 编码器参数：调用 `sv_set_bit_rate / frame_rate / gop / width / height`，底层POST `/vod/webstream+set+1`
+
+### 7.5. 完整示例
+
+```
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "ni_type.h" /* 必须先于 sv_api.h 包含 */
+#include "sv_api.h"
+
+#define CAM_IP "192.168.0.38"
+#define BUF_SIZE (3840 * 2160 / 2) /* JPEG 缓冲,需不小于实际图像大小 */
+
+int main(void)
+{
+    sv_api_t ctx;
+    ni_u8* buf = NULL;
+    ni_s32 ret;
+
+    /* 前置条件:进程启动时已调用 curl_global_init(CURL_GLOBAL_WIN32),
+     * 退出时调用 curl_global_cleanup()(需包含 curl.h) */
+    memset(&ctx, 0, sizeof(ctx));
+
+    /* 1. 设置相机 IP */
+    if (ni_success != sv_set_server(&ctx, CAM_IP)) {
+        printf("set server failed\n");
+        return -1;
+    }
+
+    /* 2. 调参数(可选,返回 1 仅表示请求已发出) */
+    sv_set_contrast(&ctx, 60);
+    sv_set_saturation(&ctx, 55);
+    sv_set_again(&ctx, 1024);
+    sv_set_exp_time(&ctx, 500);
+
+    /* 3. 分配缓冲并触发采集 */
+    buf = (ni_u8*)malloc(BUF_SIZE);
+    if (NULL == buf) {
+        return -1;
+    }
+
+    sv_trigger(&ctx, 1 /* 返回 0 不代表成功,需看取图结果 */);
+
+    /* 4. 取 JPEG */
+    ret = sv_get_jpeg(&ctx, buf, BUF_SIZE);
+    if (ret > 0) {
+        FILE* pf = fopen("out.jpg", "wb");
+        if (pf) {
+            fwrite(buf, ret, 1, pf);
+            fclose(pf);
+        }
+        printf("jpeg bytes: %d\n", ret);
+    }
+    else {
+        printf("acquire failed\n");
+    }
+
+    free(buf);
+    return 0;
+}
+```
+
+## Chapter 8. 低延迟模式
+
+### 8.1. 关于低延迟
+
+为了降低延迟,使用了多种特殊的技术。可以将端到端的延迟,从采集,传输到最后的显示总的延迟控制在130毫秒左右。
+
+### 8.2. 低延迟措施
+
+1. 在相机处理图像过程中,为了减少延迟,尽最大可能避免图像向存储器的读写。
+2. 以及在必须写入存储器的时候,使用了卷绕等技术。
+3. 使用干扰更少的5GHz频段。
+4. 解码使用直接输出策略,不进行解码帧的缓存。
+5. 显示使用了硬件直接读取图像的方式,降低CPU的使用率和图像显示的效率。
+
+## Chapter 9. 相机编程
+
+### 9.1. 相机控制程序的上传和下载
+
+可以通过修改相机的控制程序,对相机的功能进行修改,这里以使用绘图函数,在输出图像上画十字光标为例。
+
+上传程序的接口为 `http://ip/uploadjs`。
+
+上传代码片段：
+
+```
+headers = curl_slist_append(headers,"Accept: Agent‑007");
+if(pcurl){
+    curl_easy_setopt(pcurl, CURLOPT_READFUNCTION, NULL);
+    curl_easy_setopt(pcurl, CURLOPT_WRITEFUNCTION, write_callback);
+    curl_easy_setopt(pcurl, CURLOPT_HTTPHEADER,headers);
+    curl_easy_setopt(pcurl, CURLOPT_HTTPPOST, 1);
+    curl_easy_setopt(pcurl, CURLOPT_POSTFIELDS, pmem);
+    curl_easy_setopt(pcurl, CURLOPT_WRITEDATA, ctx);
+    curl_easy_setopt(pcurl, CURLOPT_READDATA, NULL);
+    curl_easy_setopt(pcurl, CURLOPT_LOW_SPEED_TIME , 60L);
+    curl_easy_setopt(pcurl, CURLOPT_LOW_SPEED_LIMIT, 30L);
+    snprintf(str,128,"http://%s/uploadjs",g_cam_ip);
+    curl_easy_setopt(pcurl, CURLOPT_URL,str);
+    res = curl_easy_perform(pcurl);
+}
+if(pcurl){
+    curl_easy_cleanup(pcurl);
+}
+```
+
+下载程序的接口为 `http://ip/dldscript`。 下载代码片段：
+
+```
+headers = curl_slist_append(headers,"Accept: Agent‑007");
+if(pcurl){
+    curl_easy_setopt(pcurl,CURLOPT_WRITEFUNCTION, write_callback);
+    curl_easy_setopt(pcurl,CURLOPT_HTTPHEADER,headers);
+    curl_easy_setopt(pcurl, CURLOPT_HTTPGET, 1);
+    curl_easy_setopt(pcurl, CURLOPT_WRITEDATA, ctx);
+    curl_easy_setopt(pcurl, CURLOPT_LOW_SPEED_TIME , 60L);
+    curl_easy_setopt(pcurl, CURLOPT_LOW_SPEED_LIMIT, 30L);
+    memset(&str[0],0,128);
+    snprintf(str,128,"http://%s/dldscript",g_cam_ip);
+    curl_easy_setopt(pcurl, CURLOPT_URL,str);
+    res = curl_easy_perform(pcurl);
+}
+if(pcurl){
+    curl_easy_cleanup(pcurl);
+}
+```
+
+> 在本地可以通过文本编辑器,如windows的记事本,ultraedit等进行修改。
+
+### 9.2. 相机固件上传
+
+更新相机固件需要使用 `IPCSearcher.exe` 工具。通常可以使用IPCSearcher.exe搜索到相机。由于网络情况的不同,有的时候会搜索不到。此时需要手动在工具的IP栏,手工输入相机的IP。
+
+在升级固件的时候,点击升级按钮,选择对应的固件。升级完成后提示升级成功。
+
+## Chapter 10. 其他
+
+### 10.1.第三方库文件的编译
+
+随提供的源代码,有已经编译好的第三方库文件和头文件。如果不能满足需求,也可以自己编译这些第三方库。
+
+#### 10.1.1. libwebsockets
+
+1. 安装cmake。
+2. 下载libwebsockets库的源文件:https://gitcode.net/mirrors/warmcat/libwebsockets.git
+3. 进入libwebsockets文件夹,生成工程
+
+```
+md build
+cd build
+cmake -G "Visual Studio 16" .. -DLWS_WITH_SSL=NO -DLWS_WITH_LIBEV=NO
+```
+
+1. 打开工程并编译
+2. 将生成的库文件拷贝到指定位置
+
+#### 10.1.2. libcurl
+
+1. 下载curl库的源文件:https://github.com/curl/curl.git
+2. 设置,makedebug.cmd使用如下配置
+
+```
+nmake /f Makefile.vc mode=static DEBUG=yes MACHINE=x86 VC=15 ENABLE_IPV6=no ENABLE_UNICODE=no GEN_PDB=yes ENABLE_OPENSSL_AUTO_LOAD_CONFIG=no
+```
+
+> 如果需要编译release版本,将`DEBUG=yes`改为`DEBUG=no`。其他配置可以参考README.md
+
+1. 进入 `3dparty\source\curl\winbuild`。运行makedebug.cmd
+
+   > 可能遇到的问题:fatal error LNK1112: 模块计算机类型“x64”与目标计算机类型“x86”冲突。需要设置MACHINE为编译环境对应的版本,使用`x86 Native Tools Command Prompt for VS 2019`对应x86;使用`x64 Native Tools Command Prompt for VS 2019`对应x64。设置mode为static对应静态库,使用dll对应动态库。
+
+2. 将 `curl\builds\libcurl‑vc15‑x86‑debug‑static\lib` 中的库文件拷贝到lib放置的位置。
+
+   > 目前dll版本可用,static版本不可用。
+
+#### 10.1.3. libmp4v2
+
+1. 下载mp4v2库的源文件:https://github.com/enzo1982/mp4v2/releases/download/v2.1.1/mp4v2‑2.1.1.tar.bz2
+2. 编译x64版本，进入 `mp4v2/vstudio`,打开.sln工程,选择x64,release 编译,在 `buildx64/Release` 中取 `libmp4v2.lib` 和 `libutil.lib`
+3. 将 `libmp4v2.dll` 放入工程目录的 `build/release`
+4. 将 include 目录放入 `3dparty/include`
+
+## Chapter 11. 修改记录
+
+| 版本 | 日期       | 修改                                       |
+| ---- | ---------- | ------------------------------------------ |
+| v3.4 | 2022.11.9  | 增加相机更新固件章节                       |
+| v3.3 | 2022.10.14 | 增加相机更新固件章节                       |
+| v3.2 | 2022.8.30  | 增加第九章相机脚本程序的上传下载和程序修改 |
+| v3.1 | 2022.6.20  | 增加相机脚本程序的上传下 载和程序修改      |
+| v3.0 | 2022.4.19  | 增加视频叠加自定义UI,以及低延迟            |
+| v2.0 | 2022.3.20  | 增加图像调节说明                           |
+| v1.0 | 2022.2.11  | 初始版本                                   |
+
+------
+

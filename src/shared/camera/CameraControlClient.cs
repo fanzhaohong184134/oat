@@ -123,7 +123,7 @@ namespace dsat.Camera
                     }
                 }
 
-                if (!TryParseSensorValue(responseBody, out value))
+                if (!TryParseSensorValue(responseBody, cmd, out value))
                 {
                     error = "无法从相机返回中解析出 " + cmd + " 的当前值: " + (responseBody ?? "(空)");
                     return false;
@@ -147,18 +147,23 @@ namespace dsat.Camera
             }
         }
 
-        /// <summary>从回读报文中解析数值（形如 {"cmd":"x","value":123}）。</summary>
-        private static bool TryParseSensorValue(string responseBody, out int value)
+        /// <summary>
+        /// 从回读报文中解析指定参数的数值。
+        /// 相机 GET /sensor 始终返回全部传感器参数的扁平 JSON（如 {"brightness":128,...}），
+        /// 忽略 ?cmd= 查询，不存在 {"cmd":"x","value":123} 结构，故按参数名取值。
+        /// </summary>
+        private static bool TryParseSensorValue(string responseBody, string cmd, out int value)
         {
             value = 0;
             if (string.IsNullOrEmpty(responseBody))
                 return false;
 
-            int idx = responseBody.IndexOf("\"value\"", StringComparison.OrdinalIgnoreCase);
+            string key = "\"" + cmd + "\"";
+            int idx = responseBody.IndexOf(key, StringComparison.OrdinalIgnoreCase);
             if (idx < 0)
                 return false;
 
-            int colon = responseBody.IndexOf(':', idx);
+            int colon = responseBody.IndexOf(':', idx + key.Length);
             if (colon < 0)
                 return false;
 

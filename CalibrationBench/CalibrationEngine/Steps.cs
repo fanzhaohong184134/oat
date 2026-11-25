@@ -130,6 +130,14 @@ namespace CalibrationEngine
             }
             var sysE = new List<double>(); var sysN = new List<double>();
             double closureMax = 0, closureSum = 0; int azCount = 0;
+
+            // 外部真值抽样：按名义方位索引(可选)
+            var truthMap = new Dictionary<double, ExternalTruth>();
+            if (inp.ExternalTruths != null)
+                foreach (var t in inp.ExternalTruths)
+                    if (t != null) truthMap[t.NominalAzimuthDeg] = t;
+            double absDevSum = 0, absDevMax = 0; int truthCount = 0;
+
             foreach (var kv in groups)
             {
                 double sumSE = 0, sumSN = 0, sumPE = 0, sumPN = 0, sumMagErr = 0; int n = 0;
@@ -146,15 +154,31 @@ namespace CalibrationEngine
                 }
                 double mSE = sumSE / n, mSN = sumSN / n, mPE = sumPE / n, mPN = sumPN / n;
                 double closure = Math.Sqrt((mSE - mPE) * (mSE - mPE) + (mSN - mPN) * (mSN - mPN));
-                closureMax = Math.Max(closureMax, closure); closureSum += closure; azCount++;
+                closureMax = Math.Max(closureMax, closure);
+                closureSum += closure; azCount++;
                 sysE.Add(mSE); sysN.Add(mSN);
-                o.PerAzimuth.Add(new VerifyPerAzimuth
+
+                // 外部真值比对：用产品输出 offset_sys 与真值比较(衡量"准确性"而非"一致性")
+                var pa = new VerifyPerAzimuth
                 {
                     NominalAzimuthDeg = kv.Key, FrameCount = n,
                     OffsetSysE_mm = mSE, OffsetSysN_mm = mSN,
                     OffsetPnpE_mm = mPE, OffsetPnpN_mm = mPN,
                     Closure_mm = closure, MagHeadingErrDeg = sumMagErr / n
-                });
+                };
+                ExternalTruth truth;
+                if (truthMap.TryGetValue(kv.Key, out truth))
+                {
+                    pa.HasTruth = true;
+                    pa.TruthE_mm = truth.TruthE_mm; pa.TruthN_mm = truth.TruthN_mm;
+                    pa.AbsDevE_mm = mSE - truth.TruthE_mm;
+                    pa.AbsDevN_mm = mSN - truth.TruthN_mm;
+                    pa.AbsDev_mm = Math.Sqrt(pa.AbsDevE_mm * pa.AbsDevE_mm + pa.AbsDevN_mm * pa.AbsDevN_mm);
+                    absDevSum += pa.AbsDev_mm;
+                    if (pa.AbsDev_mm > absDevMax) absDevMax = pa.AbsDev_mm;
+                    truthCount++;
+                }
+                o.PerAzimuth.Add(pa);
             }
             // 旋转一致性: 各方位 offset_sys 到质心的 RMS 距离
             double cE = Mean(sysE), cN = Mean(sysN), sq = 0;
@@ -163,15 +187,26 @@ namespace CalibrationEngine
             o.SigmaRot_mm = sysE.Count > 0 ? Math.Sqrt(sq / sysE.Count) : 0;
             o.ClosureMax_mm = closureMax;
             o.ClosureMean_mm = azCount > 0 ? closureSum / azCount : 0;
+            o.ExternalTruthCount = truthCount;
+            o.MaxAbsDev_mm = absDevMax;
+            o.MeanAbsDev_mm = truthCount > 0 ? absDevSum / truthCount : 0;
+            o.AbsDevLimit_mm = inp.AbsDevLimit_mm;
             // 预测最终误差: 闭合均值与 δψ=1°×|offset| 主项 RSS
             double offMag = Math.Sqrt(cE * cE + cN * cN);
             double aHeading = offMag * Math.Sin(1.0 * Deg2Rad);
             o.PredictedErr_mm = Math.Sqrt(o.ClosureMean_mm * o.ClosureMean_mm + aHeading * aHeading);
+            // 外部真值(若提供)须满足绝对偏差阈值；未提供则不参与放行判据
+            bool absOk = truthCount == 0 || o.MaxAbsDev_mm <= inp.AbsDevLimit_mm;
             o.Passed = o.SigmaRot_mm <= inp.SigmaRotLimit_mm
                        && o.ClosureMax_mm <= inp.ClosureLimit_mm
-                       && o.ClosureMean_mm <= inp.ClosureMeanLimit_mm;
-            o.Message = string.Format("σ_rot={0:F3}mm, 闭合max={1:F3}mm, 闭合均值={2:F3}mm, 预测={3:F3}mm ({4})",
-                o.SigmaRot_mm, o.ClosureMax_mm, o.ClosureMean_mm, o.PredictedErr_mm, o.Passed ? "放行" : "未通过");
+                       && o.ClosureMean_mm <= inp.ClosureMeanLimit_mm
+                       && absOk;
+            o.Message = string.Format("σ_rot={0:F3}mm, 闭合max={1:F3}mm, 闭合均值={2:F3}mm, 预测={3:F3}mm{4} ({5})",
+                o.SigmaRot_mm, o.ClosureMax_mm, o.ClosureMean_mm, o.PredictedErr_mm,
+                truthCount > 0
+                    ? string.Format(", 绝对偏差max={0:F3}mm/{1}工位(阈{2:F3})", o.MaxAbsDev_mm, truthCount, inp.AbsDevLimit_mm)
+                    : "",
+                o.Passed ? "放行" : "未通过");
             return o;
         }
 

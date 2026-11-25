@@ -20,17 +20,106 @@ namespace CalibrationBench.UI
         private readonly NumericUpDown _settleSec = new NumericUpDown();
         private readonly ComboBox _dataSource = new ComboBox();
         private readonly TextBox _stagePort = new TextBox();
+        private readonly TextBox _cameraIp = new TextBox();
+        private readonly TextBox _imuName = new TextBox();
+        // 台基准量(真实数据源使用，T1)
+        private readonly NumericUpDown _alphaBoard = new NumericUpDown();
+        private readonly NumericUpDown _declination = new NumericUpDown();
+        // 0A 板参数(T2)
+        private readonly NumericUpDown _boardCellsX = new NumericUpDown();
+        private readonly NumericUpDown _boardCellsY = new NumericUpDown();
+        private readonly NumericUpDown _boardSquareMm = new NumericUpDown();
+        private readonly NumericUpDown _intrinsicsImages = new NumericUpDown();
+        private readonly NumericUpDown _mountingFrames = new NumericUpDown();
+        // 采集元数据(固化进 0D 输入)
+        private readonly TextBox _metaCamera = new TextBox();
+        private readonly TextBox _metaLens = new TextBox();
+        private readonly TextBox _metaBoard = new TextBox();
+        private readonly NumericUpDown _metaH = new NumericUpDown();
+        private readonly NumericUpDown _metaTemp = new NumericUpDown();
+        private readonly NumericUpDown _metaHum = new NumericUpDown();
+        private readonly TextBox _metaOperator = new TextBox();
         private readonly NumericUpDown _manualAz = new NumericUpDown();
         private Acquisition.ManualAcquisition _manual;
+        private Acquisition.ZeroA.IntrinsicsCalibration _calib0A;
+        private readonly Label _calibN = new Label();
 
         public MainForm()
         {
             Text = "数字对中仪 出厂校准工装 V1.0";
-            Width = 940; Height = 900;
+            Width = 940; Height = 1010;
             StartPosition = FormStartPosition.CenterScreen;
             Font = new Font("Microsoft YaHei UI", 9f);
             BuildUi();
             AutoDetectPaths();
+            Acquisition.ConfigLoader.ConfigPath = _configPath.Text;
+            _configPath.TextChanged += (s, e) => Acquisition.ConfigLoader.ConfigPath = _configPath.Text;
+        }
+
+        // ---- T5 向导入口 ----
+
+        private EngineRunner MakeRunner()
+        {
+            return new EngineRunner(_enginePath.Text);
+        }
+
+        private void RunWizard0A()
+        {
+            Func<Acquisition.AcquisitionSettings> s = BuildSettings;
+            using (var w = new Wizards.ZeroAWizardForm(
+                s, MakeRunner, () => _deviceRoot.Text, Log,
+                () => new Acquisition.ZeroA.IntrinsicsCalibration(MakeCameraSource(s()), s(), m => Log(m, Color.Black))))
+            {
+                w.ShowDialog(this);
+            }
+        }
+
+        private Acquisition.Real.ICameraSource MakeCameraSource(Acquisition.AcquisitionSettings s)
+        {
+            if (_dataSource.SelectedIndex == 1)
+                return new Acquisition.Real.WifiCameraSource(s.CameraIp, s.CameraSaveDir);
+            throw new InvalidOperationException("0A 自动标定需『真实(硬件驱动)』数据源(需相机抓帧)。");
+        }
+
+        private Tuple<Acquisition.IRotaryStage, Acquisition.ISceneCapture> MakeBenchTuple(Acquisition.AcquisitionSettings s)
+        {
+            Acquisition.IRotaryStage stage; Acquisition.ISceneCapture scene;
+            MakeBench(s, out stage, out scene);
+            return Tuple.Create(stage, scene);
+        }
+
+        private void RunWizard0B()
+        {
+            using (var w = new Wizards.ZeroBWizardForm(BuildSettings, MakeRunner, () => _deviceRoot.Text, Log,
+                _stage => MakeScene(BuildSettings())))
+            {
+                w.ShowDialog(this);
+            }
+        }
+
+        private void RunWizard0C()
+        {
+            using (var w = new Wizards.ZeroCWizardForm(BuildSettings, MakeRunner, () => _deviceRoot.Text, Log,
+                () => MakeBenchTuple(BuildSettings())))
+            {
+                w.ShowDialog(this);
+            }
+        }
+
+        private void RunWizard0D()
+        {
+            using (var w = new Wizards.ZeroDWizardForm(BuildSettings, MakeRunner, () => _deviceRoot.Text, Log))
+            {
+                w.ShowDialog(this);
+            }
+        }
+
+        private void RunSupplement()
+        {
+            using (var f = new Wizards.SupplementForm(_deviceRoot.Text, _deviceId.Text, () => _configPath.Text))
+            {
+                f.ShowDialog(this);
+            }
         }
 
         private void BuildUi()
@@ -61,11 +150,19 @@ namespace CalibrationBench.UI
             grp.Controls.Add(tip);
             Controls.Add(grp);
 
-            var acq = new GroupBox { Text = "采集编排(数据源可切换：模拟 / 真实驱动)", Left = 12, Top = y + 108, Width = 900, Height = 104 };
-            AddNumeric(acq, "方位间隔°", _azStep, 45, 5, 90, 16, 26);
-            AddNumeric(acq, "方位数", _azCount, 8, 3, 24, 176, 26);
-            AddNumeric(acq, "每方位帧数", _framesPerAz, 25, 1, 200, 316, 26);
-            AddNumeric(acq, "稳定秒", _settleSec, 1, 0, 60, 496, 26);
+            var acq = new GroupBox { Text = "采集编排(数据源可切换：模拟 / 真实驱动)", Left = 12, Top = y + 108, Width = 900, Height = 140 };
+            AddNumericF(acq, "方位间隔°", _azStep, 45, 5, 90, 16, 26, 0);
+            AddNumericF(acq, "方位数", _azCount, 8, 3, 24, 176, 26, 0);
+            AddNumericF(acq, "每方位帧数", _framesPerAz, 25, 1, 200, 316, 26, 0);
+            AddNumericF(acq, "稳定秒", _settleSec, 1, 0, 60, 496, 26, 0);
+            AddNumericF(acq, "0B静止帧数", _mountingFrames, 20, 5, 200, 616, 26, 0);
+            // 台基准量(T1)：真实数据源下 0C/0D 必填，采集前二次确认
+            AddNumericF(acq, "α板方位°", _alphaBoard, 0, 0, 360, 16, 60, 1);
+            AddNumericF(acq, "磁偏角D°", _declination, 0, -30, 30, 176, 60, 1);
+            var lbBench = new Label { Left = 296, Top = 63, Width = 480, Height = 18,
+                Text = "↑ 真实数据源必填：α按台基准证书(0~360)，D东偏为正；采集前将二次确认" };
+            lbBench.ForeColor = Color.DimGray;
+            acq.Controls.Add(lbBench);
             var bMount = new Button { Text = "采集 0B(静止)", Left = 636, Top = 22, Width = 120, Height = 28 };
             bMount.Click += (s, e) => RunAcquireMounting();
             var bRot = new Button { Text = "采集 0C/0D(多方位)", Left = 766, Top = 22, Width = 130, Height = 28 };
@@ -78,12 +175,16 @@ namespace CalibrationBench.UI
             _dataSource.SelectedIndex = 0;
             var lbPort = new Label { Left = 210, Top = 62, Width = 84, Text = "旋转台串口" };
             _stagePort.Left = 296; _stagePort.Top = 59; _stagePort.Width = 80; _stagePort.Text = "COM3";
-            var atip = new Label { Left = 392, Top = 62, Width = 380, Height = 30,
-                Text = "真实模式需实现相机/PnP/IMU 驱动(见 Acquisition/Real)；旋转台为串口可用实现。" };
+            var lbIp = new Label { Left = 392, Top = 62, Width = 60, Text = "相机IP" };
+            _cameraIp.Left = 456; _cameraIp.Top = 59; _cameraIp.Width = 100; _cameraIp.Text = "192.168.0.38";
+            var lbImu = new Label { Left = 566, Top = 62, Width = 70, Text = "IMU名称" };
+            _imuName.Left = 640; _imuName.Top = 59; _imuName.Width = 120; _imuName.Text = "WT901BLE68";
             var bSelfTest = new Button { Text = "连接自检", Left = 782, Top = 58, Width = 110, Height = 26 };
             bSelfTest.Click += (s, e) => RunSelfTest();
             acq.Controls.Add(lbSrc); acq.Controls.Add(_dataSource);
-            acq.Controls.Add(lbPort); acq.Controls.Add(_stagePort); acq.Controls.Add(atip);
+            acq.Controls.Add(lbPort); acq.Controls.Add(_stagePort);
+            acq.Controls.Add(lbIp); acq.Controls.Add(_cameraIp);
+            acq.Controls.Add(lbImu); acq.Controls.Add(_imuName);
             acq.Controls.Add(bSelfTest);
             Controls.Add(acq);
 
@@ -108,14 +209,83 @@ namespace CalibrationBench.UI
             man.Controls.Add(mtip);
             Controls.Add(man);
 
-            _status.Left = 12; _status.Top = y + 314; _status.Width = 900; _status.Height = 22;
+            var zeroA = new GroupBox { Text = "Step 0A 相机内参自动标定(棋盘格，本进程内 Zhang 标定，无需外部 Python)", Left = 12, Top = y + 316, Width = 900, Height = 92 };
+            // 板参数(T2)：必须与实物一致，采集前二次确认
+            AddNumericF(zeroA, "板列数", _boardCellsX, 10, 2, 30, 430, 22, 0);
+            AddNumericF(zeroA, "板行数", _boardCellsY, 7, 2, 30, 560, 22, 0);
+            AddNumericF(zeroA, "格距mm", _boardSquareMm, 20.0m, 1m, 100m, 690, 22, 1);
+            AddNumericF(zeroA, "目标张数", _intrinsicsImages, 15, 8, 60, 430, 52, 0);
+            var bCalibStart = new Button { Text = "开始 0A 标定", Left = 16, Top = 22, Width = 120, Height = 28 };
+            bCalibStart.Click += (s, e) => Calib0AStart();
+            var bCalibOne = new Button { Text = "采集一张", Left = 146, Top = 22, Width = 90, Height = 28 };
+            bCalibOne.Click += (s, e) => Calib0ACaptureOne();
+            var bCalibRun = new Button { Text = "执行标定并写 0A_input", Left = 246, Top = 22, Width = 170, Height = 28 };
+            bCalibRun.Click += (s, e) => Calib0ARun();
+            var lbCalibN = _calibN;
+            lbCalibN.Left = 560; lbCalibN.Top = 55; lbCalibN.Width = 180; lbCalibN.Text = "已采集 0 张";
+            zeroA.Controls.Add(bCalibStart); zeroA.Controls.Add(bCalibOne);
+            zeroA.Controls.Add(bCalibRun); zeroA.Controls.Add(lbCalibN);
+            var ctip = new Label { Left = 16, Top = 58, Width = 400, Height = 26,
+                Text = "板参数须与实物一致(录错内参全错)；开始采集前会弹确认。" };
+            zeroA.Controls.Add(ctip);
+            Controls.Add(zeroA);
+
+            // 向导入口(T5)：分步引导 0A/0B/0C/0D(前置检查→交互录入→采集→确认写 config)
+            var wzd = new GroupBox { Text = "分步向导(推荐：前置检查→交互录入→采集→结果确认→写 config)", Left = 12, Top = y + 412, Width = 900, Height = 60 };
+            var bW0A = new Button { Text = "向导 0A", Left = 16, Top = 20, Width = 110, Height = 28 };
+            var bW0B = new Button { Text = "向导 0B", Left = 136, Top = 20, Width = 110, Height = 28 };
+            var bW0C = new Button { Text = "向导 0C", Left = 256, Top = 20, Width = 110, Height = 28 };
+            var bW0D = new Button { Text = "向导 0D", Left = 376, Top = 20, Width = 110, Height = 28 };
+            var bSup = new Button { Text = "报告补充信息…", Left = 496, Top = 20, Width = 130, Height = 28 };
+            bW0A.Click += (s, e) => RunWizard0A();
+            bW0B.Click += (s, e) => RunWizard0B();
+            bW0C.Click += (s, e) => RunWizard0C();
+            bW0D.Click += (s, e) => RunWizard0D();
+            bSup.Click += (s, e) => RunSupplement();
+            wzd.Controls.AddRange(new Control[] { bW0A, bW0B, bW0C, bW0D, bSup });
+            Controls.Add(wzd);
+
+            var meta = new GroupBox { Text = "采集元数据(固化进 0D 输入，留痕不参与解算)", Left = 12, Top = y + 476, Width = 900, Height = 78 };
+            var lbCam = new Label { Left = 16, Top = 22, Width = 64, Text = "相机序列号" };
+            _metaCamera.Left = 84; _metaCamera.Top = 19; _metaCamera.Width = 120;
+            var lbLens = new Label { Left = 216, Top = 22, Width = 56, Text = "镜头型号" };
+            _metaLens.Left = 276; _metaLens.Top = 19; _metaLens.Width = 110;
+            var lbBoard = new Label { Left = 400, Top = 22, Width = 56, Text = "板编号" };
+            _metaBoard.Left = 460; _metaBoard.Top = 19; _metaBoard.Width = 110;
+            var lbOper = new Label { Left = 588, Top = 22, Width = 56, Text = "操作员" };
+            _metaOperator.Left = 648; _metaOperator.Top = 19; _metaOperator.Width = 130;
+            var lbH = new Label { Left = 16, Top = 52, Width = 64, Text = "H实测mm" };
+            _metaH.Left = 84; _metaH.Top = 49; _metaH.Width = 70; _metaH.Minimum = 0; _metaH.Maximum = 10000; _metaH.DecimalPlaces = 1; _metaH.Value = 0;
+            var lbTemp = new Label { Left = 170, Top = 52, Width = 56, Text = "温度°C" };
+            _metaTemp.Left = 230; _metaTemp.Top = 49; _metaTemp.Width = 70; _metaTemp.Minimum = -50; _metaTemp.Maximum = 60; _metaTemp.DecimalPlaces = 1;
+            var lbHum = new Label { Left = 320, Top = 52, Width = 56, Text = "湿度%" };
+            _metaHum.Left = 380; _metaHum.Top = 49; _metaHum.Width = 70; _metaHum.Minimum = 0; _metaHum.Maximum = 100; _metaHum.DecimalPlaces = 1;
+            meta.Controls.Add(lbCam); meta.Controls.Add(_metaCamera);
+            meta.Controls.Add(lbLens); meta.Controls.Add(_metaLens);
+            meta.Controls.Add(lbBoard); meta.Controls.Add(_metaBoard);
+            meta.Controls.Add(lbOper); meta.Controls.Add(_metaOperator);
+            meta.Controls.Add(lbH); meta.Controls.Add(_metaH);
+            meta.Controls.Add(lbTemp); meta.Controls.Add(_metaTemp);
+            meta.Controls.Add(lbHum); meta.Controls.Add(_metaHum);
+            Controls.Add(meta);
+
+            _status.Left = 12; _status.Top = y + 560; _status.Width = 900; _status.Height = 22;
             _status.Text = "就绪"; _status.ForeColor = Color.DimGray;
             Controls.Add(_status);
 
-            _log.Left = 12; _log.Top = y + 340; _log.Width = 900; _log.Height = 250;
+            _log.Left = 12; _log.Top = y + 586; _log.Width = 900; _log.Height = 250;
             _log.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom;
             _log.ReadOnly = true; _log.BackColor = Color.White; _log.Font = new Font("Consolas", 9f);
             Controls.Add(_log);
+        }
+
+        /// <summary>带小数位参数的数字输入(AddNumeric 的扩展)。</summary>
+        private void AddNumericF(GroupBox g, string cap, NumericUpDown nud, decimal val, decimal min, decimal max, int left, int top, int decimals)
+        {
+            var lb = new Label { Left = left, Top = top + 2, Width = 84, Text = cap };
+            nud.Left = left + 86; nud.Top = top; nud.Width = 62;
+            nud.Minimum = min; nud.Maximum = max; nud.Value = val; nud.DecimalPlaces = decimals;
+            g.Controls.Add(lb); g.Controls.Add(nud);
         }
 
         private void AddLabeled(string caption, TextBox tb, int x, ref int y, string def)
@@ -211,8 +381,43 @@ namespace CalibrationBench.UI
                 AzimuthStepDeg = (double)_azStep.Value,
                 AzimuthCount = (int)_azCount.Value,
                 FramesPerAzimuth = (int)_framesPerAz.Value,
-                SettleSeconds = (double)_settleSec.Value
+                SettleSeconds = (double)_settleSec.Value,
+                MountingFrames = (int)_mountingFrames.Value,
+                // 0A 板参数(T2)：来自界面，采集前二次确认
+                BoardCellsX = (int)_boardCellsX.Value,
+                BoardCellsY = (int)_boardCellsY.Value,
+                BoardSquareMm = (double)_boardSquareMm.Value,
+                IntrinsicsImageCount = (int)_intrinsicsImages.Value,
+                // 台基准量(T1)：真实数据源专用
+                RealAlphaBoardDeg = (double)_alphaBoard.Value,
+                RealDeclinationDeg = (double)_declination.Value,
+                // 数据源模式(依赖检查用)
+                SimulationMode = _dataSource.SelectedIndex == 0,
+                // 真实硬件连接参数
+                CameraIp = _cameraIp.Text,
+                CameraSaveDir = "",
+                ImuNameFilter = _imuName.Text,
+                // 采集元数据(固化进 0D 输入)
+                MetaCameraSerial = _metaCamera.Text,
+                MetaLensModel = _metaLens.Text,
+                MetaBoardId = _metaBoard.Text,
+                MetaHeightH_mm = (double)_metaH.Value,
+                MetaTemperatureC = (double)_metaTemp.Value,
+                MetaHumidityPct = (double)_metaHum.Value,
+                MetaOperator = _metaOperator.Text
             };
+        }
+
+        /// <summary>供向导读取：当前数据源是否模拟(T5)。</summary>
+        public bool IsSimulationSource { get { return _dataSource.SelectedIndex == 0; } }
+
+        /// <summary>供向导读取：当前 config 路径(T5/T8)。</summary>
+        public string ConfigFilePath { get { return _configPath.Text; } }
+
+        /// <summary>供向导读取：当前采集设置(依赖检查用，只读快照)。</summary>
+        public Acquisition.AcquisitionSettings BuildSettingsForWizard()
+        {
+            return BuildSettings();
         }
 
         private string AcqDir()
@@ -230,13 +435,14 @@ namespace CalibrationBench.UI
                 var k = Acquisition.ConfigLoader.LoadIntrinsics(_configPath.Text);
                 if (k != null) Log(string.Format("数据源=真实：内参取自 config (fx={0:F1}, cx={1:F1})", k.Fx, k.Cx), Color.DimGray);
                 else { k = s.SimIntrinsics(); Log("警告：未从 config 读到内参，暂用占位内参，请先完成 Step 0A。", Color.DarkOrange); }
-                Log("相机/PnP/IMU 需已实现 Acquisition/Real 驱动(或用 Delegating* 注入)。", Color.DimGray);
+                Log("相机=WiFi(CameraManager)，IMU=BWT901BLE，PnP=CharucoPnpSolver(CalibrationVision)。", Color.DimGray);
+                // T1：真实源用界面录入的台基准量(不再是模拟真值)
                 return new Acquisition.Real.RealSceneCapture(
-                    new Acquisition.Real.IndustrialCameraSource(),
-                    new Acquisition.Real.OpenCvCharucoPnpSolver(),
-                    new Acquisition.Real.Bwt901ImuSource(),
+                    new Acquisition.Real.WifiCameraSource(s.CameraIp, s.CameraSaveDir),
+                    new Acquisition.Real.CharucoPnpSolver(s.BoardCellsX - 1, s.BoardCellsY - 1, s.BoardSquareMm),
+                    new Acquisition.Real.BleImuSource(s.ImuNameFilter),
                     k,
-                    s.SimAlphaBoardDeg);
+                    s.RealAlphaBoardDeg);
             }
             return new Acquisition.SimulatedBench(s);
         }
@@ -301,6 +507,71 @@ namespace CalibrationBench.UI
         private void ManualReset()
         {
             _manual = null; SetStatus("手动会话已重置", Color.DimGray); Log("手动采样会话已重置。", Color.DimGray);
+        }
+
+        // ---- Step 0A 相机内参自动标定 ----
+        private void Calib0AStart()
+        {
+            try
+            {
+                if (_dataSource.SelectedIndex != 1)
+                {
+                    SetStatus("0A 自动标定需真实数据源", Color.DarkOrange);
+                    Log("0A 自动标定需在『真实(硬件驱动)』数据源下进行(需相机抓帧)。", Color.DarkOrange);
+                    return;
+                }
+                var s = BuildSettings();
+                if (_calib0A != null) { _calib0A.Dispose(); _calib0A = null; }
+                _calib0A = new Acquisition.ZeroA.IntrinsicsCalibration(
+                    new Acquisition.Real.WifiCameraSource(s.CameraIp, s.CameraSaveDir), s, m => Log(m, Color.Black));
+                _calibN.Text = "已采集 0 张";
+                SetStatus("0A 标定已开始，请逐张采集", Color.Green);
+                Log(string.Format("▶ 0A 标定开始：板 {0}×{1} 方格(内角点 {2}×{3})，格距 {4:F1} mm，目标 {5} 张。",
+                    s.BoardCellsX, s.BoardCellsY, s.BoardCellsX - 1, s.BoardCellsY - 1,
+                    s.BoardSquareMm, s.IntrinsicsImageCount), Color.Black);
+            }
+            catch (Exception ex) { SetStatus("0A 启动异常: " + ex.Message, Color.Firebrick); Log("异常: " + ex.Message, Color.Firebrick); }
+        }
+
+        private void Calib0ACaptureOne()
+        {
+            if (_calib0A == null) { SetStatus("请先点『开始 0A 标定』", Color.DarkOrange); return; }
+            try
+            {
+                bool ok = _calib0A.CaptureOne();
+                _calibN.Text = "已采集 " + _calib0A.ImageCount + " 张";
+                if (ok) Log("✔ 已收录一张(" + _calib0A.ImageCount + ")。请把板换到新的朝向/距离再采。", Color.Green);
+                else Log("✖ 该张未检出完整角点：" + (_calib0A.LastMessage ?? "未知"), Color.Firebrick);
+                SetStatus("0A 已采集 " + _calib0A.ImageCount + " 张", ok ? Color.Green : Color.DarkOrange);
+            }
+            catch (Exception ex) { SetStatus("0A 采集异常: " + ex.Message, Color.Firebrick); Log("异常: " + ex.Message, Color.Firebrick); }
+        }
+
+        private void Calib0ARun()
+        {
+            if (_calib0A == null) { SetStatus("请先点『开始 0A 标定』", Color.DarkOrange); return; }
+            try
+            {
+                var s = BuildSettings();
+                var res = _calib0A.Calibrate();
+                if (!res.Ok)
+                {
+                    SetStatus("0A 标定失败", Color.Firebrick);
+                    Log("✖ 0A 标定失败：" + (res.Message ?? "未知"), Color.Firebrick);
+                    return;
+                }
+                var input = Acquisition.ZeroA.IntrinsicsCalibration.ToInput(_deviceId.Text, res, s.RmsLimitPx);
+                string path = Acquisition.ZeroA.IntrinsicsCalibration.Save(AcqDir(), input);
+                SetStatus("0A 标定完成，RMS=" + res.ReprojRms.ToString("F3") + " px",
+                    res.ReprojRms <= s.RmsLimitPx ? Color.Green : Color.DarkOrange);
+                Log(string.Format("✔ 0A 标定完成：{0} 张图，重投影 RMS={1:F3} px (阈 {2:F3})",
+                    res.ImageCount, res.ReprojRms, s.RmsLimitPx), Color.Green);
+                Log(string.Format("  fx={0:F1} fy={1:F1} cx={2:F1} cy={3:F1} k1={4:F4} k2={5:F4}",
+                    input.Intrinsics.Fx, input.Intrinsics.Fy, input.Intrinsics.Cx, input.Intrinsics.Cy,
+                    input.Intrinsics.K1, input.Intrinsics.K2), Color.Black);
+                Log("✔ 0A 输入：" + path + "  → 点『Step 0A』选它执行写入 config", Color.Green);
+            }
+            catch (Exception ex) { SetStatus("0A 标定异常: " + ex.Message, Color.Firebrick); Log("异常: " + ex.Message, Color.Firebrick); }
         }
 
         // ---- 连接自检 ----
@@ -392,6 +663,17 @@ namespace CalibrationBench.UI
             try
             {
                 var s = BuildSettings();
+
+                // T1 二次确认：台基准量绑定本次 0C/0D 输入(真实源)
+                if (!s.SimulationMode)
+                {
+                    var r = MessageBox.Show(this,
+                        string.Format("台基准量确认：\r\n\r\n  α_board = {0:F1}°\r\n  D = {1:F1}° (东偏为正)\r\n\r\n将绑定本次 0C/0D 采集写入输入 JSON。\r\n录错会使 ψ_offset 与 offset_pnp 真值整体错误。确认无误？",
+                            s.RealAlphaBoardDeg, s.RealDeclinationDeg),
+                        "台基准二次确认", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+                    if (r != DialogResult.Yes) { SetStatus("已取消 0C/0D 采集", Color.DimGray); return; }
+                }
+
                 Acquisition.IRotaryStage stage; Acquisition.ISceneCapture scene;
                 MakeBench(s, out stage, out scene);
                 var orch = new Acquisition.AcquisitionOrchestrator(stage, scene, m => Log(m, Color.Black));
@@ -401,7 +683,7 @@ namespace CalibrationBench.UI
                 SetStatus("0C/0D 采集完成", Color.Green);
                 Log("✔ 0C 输入：" + p0c, Color.Green);
                 Log("✔ 0D 输入：" + p0d, Color.Green);
-                Log("→ 依次点『Step 0C』『Step 0D』选对应文件执行", Color.Green);
+                Log("→ 依次点『Step 0C』『Step 0D』选对应文件执行，或用『向导 0C』『向导 0D』", Color.Green);
                 Log("", Color.Black);
             }
             catch (Exception ex) { SetStatus("采集异常: " + ex.Message, Color.Firebrick); Log("异常: " + ex.Message, Color.Firebrick); Log("", Color.Black); }

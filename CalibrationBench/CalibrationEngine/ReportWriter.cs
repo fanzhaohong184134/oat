@@ -29,6 +29,8 @@ namespace CalibrationEngine
             var sb = new StringBuilder();
             string Mark(bool ok) => ok ? "✓ 合格" : "✗ 不合格";
             string Blank(string s) => string.IsNullOrEmpty(s) ? "________" : s;
+            // 证书优先取 config(复检从 calibration_config.json 追溯)，缺失再退回 supplement
+            string Cert(string cfgVal, string supVal) => !string.IsNullOrEmpty(cfgVal) ? cfgVal : (supVal ?? "");
 
             sb.AppendLine("# 数字对中仪 — 出厂校准报告");
             sb.AppendLine();
@@ -57,13 +59,17 @@ namespace CalibrationEngine
             sb.AppendLine("| 台基准 | 证书号 | 有效期至 |");
             sb.AppendLine("|--------|--------|----------|");
             sb.AppendLine(string.Format(ci, "| 靶标板几何（格距/平整） | {0} | {1} |",
-                Blank(sup == null ? null : sup.TargetBoardCertNo), Blank(sup == null ? null : sup.TargetBoardCertExpiry)));
+                Blank(Cert(cfg.TargetBoardCertNo, sup == null ? null : sup.TargetBoardCertNo)),
+                Blank(Cert(cfg.TargetBoardCertExpiry, sup == null ? null : sup.TargetBoardCertExpiry))));
             sb.AppendLine(string.Format(ci, "| 板真方位 α_board | {0} | {1} |",
-                Blank(sup == null ? null : sup.AlphaBoardCertNo), Blank(sup == null ? null : sup.AlphaBoardCertExpiry)));
+                Blank(Cert(cfg.AlphaBoardCertNo, sup == null ? null : sup.AlphaBoardCertNo)),
+                Blank(Cert(cfg.AlphaBoardCertExpiry, sup == null ? null : sup.AlphaBoardCertExpiry))));
             sb.AppendLine(string.Format(ci, "| 激光测距 H | {0} | {1} |",
-                Blank(sup == null ? null : sup.LaserHeightCertNo), Blank(sup == null ? null : sup.LaserHeightCertExpiry)));
+                Blank(Cert(cfg.LaserHeightCertNo, sup == null ? null : sup.LaserHeightCertNo)),
+                Blank(Cert(cfg.LaserHeightCertExpiry, sup == null ? null : sup.LaserHeightCertExpiry))));
             sb.AppendLine(string.Format(ci, "| 电子水平仪 / 温度记录仪 | {0} | {1} |",
-                Blank(sup == null ? null : sup.LevelMeterCertNo), Blank(sup == null ? null : sup.LevelMeterCertExpiry)));
+                Blank(Cert(cfg.LevelMeterCertNo, sup == null ? null : sup.LevelMeterCertNo)),
+                Blank(Cert(cfg.LevelMeterCertExpiry, sup == null ? null : sup.LevelMeterCertExpiry))));
             sb.AppendLine();
 
             // ── 3. Step 0A 相机内参 ──
@@ -141,6 +147,11 @@ namespace CalibrationEngine
                 sb.AppendLine(string.Format(ci, "| 闭合偏差 max / 均值 | {0:F3} / {1:F3} mm | <0.5 / <0.3 mm | {2} |",
                     d.ClosureMax_mm, d.ClosureMean_mm, Mark(d.ClosureMax_mm < 0.5 && d.ClosureMean_mm < 0.3)));
                 sb.AppendLine(string.Format(ci, "| 预测最终误差 | {0:F3} mm | <1 mm | {1} |", d.PredictedErr_mm, Mark(d.PredictedErr_mm < 1.0)));
+                if (d.ExternalTruthCount > 0)
+                {
+                    sb.AppendLine(string.Format(ci, "| 外部真值绝对偏差 max / 均值 | {0:F3} / {1:F3} mm | ≤{2:F1} mm | {3} |",
+                        d.MaxAbsDev_mm, d.MeanAbsDev_mm, d.AbsDevLimit_mm, Mark(d.MaxAbsDev_mm <= d.AbsDevLimit_mm)));
+                }
                 sb.AppendLine(string.Format(ci, "| **放行** | | 以上全通过 | **{0}** |", d.Passed ? "PASS ✓" : "FAIL ✗"));
                 sb.AppendLine();
                 if (d.PerAzimuth != null && d.PerAzimuth.Count > 0)
@@ -148,13 +159,18 @@ namespace CalibrationEngine
                     sb.AppendLine("### 各方位明细");
                     sb.AppendLine();
                     sb.AppendLine("> offset 定义：**设备铅垂投影(天底点) → 靶标原点** 的水平矢量 (E,N)。");
+                    sb.AppendLine("> **绝对偏差** = |产品输出 offset_sys − 外部真值|（外部真值由全站仪/激光跟踪仪实测；无真值的方位显示 —）。");
                     sb.AppendLine();
-                    sb.AppendLine("| 方位° | 帧数 | offset_sys(E,N) mm | offset_pnp(E,N) mm | 闭合 mm | 磁航向误差° |");
-                    sb.AppendLine("|-------|------|--------------------|--------------------|---------|-------------|");
+                    sb.AppendLine("| 方位° | 帧数 | offset_sys(E,N) mm | offset_pnp(E,N) mm | 闭合 mm | 磁航向误差° | 真值(E,N) mm | 绝对偏差 mm |");
+                    sb.AppendLine("|-------|------|--------------------|--------------------|---------|-------------|--------------|-------------|");
                     foreach (var p in d.PerAzimuth)
-                        sb.AppendLine(string.Format(ci, "| {0:F0} | {1} | ({2:F2},{3:F2}) | ({4:F2},{5:F2}) | {6:F3} | {7:F2} |",
+                    {
+                        string truthCell = p.HasTruth ? string.Format(ci, "({0:F2},{1:F2})", p.TruthE_mm, p.TruthN_mm) : "—";
+                        string devCell = p.HasTruth ? p.AbsDev_mm.ToString("F3", ci) : "—";
+                        sb.AppendLine(string.Format(ci, "| {0:F0} | {1} | ({2:F2},{3:F2}) | ({4:F2},{5:F2}) | {6:F3} | {7:F2} | {8} | {9} |",
                             p.NominalAzimuthDeg, p.FrameCount, p.OffsetSysE_mm, p.OffsetSysN_mm,
-                            p.OffsetPnpE_mm, p.OffsetPnpN_mm, p.Closure_mm, p.MagHeadingErrDeg));
+                            p.OffsetPnpE_mm, p.OffsetPnpN_mm, p.Closure_mm, p.MagHeadingErrDeg, truthCell, devCell));
+                    }
                     sb.AppendLine();
                 }
             }

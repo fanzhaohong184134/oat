@@ -24,13 +24,18 @@ namespace CalibrationBench.UI.Acquisition
         /// <summary>0B 安装角：设备铅垂静止，采集多帧 → Step0BInput。</summary>
         public string AcquireMounting(AcquisitionSettings s, string outDir)
         {
+            // 0B 需要 PnP 倾角 ⇒ 真实源必须有内参；缺失直接阻断(占位内参解出的 δ 全错)。
+            var why = ConfigLoader.CheckPrerequisites(s, "0B");
+            if (why.Count > 0)
+                throw new InvalidOperationException("前置条件不满足，未开始 0B 采集：\r\n- " + string.Join("\r\n- ", why.ToArray()));
+
             Directory.CreateDirectory(outDir);
             _log("▶ 0B 静止采集：等待稳态 ...");
             _stage.MoveTo(0); _stage.Lock();
             var input = new Step0BInput { DeviceId = s.DeviceId, ToleranceDeg = 0.05, Samples = new List<MountingSample>() };
             for (int i = 0; i < s.MountingFrames; i++)
             {
-                var f = _scene.Capture(0);
+                var f = FrameQuality.CaptureWithRetry(() => _scene.Capture(0), s, s.MaxReframes, _log, "0B");
                 input.Samples.Add(new MountingSample
                 {
                     PitchCamDeg = f.PitchCamDeg, RollCamDeg = f.RollCamDeg,
@@ -48,20 +53,29 @@ namespace CalibrationBench.UI.Acquisition
         public void AcquireRotation(AcquisitionSettings s, string outDir,
                                     out string path0C, out string path0D)
         {
+            // 0C/0D 依赖内参 + 台基准量(α_board/D)：任何一项缺失/占位都让真值链整体作废，直接阻断。
+            var why = ConfigLoader.CheckPrerequisites(s, "0C0D");
+            if (why.Count > 0)
+                throw new InvalidOperationException("前置条件不满足，未开始 0C/0D 采集：\r\n- " + string.Join("\r\n- ", why.ToArray()));
+
             Directory.CreateDirectory(outDir);
             var c = new Step0CInput
             {
-                DeviceId = s.DeviceId, AlphaBoardDeg = s.SimAlphaBoardDeg,
-                MagneticDeclinationDeg = s.SimDeclinationDeg, ToleranceDeg = 0.1,
+                DeviceId = s.DeviceId,
+                AlphaBoardDeg = s.SimulationMode ? s.SimAlphaBoardDeg : s.RealAlphaBoardDeg,
+                MagneticDeclinationDeg = s.SimulationMode ? s.SimDeclinationDeg : s.RealDeclinationDeg,
+                ToleranceDeg = 0.1,
                 Samples = new List<HeadingSample>()
             };
             var d = new Step0DInput
             {
                 DeviceId = s.DeviceId, Intrinsics = s.SimIntrinsics(),
                 DeltaPitch = s.SimDeltaPitchDeg, DeltaRoll = s.SimDeltaRollDeg,
-                PsiOffsetDeg = s.SimPsiOffsetDeg, MagneticDeclinationDeg = s.SimDeclinationDeg,
-                AlphaBoardDeg = s.SimAlphaBoardDeg, Frames = new List<VerifyFrame>(),
-                SigmaRotLimit_mm = 0.3, ClosureLimit_mm = 0.5, ClosureMeanLimit_mm = 0.3
+                PsiOffsetDeg = s.SimPsiOffsetDeg,
+                MagneticDeclinationDeg = c.MagneticDeclinationDeg,
+                AlphaBoardDeg = c.AlphaBoardDeg, Frames = new List<VerifyFrame>(),
+                SigmaRotLimit_mm = 0.3, ClosureLimit_mm = 0.5, ClosureMeanLimit_mm = 0.3,
+                Meta = BuildMeta(s)
             };
 
             for (int k = 0; k < s.AzimuthCount; k++)
@@ -72,9 +86,10 @@ namespace CalibrationBench.UI.Acquisition
                 WaitSettle(s);
 
                 double sumTheta = 0, sumZ = 0; int n = 0;
+                string tag = string.Format("方位 {0}/{1}", k + 1, s.AzimuthCount);
                 for (int i = 0; i < s.FramesPerAzimuth; i++)
                 {
-                    var f = _scene.Capture(phi);
+                    var f = FrameQuality.CaptureWithRetry(() => _scene.Capture(phi), s, s.MaxReframes, _log, tag);
                     sumTheta += f.ThetaImgBoardDeg; sumZ += f.ImuAngleZDeg; n++;
                     d.Frames.Add(new VerifyFrame
                     {
@@ -103,7 +118,26 @@ namespace CalibrationBench.UI.Acquisition
         private void WaitSettle(AcquisitionSettings s)
         {
             int waited = 0, target = (int)(s.SettleSeconds * 1000);
-            while (waited < target) { if (_stage.IsSettled()) { } System.Threading.Thread.Sleep(50); waited += 50; }
+            while (waited < target)
+            {
+                if (_stage.IsSettled()) return;
+                System.Threading.Thread.Sleep(50); waited += 50;
+            }
+        }
+
+        // 采集元数据：固化进 0D 输入，留痕不参与解算
+        private static CalibrationMeta BuildMeta(AcquisitionSettings s)
+        {
+            return new CalibrationMeta
+            {
+                CameraSerial = s.MetaCameraSerial,
+                LensModel = s.MetaLensModel,
+                BoardId = s.MetaBoardId,
+                HeightH_mm = s.MetaHeightH_mm,
+                TemperatureC = s.MetaTemperatureC,
+                HumidityPct = s.MetaHumidityPct,
+                Operator = s.MetaOperator
+            };
         }
     }
 }

@@ -16,5 +16,15 @@ namespace CalibrationBench.UI.Acquisition
                 File.WriteAllText(path, Encoding.UTF8.GetString(ms.ToArray()), new UTF8Encoding(false));
             }
         }
+
+        public static T Read<T>(string path)
+        {
+            using (var fs = File.OpenRead(path))
+            {
+                var settings = new DataContractJsonSerializerSettings { UseSimpleDictionaryFormat = true };
+                var ser = new DataContractJsonSerializer(typeof(T), settings);
+                return (T)ser.ReadObject(fs);
+            }
+        }
     }
 }

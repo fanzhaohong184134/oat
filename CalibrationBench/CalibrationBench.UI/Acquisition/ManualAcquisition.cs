@@ -11,6 +11,7 @@ namespace CalibrationBench.UI.Acquisition
     public sealed class ManualAcquisition
     {
         private readonly ISceneCapture _scene;
+        private readonly AcquisitionSettings _s;
         private readonly Action<string> _log;
 
         public readonly Step0CInput C;
@@ -22,7 +23,7 @@ namespace CalibrationBench.UI.Acquisition
 
         public ManualAcquisition(ISceneCapture scene, AcquisitionSettings s, Action<string> log)
         {
-            _scene = scene; _log = log;
+            _scene = scene; _s = s; _log = log;
             C = new Step0CInput
             {
                 DeviceId = s.DeviceId, AlphaBoardDeg = s.SimAlphaBoardDeg,
@@ -35,7 +36,17 @@ namespace CalibrationBench.UI.Acquisition
                 DeltaPitch = s.SimDeltaPitchDeg, DeltaRoll = s.SimDeltaRollDeg,
                 PsiOffsetDeg = s.SimPsiOffsetDeg, MagneticDeclinationDeg = s.SimDeclinationDeg,
                 AlphaBoardDeg = s.SimAlphaBoardDeg, Frames = new List<VerifyFrame>(),
-                SigmaRotLimit_mm = 0.3, ClosureLimit_mm = 0.5, ClosureMeanLimit_mm = 0.3
+                SigmaRotLimit_mm = 0.3, ClosureLimit_mm = 0.5, ClosureMeanLimit_mm = 0.3,
+                Meta = new CalibrationMeta
+                {
+                    CameraSerial = s.MetaCameraSerial,
+                    LensModel = s.MetaLensModel,
+                    BoardId = s.MetaBoardId,
+                    HeightH_mm = s.MetaHeightH_mm,
+                    TemperatureC = s.MetaTemperatureC,
+                    HumidityPct = s.MetaHumidityPct,
+                    Operator = s.MetaOperator
+                }
             };
             B = new Step0BInput { DeviceId = s.DeviceId, ToleranceDeg = 0.05, Samples = new List<MountingSample>() };
         }
@@ -44,9 +55,10 @@ namespace CalibrationBench.UI.Acquisition
         public void CaptureStation(double nominalAz, int frames)
         {
             double sumT = 0, sumZ = 0; int n = 0;
+            string tag = string.Format("手动站 {0:F0}°", nominalAz);
             for (int i = 0; i < frames; i++)
             {
-                var f = _scene.Capture(nominalAz);
+                var f = FrameQuality.CaptureWithRetry(() => _scene.Capture(nominalAz), _s, _s.MaxReframes, _log, tag);
                 sumT += f.ThetaImgBoardDeg; sumZ += f.ImuAngleZDeg; n++;
                 D.Frames.Add(new VerifyFrame
                 {
@@ -66,7 +78,7 @@ namespace CalibrationBench.UI.Acquisition
         {
             for (int i = 0; i < frames; i++)
             {
-                var f = _scene.Capture(0);
+                var f = FrameQuality.CaptureWithRetry(() => _scene.Capture(0), _s, _s.MaxReframes, _log, "0B");
                 B.Samples.Add(new MountingSample
                 {
                     PitchCamDeg = f.PitchCamDeg, RollCamDeg = f.RollCamDeg,

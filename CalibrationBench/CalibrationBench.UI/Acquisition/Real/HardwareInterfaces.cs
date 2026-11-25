@@ -26,8 +26,10 @@ namespace CalibrationBench.UI.Acquisition.Real
         public double[] Rvec = new double[3];  // Rodrigues 旋转向量
         public double[] Tvec = new double[3];  // 平移(mm)
         public double OriginU, OriginV;        // 板原点(畸变校正后)像素
-        public double ReprojRms;
+        public double ReprojRms;               // 重投影 RMS(px)，丢帧判据用
+        public int PointCount;                 // 参与解算的角点数
         public bool Ok;
+        public string Message;                 // 失败原因(Ok=false 时有效)
     }
 
     /// <summary>工业相机抓帧。真实实现对接相机 SDK(U3V/GigE Vision)。</summary>

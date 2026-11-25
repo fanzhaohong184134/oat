@@ -51,6 +51,15 @@ namespace CalibrationEngine.Models
         // 工装留痕(dsat 忽略)
         [DataMember] public string DeviceId;
         [DataMember] public double AlphaBoard;          // 靶标板 X 轴真方位(°)
+        // 校准台基准溯源证书(dsat 忽略)。由 report_supplement.json 同步写入，复检可追溯。
+        [DataMember] public string TargetBoardCertNo;      // 靶标板几何证书号
+        [DataMember] public string TargetBoardCertExpiry;  // 靶标板证书有效期至
+        [DataMember] public string AlphaBoardCertNo;       // 板真方位 α_board 证书号
+        [DataMember] public string AlphaBoardCertExpiry;
+        [DataMember] public string LaserHeightCertNo;      // 激光测距 H 证书号
+        [DataMember] public string LaserHeightCertExpiry;
+        [DataMember] public string LevelMeterCertNo;       // 电子水平仪/温度记录仪证书号
+        [DataMember] public string LevelMeterCertExpiry;
         // 各步骤完成标记：用于区分"未标定"与"标定值恰好为 0"，dsat 忽略
         [DataMember] public bool HasIntrinsics;          // Step 0A 已完成
         [DataMember] public bool HasMounting;            // Step 0B 已完成
@@ -152,6 +161,22 @@ namespace CalibrationEngine.Models
     // ===================== Step 0D 综合验证 =====================
 
     /// <summary>
+    /// 采集元数据：随 0D 输入一并固化，供日后复现/复检追溯。
+    /// 这些量不参与解算，仅留痕；引擎归档 0D 输入时原样保留。
+    /// </summary>
+    [DataContract]
+    public sealed class CalibrationMeta
+    {
+        [DataMember] public string CameraSerial;    // 相机序列号
+        [DataMember] public string LensModel;       // 镜头型号
+        [DataMember] public string BoardId;         // 靶标板编号
+        [DataMember] public double HeightH_mm;      // H 实测值(mm，相机到板面高度)
+        [DataMember] public double TemperatureC;    // 环境温度(°C)
+        [DataMember] public double HumidityPct;     // 环境湿度(%)
+        [DataMember] public string Operator;        // 操作员
+    }
+
+    /// <summary>
     /// 验证单帧：含 PnP 真值与简化算法所需量。
     /// 坐标约定：offset = 天底点(相机铅垂投影)→靶标原点 的水平矢量 (E,N)；
     /// heading = 相机 X_cam(图像右)真方位；θ_img = 板 X_B 轴相对相机 X 轴的方位(逆时针为正)。
@@ -185,6 +210,25 @@ namespace CalibrationEngine.Models
         [DataMember] public double SigmaRotLimit_mm = 0.3;
         [DataMember] public double ClosureLimit_mm = 0.5;
         [DataMember] public double ClosureMeanLimit_mm = 0.3;
+        [DataMember] public CalibrationMeta Meta;   // 采集元数据(留痕，不参与解算)
+
+        // ---- 外部真值抽样(P1)：可选；提供后用产品输出 offset_sys 与真值比对，出"绝对偏差" ----
+        [DataMember] public double AbsDevLimit_mm = 1.0;        // 绝对偏差合格阈值(mm)
+        [DataMember] public List<ExternalTruth> ExternalTruths; // 各工位外部真值(可选)
+    }
+
+    /// <summary>
+    /// 外部真值：用全站仪/激光跟踪仪在某个名义方位测得的 offset 真值。
+    /// <para>offset 定义与 0D 内部完全一致：<b>天底点(相机铅垂投影) → 靶标原点</b> 的水平矢量 (E,N)，单位 mm。</para>
+    /// <para>0D 用产品链输出 offset_sys 与该真值比对，得出"绝对偏差"，把"一致性(闭合)"升级为"准确性"。</para>
+    /// </summary>
+    [DataContract]
+    public sealed class ExternalTruth
+    {
+        [DataMember] public double NominalAzimuthDeg;  // 对应方位(与 Frames 的 NominalAzimuthDeg 匹配)
+        [DataMember] public double TruthE_mm;          // 外部仪器实测 offset 东向(mm)
+        [DataMember] public double TruthN_mm;          // 外部仪器实测 offset 北向(mm)
+        [DataMember] public string CertNo;             // 外部测量证书号(可选，留痕)
     }
 
     [DataContract]
@@ -198,6 +242,13 @@ namespace CalibrationEngine.Models
         [DataMember] public double OffsetPnpN_mm;
         [DataMember] public double Closure_mm;         // |sys - pnp|
         [DataMember] public double MagHeadingErrDeg;   // 磁航向误差
+        // ---- 外部真值比对(仅 HasTruth=true 时有效) ----
+        [DataMember] public bool HasTruth;             // 该方位是否有外部真值
+        [DataMember] public double TruthE_mm;          // 外部真值东向(mm)
+        [DataMember] public double TruthN_mm;          // 外部真值北向(mm)
+        [DataMember] public double AbsDevE_mm;         // 产品输出 offset_sys 相对真值东向偏差
+        [DataMember] public double AbsDevN_mm;         // 产品输出 offset_sys 相对真值北向偏差
+        [DataMember] public double AbsDev_mm;          // 绝对偏差模 |sys - truth|
     }
 
     [DataContract]
@@ -210,6 +261,11 @@ namespace CalibrationEngine.Models
         [DataMember] public double ClosureMean_mm; // 均值
         [DataMember] public double PredictedErr_mm;// 计入 δψ 余量的预测
         [DataMember] public List<VerifyPerAzimuth> PerAzimuth;
+        // ---- 外部真值抽样汇总(无真值时 Count=0) ----
+        [DataMember] public int ExternalTruthCount; // 参与比对的外部真值工位数
+        [DataMember] public double MaxAbsDev_mm;    // 最大绝对偏差(mm)
+        [DataMember] public double MeanAbsDev_mm;   // 平均绝对偏差(mm)
+        [DataMember] public double AbsDevLimit_mm;  // 绝对偏差合格阈值(mm)
     }
 
     // ===================== 出厂报告补充数据 =====================

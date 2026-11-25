@@ -1,0 +1,150 @@
+P0 — 投产前必须做（打通闭环）
+相机参数设置  按钮弹出窗口中，亮度和 模拟增益  调节钮大小和 其他的调节钮不一致，修改为一致。不要动任何数字，只是调滑动按钮的大小
+
+19:28
+
+TRAE
+
+任务耗时 3m 2s
+
+已读取 1 个文件，搜索 1 次文件，压缩历史对话记录
+
+原因找到了：`CreateSlider` 没有关闭`AutoSize` ，而 WinForms 的`TrackBar` 在`AutoSize=true` 时会强制把高度改成系统首选高度（约 45px），覆盖掉设置的 30px。行距只有 34px，于是每个滑块的下边缘被后一个滑块（z 序更高）盖住约 11px——每组的 第一个 滑块（亮度、模拟增益）恰好被下一行裁掉一截，看起来 thumb 就比别的短。关闭`AutoSize` 即可，不涉及任何数值。
+
+已编辑 1 个文件，执行 1 条命令
+
+将 dsat_adj 从 src\dsat_adj\dsat_adj\ 移动到 src\dsat_adj\，使其与 src\dsat 并行 & 创建 src\shared\dsat.Shared.csproj 共享类库项目 & 重写 src\dsat\dsat.csproj，移除共享文件引用，改为引用 dsat.Shared & 重写 src\dsat_adj\dsat_adj.csproj，移除共享文件引用，改为引用 dsat.Shared & 更新 dsat.sln 解决方案文件，添加 dsat.Shared，修正 dsat_adj 路径 & 编译验证 & 更新子工具项目（CameraCalibrationApp 等）引用 dsat.Shared & 更新 installer\BuildInstaller.ps1 输出路径
+
+已修复相机设置对话框滑块 thumb 不一致问题（关闭 TrackBar.AutoSize），全部 7 个项目编译通过，并重新生成安装包 dsat_Setup_1.0.0.exe（29.0 MB）。
+
+已改好并重新构建。
+
+改动只有一行属性： CameraSettingsDialog.cs 的`CreateSlider` 里加了`AutoSize = false` 。
+
+原因：WinForms 的`TrackBar` 默认`AutoSize = true` ，会把高度强制改回系统首选高度（约 45px），覆盖了代码里设的 30px；而行距只有 34px，于是每个滑块的下边缘被下一行滑块盖住约 11px，每组的第一个滑块（亮度、模拟增益）被裁掉一截 thumb，看起来就比别的小。关闭`AutoSize` 后 8 个滑块的高度统一为 30px，thumb 大小一致。最小值、最大值、默认值、步长、下发逻辑全部未动。
+
+编译结果：7 个项目全部通过（仅原有的 CS8632/CS0618 警告），安装包已重新生成—— dsat_Setup_1.0.0.exe （29.0 MB）。
+
+2 个文件已更改
+
++ 3 - 0
+
+CameraSettingsDialog.cs
+.\src/shared/camera/CameraSettingsDialog.cs
+
++ 3 - 0
+
+dsat_Setup_1.0.0.exe
+.\installer/output/dsat_Setup_1.0.0.exe
+
++ 0 - 0
+
+整理文件，基于当前分支添加src目录，提交git修改文件，不提交编译生成文件及中间文件。
+
+19:56
+
+TRAE
+
+任务耗时 1m 39s
+
+已读取 1 个文件，搜索 1 次文件，执行 6 条命令
+
+已提交到当前分支`adj` 。
+
+提交 ：`6bef420` refactor: 工程重构为 src/dsat、src/dsat_adj 并行布局，共用组件抽为 src/shared 类库
+
+本次入库内容 （258 项，Git 识别为 rename 保持历史连续）：
+
+- 新增 src/ ：`dsat` 、`dsat_adj` 两个 UI 程序 +`shared` （`dsat.Shared.csproj` 、WitSdk、ble5、camera、CalibrationPanels、DataProcessing、Sampling、ui）
+- 删除根目录平铺的旧路径
+- 修改 dsat.sln 、 BuildInstaller.ps1 、 Setup.iss 、 .gitignore （厂商二进制例外路径迁到`src/shared/camera/dlls/...` ，并补入`ffmpeg.exe` ）
+- 含上一轮的滑块修复（`TrackBar.AutoSize = false` ）
+未入库 ：所有`bin/` 、`obj/` （被`[Rr]elease/` 、`[Dd]ebug/` 、`*.exe|*.dll|*.pdb` 规则排除，已确认暂存区里没有任何 bin/obj 文件）；`installer/_staging` 、`installer/output` 亦被忽略。唯一入库的二进制是必须随仓库分发的厂商相机运行库（websockets.dll、libcurl.dll、demo_*_app.exe、ffmpeg.exe）。
+
+留在工作区未提交 ：`CalibrationBench/CalibrationVision/` 与`CalibrationVision.Regression/` 两个尚未入库的独立项目，与本次`src` 目录整理无关，故未一并提交——需要的话我再单独提交。
+
+同步到远程 adj分支， https://gitee.com/star_nevin/oat.git 的adj分支
+
+20:02
+
+TRAE
+
+任务耗时 1m 22s
+
+已执行 4 条命令
+
+已同步到 Gitee 的`adj` 分支。
+
+- 新增远程`gitee` →`https://gitee.com/star_nevin/oat.git`
+- 推送`3d66331..6bef420  adj -> adj` （快进，无冲突），并设置上游为`gitee/adj`
+- 原有`origin` 仍指向 GitHub（当前网络不可达），未改动
+Gitee 返回一条历史体积提示：仓库历史中存在一个约 97 MB 的大文件（`f99607fb…` ，不在本次提交里）。如需精简仓库体积，可后续单独处理（如 Git LFS 或历史重写），本次未做任何历史修改。
+
+参考校准台设计指南与步骤.md 以及 出厂报告参数图解，分析其中的流程，评估方案是否可行。并给出建议或意见。
+
+20:10
+
+TRAE
+
+任务耗时 2m 43s
+
+已读取 9 个文件，浏览 1 个目录，搜索 7 次文件，压缩历史对话记录
+
+已完成对两份文档与`CalibrationBench` 实际代码的对照核查。结论先说： 方案在原理和误差预算上成立，但当前代码落地不完整，"文档描述的能力"与"可运行的程序"之间有明显落差，不能直接投产。
+
+## 一、流程梳理（两份文档合成的闭环）
+整个链路是一条"物理台 → 四步标定 → 放行 → 现场算法"的单向流水：
+
+阶段	文档要求	产出
+物理台	非铁磁台体、隔振、无频闪、±2℃、H/offset 机械对准	机械基准
+0A 内参	Zhang 标定 15 张图（四必变项）	Fx/Fy/Cx/Cy + K1/K2/P1/P2 + ReprojRms
+0B 安装角	铅垂静止多帧，δ_pitch/δ_roll，阈值 0.05°	DeltaPitch/DeltaRoll
+0C 航向	≥8 方位，组内算术平均、跨方位 CircularMean，阈值 0.1°	PsiOffset
+0D 综合验证	逐帧全留，PnP 真值链 vs 简化算法产品链 对拍	σ_rot / 闭合 / 预测
+放行	RMS<0.5px、δ≤0.05°、ψ残差<0.1°、σ_rot<0.3mm、闭合max<0.5mm、均值<0.3mm、预测<1mm	calibration_config.json
+现场	只取标志中心单像素，跑简化算法	实时 offset
+
+设计上最聪明的一点是 把精度需求从"机械轴系"转移到"靶标板+内参" （ 指南 §1.2 ），使转台径向跳动可放宽到 mm 级、编码器可省、普通步进电机即可——这大幅降低了台体成本，方向正确。
+
+数学侧我核对了 Steps.cs ：`E = dx·sin h + dy·cos h` 、`N = dx·cos h − dy·sin h` 与文档推导完全一致，倾斜修正`H·tan(θ_imu+δ)` 也正确；0D 的闭合、σ_rot、预测公式与文档逐项对应。 解算层是自洽的。
+
+## 二、可行性判定：理论可行，当前不可投产
+误差预算 RSS ≈ 0.72 mm < 1 mm 有约 28% 余量，若各分项真能达标注精度，方案成立。但代码侧存在 4 个 阻断级 落差：
+
+### 落差 1：PnP 真值链根本没接上（最严重）
+- CalibrationBench.sln 只有`CalibrationEngine` 和`CalibrationBench.UI` 两个项目， `CalibrationVision` 与`CalibrationVision.Regression` 都不在 sln 里 。
+- UI 实际使用的是 MainForm.cs:236 的`OpenCvCharucoPnpSolver` ，而它在默认构建下 Skeletons.cs:115-123 直接抛`NotSupportedException` 。
+- 讽刺的是，未入库的 PnpSolver.cs 已经实现了完整平面单应 + LM 精化，并在 PnpSolver.cs:161 真实计算`ReprojRms` 。 能力已具备，只差一根接线。
+### 落差 2："RMS 超阈丢帧"判据是空的
+即使打开`USE_OPENCV` 分支， Skeletons.cs:91 也 写死`ReprojRms = 0` 。而 Steps.cs:38 的判据是`ReprojRms >= 0 && > 阈值` ——于是"质量门槛"永远通过。文档 §6 承诺的"RMS 超阈丢帧"目前 完全没有生效 。
+
+### 落差 3：0A 内参依赖外部 Python，闭环不可复现
+CameraCalibrator.cs 的`CalibrateFromImages` 直接抛`NotImplementedException` ，要求外部 Python OpenCV 产出`camera_intrinsics.json` ；`CameraCalibration.exe` 只是搬运工。而 ZhangCalibrator.cs 已经实现了`CalibrateBoardAuto` —— 同样是"造好了不用" 。依赖外部工具意味着版本、畸变模型阶数、坐标约定都可能与 PnP 侧不一致。
+
+### 落差 4：硬件驱动仍是骨架
+IndustrialCameraSource.Open() 与`Bwt901ImuSource` 都抛异常，真实采集链跑不起来。UI 的`ManualAcquisition` /`SimulatedBench` 只能跑仿真数据。
+
+## 三、其余风险（非阻断，但影响"可信度"）
+1. 闭合判据只能证明"两条链一致"，不能证明"绝对正确" 。若 α_board 偏差、H 偏差、相机模型错误被两条链同时继承，闭合仍然会通过。0D 是 一致性检验，不是绝对精度检验 。
+2. 文档与代码口径不一致 ：文档说 0B"逐帧写不取均值"，但 Steps.cs:63-70 实际取的是算术均值（`mp` /`mr` ），只额外报了`maxDev` 。
+3. 靶标板是新的精度瓶颈 ：平整度 <0.1mm、角点 <0.1mm、α_board <0.1° 必须靠第三方计量，否则整个误差预算的"0.15mm 内参项 + 0.52mm 航向项"无从保证。
+4. 时间同步 Δt_sync<20ms、曝光 τ<10ms 必须在驱动层用硬件时间戳保证 ，软件`DateTime.Now` 不够。
+5. 现场单像素法的敏感度 ：offset 30mm、H=0.4m 时，1px 误差 ≈ 0.27mm（fx≈1500 量级），尚可；但若镜头焦距偏短（fx 小），会线性放大，需在选型时核算。
+
+
+
+
+1. 把`CalibrationVision` 纳入 sln 并接线 ：新增一个`CharucoPnpSolver : ICharucoPnpSolver` 适配器，内部调`CalibrationVision.PnpSolver` +`ChessboardDetector` ，替换`MainForm` 里的`OpenCvCharucoPnpSolver` 。这样能同时解决落差 1 和落差 2（ReprojRms 自动带出）。
+2. 落地丢帧逻辑 ：在 AcquisitionOrchestrator.Capture 后判断`ReprojRms > 0.5` 就重采，并记录丢弃原因。
+3. 用`ZhangCalibrator` 做 0A 自动标定 ，去掉外部 Python 依赖，保证"同一份代码 → 同一份内参"的复现性。
+4. 实现真实硬件驱动 （相机 SDK / BWT901 / 转台），至少先跑通一台样机。
+P1 — 让精度"可证"而非"自证"
+
+5. 加外部真值抽样 ：用全站仪/激光跟踪仪测 3–5 个工位的 offset，与 0D 闭合结果比对，出具"绝对偏差"一栏。这是把"一致性"升级为"准确性"的唯一办法。
+6. 靶标板送检 ：平整度、角点、α_board 出计量证书，证书编号写进`calibration_config.json` ，复检时可追溯。
+7. 统一畸变模型 ：确认 0A 与 PnP 都用 Brown-Conrady`k1,k2,p1,p2` （是否含 k3），避免"标定用五参数、解算用四参数"的隐性偏差。
+P2 — 工程化与可维护
+
+8. 文档/代码口径对齐 ：0B 到底取均值还是逐帧；0D 输入被 config 覆盖的行为（`HasIntrinsics/HasMounting/HasHeading` ）要在《数据字典》里写明，否则复检时"输入被静默改写"很难排查。
+9. 采集元数据固化 ：相机序列号、镜头型号、板编号、H 实测值、温湿度、操作员，一并写进 0D 输入，支持日后复现。
+10. 统计置信度 ：σ_rot<0.3mm 的判据建议每方位 ≥10 帧、方位数 ≥8，并核对`AcquisitionSettings` 的默认值是否满足；否则判据的统计噪声可能大于阈值本身。

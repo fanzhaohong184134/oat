@@ -19,6 +19,7 @@ namespace dsat.CalibrationPanels
         private TextBox _summaryBox;
         private TextBox _hBox;
         private TextBox _dBox;
+        private Label _hHintLabel;
         private Label _checkResultLabel;
         private bool _imported;
 
@@ -75,9 +76,11 @@ namespace dsat.CalibrationPanels
         {
             var content = new Panel { Dock = DockStyle.Fill, BackColor = ThemePanelBackground };
 
-            var lbH = CreateInfoLabel("相机到地面高度 H (mm)：");
+            var lbH = CreateInfoLabel("相机到地面高度 H (mm，工作档 0.3–0.5 m 即 300–500)：");
             lbH.Left = 12; lbH.Top = 20;
             _hBox = CreateEditBox("", 160); _hBox.Left = 220; _hBox.Top = 16;
+            _hHintLabel = CreateInfoLabel("");
+            _hHintLabel.Left = 390; _hHintLabel.Top = 20; _hHintLabel.Width = 240;
 
             var lbD = CreateInfoLabel("当地磁偏角 D (°，东偏为正)：");
             lbD.Left = 12; lbD.Top = 60;
@@ -115,6 +118,8 @@ namespace dsat.CalibrationPanels
                         _hBox.Text = cfg.HeightH.ToString("F1", CultureInfo.InvariantCulture);
                     if (string.IsNullOrEmpty(_dBox.Text))
                         _dBox.Text = cfg.MagneticDeclination.ToString("F4", CultureInfo.InvariantCulture);
+                    // T10：与出厂 0D 采集的 H_pnp 同量级核对(偏离过大黄色提示确认)
+                    UpdateHHint(cfg);
                 },
                 OnValidate = () =>
                 {
@@ -123,6 +128,15 @@ namespace dsat.CalibrationPanels
                     { SetStatus("H 格式错误(应为非负数值，mm)", false); return false; }
                     if (!double.TryParse(_dBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out d))
                     { SetStatus("磁偏角 D 格式错误", false); return false; }
+                    // 工作档范围核对(出厂标定 H=0.3–0.5 m；超出仅警告确认，不硬拦)
+                    if (h > 0 && (h < 250 || h > 550))
+                    {
+                        var r = MessageBox.Show(
+                            string.Format(CultureInfo.InvariantCulture,
+                                "H={0:F1} mm 超出出厂工作档(300–500 mm)。标定内参在该档位有效，\n超档使用会引入尺度误差(δH/H 直接进位移)。\n\n仍要继续？", h),
+                            "工作档核对", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+                        if (r != DialogResult.Yes) { SetStatus("已拦截：请核对 H 实测值", false); return false; }
+                    }
                     // 完成时自动校验完整性，并拦截 H 缺失
                     if (h <= 0)
                     {
@@ -239,6 +253,78 @@ namespace dsat.CalibrationPanels
                 cfg.Save(_pathService.ConfigPath);
             }
             catch { /* 保存失败不阻断关闭 */ }
+        }
+
+        /// <summary>
+        /// T10：H 合理性提示。出厂 0D 采集归档里有 PnP 解出的 H_pnp(相机到板面高度)，
+        /// 与现场录入 H 同量级核对；读取失败则只显示工作档提示，不阻断。
+        /// </summary>
+        private void UpdateHHint(CalibrationConfig cfg)
+        {
+            try
+            {
+                double h;
+                if (!double.TryParse(_hBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out h)) h = cfg.HeightH;
+                if (h <= 0)
+                {
+                    _hHintLabel.Text = "← 出厂为 0，必须现场录入";
+                    _hHintLabel.ForeColor = System.Drawing.Color.Firebrick;
+                    return;
+                }
+                if (h < 250 || h > 550)
+                {
+                    _hHintLabel.Text = "← 超出工作档 300–500 mm";
+                    _hHintLabel.ForeColor = System.Drawing.Color.DarkOrange;
+                    return;
+                }
+                double hPnp = TryLoadFactoryHPnp();
+                if (hPnp > 0 && (h < hPnp * 0.7 || h > hPnp * 1.3))
+                {
+                    _hHintLabel.Text = string.Format(CultureInfo.InvariantCulture, "← 与出厂 H_pnp={0:F0} 偏差>30%", hPnp);
+                    _hHintLabel.ForeColor = System.Drawing.Color.DarkOrange;
+                    return;
+                }
+                _hHintLabel.Text = hPnp > 0
+                    ? string.Format(CultureInfo.InvariantCulture, "✓ (出厂 H_pnp={0:F0} mm)", hPnp)
+                    : "✓";
+                _hHintLabel.ForeColor = ThemeSuccess;
+            }
+            catch { _hHintLabel.Text = ""; }
+        }
+
+        /// <summary>从出厂归档 0D 输入的 Meta.HeightH_mm 读出厂时 PnP 实测 H(毫米)。</summary>
+        private double TryLoadFactoryHPnp()
+        {
+            try
+            {
+                string cfgDir = Path.GetDirectoryName(Path.GetFullPath(_pathService.ConfigPath));
+                if (string.IsNullOrEmpty(cfgDir)) return 0;
+                string idDir = Path.Combine(cfgDir, "device_info");
+                if (!Directory.Exists(idDir)) return 0;
+
+                foreach (var devDir in Directory.GetDirectories(idDir))
+                {
+                    string inDir = Path.Combine(devDir, "factory_verification", "input");
+                    if (!Directory.Exists(inDir)) continue;
+                    string[] files = Directory.GetFiles(inDir, "0D_input_*.json");
+                    if (files.Length == 0) continue;
+                    string latest = null; DateTime best = DateTime.MinValue;
+                    foreach (var f in files) { var t = File.GetLastWriteTime(f); if (t > best) { best = t; latest = f; } }
+                    if (latest == null) continue;
+                    string json = File.ReadAllText(latest);
+                    // Meta.HeightH_mm(采集元数据，PnP 交叉核验值)
+                    var m = System.Text.RegularExpressions.Regex.Match(
+                        json, "\"HeightH_mm\"\\s*:\\s*([0-9.eE+\\-]+)");
+                    if (m.Success)
+                    {
+                        double v;
+                        if (double.TryParse(m.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out v) && v > 0)
+                            return v;
+                    }
+                }
+            }
+            catch { }
+            return 0;
         }
 
         /// <summary>在 config 同级 device_info/&lt;设备号&gt;/factory_verification/output 下查找最新 0D 报告并摘要。</summary>

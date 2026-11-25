@@ -5,6 +5,8 @@ using System.IO;
 using System.Windows.Forms;
 using CalibrationBench.UI;
 using CalibrationBench.UI.Acquisition;
+using CalibrationBench.UI.Acquisition.Real;
+using CalibrationBench.UI.Acquisition.ZeroA;
 
 namespace dsat_adj
 {
@@ -40,13 +42,31 @@ namespace dsat_adj
         private readonly NumericUpDown _declination = new NumericUpDown();
         private readonly ComboBox _dataSource = new ComboBox();
         private readonly TextBox _stagePort = new TextBox();
+        private readonly TextBox _cameraIp = new TextBox();
+        private readonly TextBox _imuName = new TextBox();
+        // 采集元数据(固化进 0D 输入)
+        private readonly TextBox _metaCamera = new TextBox();
+        private readonly TextBox _metaLens = new TextBox();
+        private readonly TextBox _metaBoard = new TextBox();
+        private readonly NumericUpDown _metaH = new NumericUpDown();
+        private readonly NumericUpDown _metaTemp = new NumericUpDown();
+        private readonly NumericUpDown _metaHum = new NumericUpDown();
+        private readonly TextBox _metaOperator = new TextBox();
         private readonly NumericUpDown _manualAz = new NumericUpDown();
+
+        // 0A 标定靶标板参数
+        private readonly NumericUpDown _boardX = new NumericUpDown();
+        private readonly NumericUpDown _boardY = new NumericUpDown();
+        private readonly NumericUpDown _boardSquare = new NumericUpDown();
+        private readonly NumericUpDown _calibCount = new NumericUpDown();
+        private readonly Label _calibN = new Label();
 
         // 日志与状态
         private readonly RichTextBox _log = new RichTextBox();
         private readonly Label _status = new Label();
 
         private ManualAcquisition _manual;
+        private IntrinsicsCalibration _calib0A;
 
         public CalibrationBenchPanel()
         {
@@ -128,7 +148,7 @@ namespace dsat_adj
             var grpAcq = CreateGroupBox("采集编排(数据源可切换：模拟 / 真实驱动)");
             grpAcq.Location = new Point(4, y);
             grpAcq.Width = 940;
-            grpAcq.Height = 104;
+            grpAcq.Height = 140;
             scroll.Controls.Add(grpAcq);
 
             AddNumeric(grpAcq, "方位间隔°", _azStep, 45, 5, 90, 12, 22);
@@ -164,7 +184,7 @@ namespace dsat_adj
             var atip = new Label
             {
                 Left = 668, Top = 56, Width = 158, Height = 34,
-                Text = "真实模式需实现相机/PnP/IMU 驱动。"
+                Text = "相机WiFi / IMU蓝牙"
             };
 
             var bSelfTest = CreateButton("连接自检", 100, false);
@@ -172,11 +192,21 @@ namespace dsat_adj
             bSelfTest.Height = 26;
             bSelfTest.Click += (s, e) => RunSelfTest();
 
+            // 真实硬件连接参数(第三行)
+            var lbIp = new Label { Left = 12, Top = 96, Width = 60, Text = "相机IP", ForeColor = ThemeText };
+            _cameraIp.Left = 74; _cameraIp.Top = 93; _cameraIp.Width = 110; _cameraIp.Text = "192.168.0.38";
+            _cameraIp.BorderStyle = BorderStyle.FixedSingle; _cameraIp.BackColor = ThemeInputBack; _cameraIp.ForeColor = ThemeText;
+            var lbImu = new Label { Left = 196, Top = 96, Width = 70, Text = "IMU名称", ForeColor = ThemeText };
+            _imuName.Left = 268; _imuName.Top = 93; _imuName.Width = 130; _imuName.Text = "WT901BLE68";
+            _imuName.BorderStyle = BorderStyle.FixedSingle; _imuName.BackColor = ThemeInputBack; _imuName.ForeColor = ThemeText;
+
             grpAcq.Controls.Add(lbSrc); grpAcq.Controls.Add(_dataSource);
             grpAcq.Controls.Add(lbPort); grpAcq.Controls.Add(_stagePort);
             grpAcq.Controls.Add(atip); grpAcq.Controls.Add(bSelfTest);
+            grpAcq.Controls.Add(lbIp); grpAcq.Controls.Add(_cameraIp);
+            grpAcq.Controls.Add(lbImu); grpAcq.Controls.Add(_imuName);
 
-            y += 112;
+            y += 148;
 
             // ── 4. 手动挪位采样 ──
             var grpMan = CreateGroupBox("手动挪位采样(无旋转台：人工转/挪到各位置逐站触发)");
@@ -219,6 +249,75 @@ namespace dsat_adj
                 Text = "每采一站站数+1(每站取『每方位帧数』帧)；转到下一方位改『名义方位』再采；采够后生成 JSON，用上方步骤按钮执行。"
             };
             grpMan.Controls.Add(mtip);
+
+            y += 100;
+
+            // ── 5. Step 0A 相机内参自动标定 ──
+            var grp0A = CreateGroupBox("Step 0A 相机内参自动标定(棋盘格，本进程内 Zhang 标定，无需外部 Python)");
+            grp0A.Location = new Point(4, y);
+            grp0A.Width = 940;
+            grp0A.Height = 118;
+            scroll.Controls.Add(grp0A);
+
+            AddNumeric(grp0A, "板格X", _boardX, 10, 4, 20, 12, 22);
+            AddNumeric(grp0A, "板格Y", _boardY, 7, 4, 20, 120, 22);
+            AddNumericDec(grp0A, "格距mm", _boardSquare, 20m, 5m, 100m, 228, 22, 1);
+            AddNumeric(grp0A, "采集张数", _calibCount, 15, 3, 60, 420, 22);
+
+            var bCalibStart = CreateButton("开始 0A 标定", 120, false);
+            bCalibStart.Location = new Point(560, 18); bCalibStart.Height = 28;
+            bCalibStart.Click += (s, e) => Calib0AStart();
+
+            var bCalibOne = CreateButton("采集一张", 90, false);
+            bCalibOne.Location = new Point(688, 18); bCalibOne.Height = 28;
+            bCalibOne.Click += (s, e) => Calib0ACaptureOne();
+
+            var bCalibRun = CreateButton("执行标定并写 0A_input", 170, true);
+            bCalibRun.Location = new Point(786, 18); bCalibRun.Height = 28;
+            bCalibRun.Click += (s, e) => Calib0ARun();
+
+            _calibN.Left = 12; _calibN.Top = 56; _calibN.Width = 200; _calibN.ForeColor = ThemeText;
+            _calibN.Text = "已采集 0 张";
+
+            var ctip = new Label
+            {
+                Left = 220, Top = 56, Width = 700, Height = 44,
+                Text = "操作：开始后把棋盘格板换到不同朝向/距离，点『采集一张』逐张收录；采够后点『执行标定并写 0A_input』，再用上方『Step 0A』执行写入 config。"
+            };
+
+            grp0A.Controls.Add(bCalibStart); grp0A.Controls.Add(bCalibOne);
+            grp0A.Controls.Add(bCalibRun); grp0A.Controls.Add(_calibN);
+            grp0A.Controls.Add(ctip);
+
+            y += 126;
+
+            // ── 6. 采集元数据(固化进 0D 输入) ──
+            var grpMeta = CreateGroupBox("采集元数据(固化进 0D 输入，留痕不参与解算)");
+            grpMeta.Location = new Point(4, y);
+            grpMeta.Width = 940;
+            grpMeta.Height = 78;
+            scroll.Controls.Add(grpMeta);
+
+            var lbCam = new Label { Left = 12, Top = 18, Width = 70, Text = "相机序列号", ForeColor = ThemeText };
+            _metaCamera.Left = 84; _metaCamera.Top = 15; _metaCamera.Width = 130;
+            _metaCamera.BorderStyle = BorderStyle.FixedSingle; _metaCamera.BackColor = ThemeInputBack; _metaCamera.ForeColor = ThemeText;
+            var lbLens = new Label { Left = 226, Top = 18, Width = 60, Text = "镜头型号", ForeColor = ThemeText };
+            _metaLens.Left = 290; _metaLens.Top = 15; _metaLens.Width = 120;
+            _metaLens.BorderStyle = BorderStyle.FixedSingle; _metaLens.BackColor = ThemeInputBack; _metaLens.ForeColor = ThemeText;
+            var lbBoard = new Label { Left = 422, Top = 18, Width = 56, Text = "板编号", ForeColor = ThemeText };
+            _metaBoard.Left = 480; _metaBoard.Top = 15; _metaBoard.Width = 110;
+            _metaBoard.BorderStyle = BorderStyle.FixedSingle; _metaBoard.BackColor = ThemeInputBack; _metaBoard.ForeColor = ThemeText;
+            var lbOper = new Label { Left = 598, Top = 18, Width = 56, Text = "操作员", ForeColor = ThemeText };
+            _metaOperator.Left = 656; _metaOperator.Top = 15; _metaOperator.Width = 130;
+            _metaOperator.BorderStyle = BorderStyle.FixedSingle; _metaOperator.BackColor = ThemeInputBack; _metaOperator.ForeColor = ThemeText;
+            AddNumericDec(grpMeta, "H实测mm", _metaH, 0m, 0m, 10000m, 12, 48, 1);
+            AddNumericDec(grpMeta, "温度°C", _metaTemp, 25m, -50m, 60m, 190, 48, 1);
+            AddNumericDec(grpMeta, "湿度%", _metaHum, 50m, 0m, 100m, 330, 48, 1);
+
+            grpMeta.Controls.Add(lbCam); grpMeta.Controls.Add(_metaCamera);
+            grpMeta.Controls.Add(lbLens); grpMeta.Controls.Add(_metaLens);
+            grpMeta.Controls.Add(lbBoard); grpMeta.Controls.Add(_metaBoard);
+            grpMeta.Controls.Add(lbOper); grpMeta.Controls.Add(_metaOperator);
 
             // ── 状态与日志 ──
             _status.Dock = DockStyle.Fill;
@@ -363,7 +462,24 @@ namespace dsat_adj
                 MountingFrames = (int)_framesPerAz.Value,
                 // 板真方位与磁偏角由操作员按台基准录入，0C/0D 输入都依赖它们
                 SimAlphaBoardDeg = (double)_alphaBoard.Value,
-                SimDeclinationDeg = (double)_declination.Value
+                SimDeclinationDeg = (double)_declination.Value,
+                // 0A 靶标板参数
+                BoardCellsX = (int)_boardX.Value,
+                BoardCellsY = (int)_boardY.Value,
+                BoardSquareMm = (double)_boardSquare.Value,
+                IntrinsicsImageCount = (int)_calibCount.Value,
+                // 真实硬件连接参数
+                CameraIp = _cameraIp.Text,
+                CameraSaveDir = "",
+                ImuNameFilter = _imuName.Text,
+                // 采集元数据(固化进 0D 输入)
+                MetaCameraSerial = _metaCamera.Text,
+                MetaLensModel = _metaLens.Text,
+                MetaBoardId = _metaBoard.Text,
+                MetaHeightH_mm = (double)_metaH.Value,
+                MetaTemperatureC = (double)_metaTemp.Value,
+                MetaHumidityPct = (double)_metaHum.Value,
+                MetaOperator = _metaOperator.Text
             };
         }
 
@@ -387,10 +503,11 @@ namespace dsat_adj
                     k = s.SimIntrinsics();
                     Log("警告：未从 config 读到内参，暂用占位内参，请先完成 Step 0A。", Color.DarkOrange);
                 }
-                return new CalibrationBench.UI.Acquisition.Real.RealSceneCapture(
-                    new CalibrationBench.UI.Acquisition.Real.IndustrialCameraSource(),
-                    new CalibrationBench.UI.Acquisition.Real.OpenCvCharucoPnpSolver(),
-                    new CalibrationBench.UI.Acquisition.Real.Bwt901ImuSource(),
+                Log("相机=WiFi(CameraManager)，IMU=BWT901BLE，PnP=CharucoPnpSolver(CalibrationVision)。", Color.DimGray);
+                return new RealSceneCapture(
+                    new WifiCameraSource(s.CameraIp, s.CameraSaveDir),
+                    new CharucoPnpSolver(s.BoardCellsX - 1, s.BoardCellsY - 1, s.BoardSquareMm),
+                    new BleImuSource(s.ImuNameFilter),
                     k,
                     s.SimAlphaBoardDeg);
             }
@@ -691,6 +808,70 @@ namespace dsat_adj
             _manual = null;
             SetStatus("手动会话已重置", Color.DimGray);
             Log("手动采样会话已重置。", Color.DimGray);
+        }
+
+        // ---- Step 0A 相机内参自动标定 ----
+        private void Calib0AStart()
+        {
+            try
+            {
+                if (_dataSource.SelectedIndex != 1)
+                {
+                    SetStatus("0A 自动标定需真实数据源", Color.DarkOrange);
+                    Log("0A 自动标定需在『真实(硬件驱动)』数据源下进行(需相机抓帧)。", Color.DarkOrange);
+                    return;
+                }
+                var s = BuildSettings();
+                if (_calib0A != null) { _calib0A.Dispose(); _calib0A = null; }
+                _calib0A = new IntrinsicsCalibration(new WifiCameraSource(s.CameraIp, s.CameraSaveDir), s, m => Log(m, Color.Black));
+                _calibN.Text = "已采集 0 张";
+                SetStatus("0A 标定已开始，请逐张采集", Color.Green);
+                Log(string.Format("▶ 0A 标定开始：板 {0}×{1} 方格(内角点 {2}×{3})，格距 {4:F1} mm，目标 {5} 张。",
+                    s.BoardCellsX, s.BoardCellsY, s.BoardCellsX - 1, s.BoardCellsY - 1,
+                    s.BoardSquareMm, s.IntrinsicsImageCount), Color.Black);
+            }
+            catch (Exception ex) { SetStatus("0A 启动异常: " + ex.Message, Color.Firebrick); Log("异常: " + ex.Message, Color.Firebrick); }
+        }
+
+        private void Calib0ACaptureOne()
+        {
+            if (_calib0A == null) { SetStatus("请先点『开始 0A 标定』", Color.DarkOrange); return; }
+            try
+            {
+                bool ok = _calib0A.CaptureOne();
+                _calibN.Text = "已采集 " + _calib0A.ImageCount + " 张";
+                if (ok) Log("✔ 已收录一张(" + _calib0A.ImageCount + ")。请把板换到新的朝向/距离再采。", Color.Green);
+                else Log("✖ 该张未检出完整角点：" + (_calib0A.LastMessage ?? "未知"), Color.Firebrick);
+                SetStatus("0A 已采集 " + _calib0A.ImageCount + " 张", ok ? Color.Green : Color.DarkOrange);
+            }
+            catch (Exception ex) { SetStatus("0A 采集异常: " + ex.Message, Color.Firebrick); Log("异常: " + ex.Message, Color.Firebrick); }
+        }
+
+        private void Calib0ARun()
+        {
+            if (_calib0A == null) { SetStatus("请先点『开始 0A 标定』", Color.DarkOrange); return; }
+            try
+            {
+                var s = BuildSettings();
+                var res = _calib0A.Calibrate();
+                if (!res.Ok)
+                {
+                    SetStatus("0A 标定失败", Color.Firebrick);
+                    Log("✖ 0A 标定失败：" + (res.Message ?? "未知"), Color.Firebrick);
+                    return;
+                }
+                var input = IntrinsicsCalibration.ToInput(_deviceId.Text, res, s.RmsLimitPx);
+                string path = IntrinsicsCalibration.Save(AcqDir(), input);
+                SetStatus("0A 标定完成，RMS=" + res.ReprojRms.ToString("F3") + " px",
+                    res.ReprojRms <= s.RmsLimitPx ? Color.Green : Color.DarkOrange);
+                Log(string.Format("✔ 0A 标定完成：{0} 张图，重投影 RMS={1:F3} px (阈 {2:F3})",
+                    res.ImageCount, res.ReprojRms, s.RmsLimitPx), Color.Green);
+                Log(string.Format("  fx={0:F1} fy={1:F1} cx={2:F1} cy={3:F1} k1={4:F4} k2={5:F4}",
+                    input.Intrinsics.Fx, input.Intrinsics.Fy, input.Intrinsics.Cx, input.Intrinsics.Cy,
+                    input.Intrinsics.K1, input.Intrinsics.K2), Color.Black);
+                Log("✔ 0A 输入：" + path + "  → 点『Step 0A』选它执行写入 config", Color.Green);
+            }
+            catch (Exception ex) { SetStatus("0A 标定异常: " + ex.Message, Color.Firebrick); Log("异常: " + ex.Message, Color.Firebrick); }
         }
 
         // ── 连接自检 ──

@@ -6,6 +6,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CalibrationEngine", "Calibr
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CalibrationBench.UI", "CalibrationBench.UI\CalibrationBench.UI.csproj", "{C3E4F5A6-2B3C-4D5E-8F90-1A2B3C4D5E61}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CalibrationVision", "CalibrationVision\CalibrationVision.csproj", "{A7B8C9D0-4E5F-4A6B-8C9D-3E4F5A6B7C80}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -20,5 +22,9 @@ Global
 		{C3E4F5A6-2B3C-4D5E-8F90-1A2B3C4D5E61}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{C3E4F5A6-2B3C-4D5E-8F90-1A2B3C4D5E61}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{C3E4F5A6-2B3C-4D5E-8F90-1A2B3C4D5E61}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A7B8C9D0-4E5F-4A6B-8C9D-3E4F5A6B7C80}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A7B8C9D0-4E5F-4A6B-8C9D-3E4F5A6B7C80}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A7B8C9D0-4E5F-4A6B-8C9D-3E4F5A6B7C80}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A7B8C9D0-4E5F-4A6B-8C9D-3E4F5A6B7C80}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

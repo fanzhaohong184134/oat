@@ -74,6 +74,9 @@ namespace CalibrationBench.UI.Acquisition
                 RollCamDeg = rollTrue + N(_s.SimNoiseDeg * 0.3),
                 UCorrPx = u,
                 VCorrPx = v,
+                // 模拟链无真实重投影，给一个远低于阈值的稳定值，保证丢帧判据不误触发
+                ReprojRms = 0.05,
+                PointCount = 54,
                 ImuAngleXDeg = angleX,
                 ImuAngleYDeg = angleY,
                 ImuAngleZDeg = angleZ

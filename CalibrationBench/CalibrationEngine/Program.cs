@@ -33,6 +33,10 @@ namespace CalibrationEngine
                 string deviceRoot = a.ContainsKey("device-root") ? a["device-root"] : null;
                 string deviceId = a.ContainsKey("device-id") ? a["device-id"] : null;
                 string reportPath = a.ContainsKey("report") ? a["report"] : null;
+                // T4 结果确认流程：UI 先带 --no-config 执行(只解算+归档)，用户在界面确认结果
+                // 后再用 APPLY_CONFIG 把已归档的输出回填 config。直接跑(不带开关)保持旧语义。
+                bool noConfig = a.ContainsKey("no-config") &&
+                                string.Equals(a["no-config"], "true", StringComparison.OrdinalIgnoreCase);
 
                 if (!File.Exists(inputPath)) { Console.Error.WriteLine("输入文件不存在: " + inputPath); return 1; }
                 string inputJson = File.ReadAllText(inputPath);
@@ -41,10 +45,11 @@ namespace CalibrationEngine
                 string effectiveInputJson = inputJson;
                 switch (step)
                 {
-                    case "0A": passed = Do0A(inputPath, out outputJson, out summary, configPath, ref deviceId); break;
-                    case "0B": passed = Do0B(inputPath, out outputJson, out summary, configPath, ref deviceId); break;
-                    case "0C": passed = Do0C(inputPath, out outputJson, out summary, configPath, ref deviceId); break;
+                    case "0A": passed = Do0A(inputPath, out outputJson, out summary, noConfig ? null : configPath, ref deviceId); break;
+                    case "0B": passed = Do0B(inputPath, out outputJson, out summary, noConfig ? null : configPath, ref deviceId); break;
+                    case "0C": passed = Do0C(inputPath, out outputJson, out summary, noConfig ? null : configPath, ref deviceId); break;
                     case "0D": passed = Do0D(inputPath, out outputJson, out summary, configPath, ref deviceId, reportPath, deviceRoot, out effectiveInputJson); break;
+                    case "APPLY_CONFIG": return DoApplyConfig(inputPath, configPath, ref deviceId);
                     case "REPORT": return DoReport(inputPath, configPath, deviceRoot, deviceId, reportPath);
                     default: Console.Error.WriteLine("未知步骤: " + step); return 1;
                 }
@@ -199,6 +204,9 @@ namespace CalibrationEngine
             // 自动生成出厂校准报告(Markdown)
             try
             {
+                // 先把台基准证书从 report_supplement.json 同步进 calibration_config.json(复检可追溯)
+                SyncCertsToConfig(configPath, deviceRoot, deviceId);
+
                 CalibrationConfig cfg = (configPath != null && File.Exists(configPath))
                     ? Json.ReadFile<CalibrationConfig>(configPath) : new CalibrationConfig { DeviceId = inp.DeviceId };
                 ReportSupplement sup = CollectSupplement(deviceRoot, deviceId, o);
@@ -222,6 +230,102 @@ namespace CalibrationEngine
 
             return o.Passed;
         }
+
+        // ---------- APPLY_CONFIG: 把 0A/0B/0C 归档输出回填 config(结果确认后调用) ----------
+        /// <summary>
+        /// UI 结果确认流程的落盘步骤：--input 指向 0A/0B/0C 的输出 JSON(归档或 0X_output.json)，
+        /// 按该步骤合格时的同逻辑回填 calibration_config.json。输出 JSON 的 Passed=false 时拒绝写入。
+        /// </summary>
+        private static int DoApplyConfig(string inputPath, string configPath, ref string deviceId)
+        {
+            if (configPath == null) { Console.Error.WriteLine("APPLY_CONFIG 需要 --config。"); return 1; }
+
+            string json = File.ReadAllText(inputPath);
+
+            // 按输出 JSON 的特征字段判别步骤类型
+            if (json.Contains("\"Intrinsics\"") && json.Contains("\"ReprojRms\""))
+            {
+                var o = Json.ReadFile<Step0AOutput>(inputPath);
+                if (!o.Passed) { Console.Error.WriteLine("该 0A 输出为未通过判据，拒绝写入 config。"); return 2; }
+                if (deviceId == null) deviceId = ExtractDeviceId(inputJson: null, fallback: deviceId);
+                UpdateConfig(configPath, deviceId, cfg =>
+                {
+                    var k = o.Intrinsics;
+                    cfg.Fx = k.Fx; cfg.Fy = k.Fy; cfg.Cx = k.Cx; cfg.Cy = k.Cy;
+                    cfg.K1 = k.K1; cfg.K2 = k.K2; cfg.P1 = k.P1; cfg.P2 = k.P2;
+                    cfg.ImageWidth = k.ImageWidth; cfg.ImageHeight = k.ImageHeight;
+                    cfg.HasIntrinsics = true;
+                });
+                Console.WriteLine("已把 0A 内参写入 config。");
+                return 0;
+            }
+
+            if (json.Contains("\"DeltaPitch\"") && json.Contains("\"MaxDeviationDeg\""))
+            {
+                var o = Json.ReadFile<Step0BOutput>(inputPath);
+                if (!o.Passed) { Console.Error.WriteLine("该 0B 输出为未通过判据，拒绝写入 config。"); return 2; }
+                UpdateConfig(configPath, deviceId, cfg => { cfg.DeltaPitch = o.DeltaPitch; cfg.DeltaRoll = o.DeltaRoll; cfg.HasMounting = true; });
+                Console.WriteLine("已把 0B 安装角写入 config。");
+                return 0;
+            }
+
+            if (json.Contains("\"PsiOffsetDeg\""))
+            {
+                var o = Json.ReadFile<Step0COutput>(inputPath);
+                if (!o.Passed) { Console.Error.WriteLine("该 0C 输出为未通过判据，拒绝写入 config。"); return 2; }
+                // 0C 还需要 α_board/D(来自输入 JSON)；从同目录 0C_input*.json 找不到时用 config 现值
+                double alpha = 0, decl = 0;
+                TryRead0CBounds(inputPath, out alpha, out decl);
+                UpdateConfig(configPath, deviceId, cfg =>
+                {
+                    cfg.PsiOffset = o.PsiOffsetDeg;
+                    if (alpha != 0 || decl != 0) { cfg.AlphaBoard = alpha; cfg.MagneticDeclination = decl; }
+                    cfg.HasHeading = true;
+                });
+                Console.WriteLine("已把 0C 航向写入 config。");
+                return 0;
+            }
+
+            Console.Error.WriteLine("无法识别输出 JSON 类型(需 0A/0B/0C 输出)。0D 无 config 写入。");
+            return 1;
+        }
+
+        /// <summary>从 0C 输出旁的输入文件(0C_input*.json)回读 α_board 与 D。</summary>
+        private static void TryRead0CBounds(string outputPath, out double alphaDeg, out double declDeg)
+        {
+            alphaDeg = 0; declDeg = 0;
+            try
+            {
+                string dir = Path.GetDirectoryName(outputPath);
+                foreach (var f in Directory.GetFiles(dir ?? ".", "0C_input*.json"))
+                {
+                    string j = File.ReadAllText(f);
+                    double a, d;
+                    if (TryExtractJsonNumber(j, "AlphaBoardDeg", out a)) alphaDeg = a;
+                    if (TryExtractJsonNumber(j, "MagneticDeclinationDeg", out d)) declDeg = d;
+                    if (alphaDeg != 0 || declDeg != 0) return;
+                }
+            }
+            catch { }
+        }
+
+        private static bool TryExtractJsonNumber(string json, string key, out double value)
+        {
+            value = 0;
+            int idx = json.IndexOf("\"" + key + "\"", StringComparison.OrdinalIgnoreCase);
+            if (idx < 0) return false;
+            int colon = json.IndexOf(':', idx);
+            if (colon < 0) return false;
+            int start = colon + 1;
+            while (start < json.Length && (char.IsWhiteSpace(json[start]) || json[start] == '"')) start++;
+            int end = start;
+            while (end < json.Length && (char.IsDigit(json[end]) || json[end] == '-' || json[end] == '+' ||
+                                         json[end] == '.' || json[end] == 'e' || json[end] == 'E')) end++;
+            return end > start && double.TryParse(json.Substring(start, end - start),
+                System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out value);
+        }
+
+        private static string ExtractDeviceId(string inputJson, string fallback) { return fallback; }
 
         // ---------- REPORT: 仅生成出厂校准报告(不重算) ----------
         /// <summary>
@@ -384,6 +488,38 @@ namespace CalibrationEngine
             Console.WriteLine("已更新配置: " + configPath);
         }
 
+        /// <summary>
+        /// 把台基准证书从 device_info/&lt;id&gt;/report_supplement.json 同步进 calibration_config.json。
+        /// 证书属于台基准溯源，写进 config 后复检可直接从 config 追溯；缺失则不写。
+        /// </summary>
+        private static void SyncCertsToConfig(string configPath, string deviceRoot, string deviceId)
+        {
+            if (configPath == null || deviceRoot == null || deviceId == null) return;
+            string f = Path.Combine(deviceRoot, "device_info", deviceId, "report_supplement.json");
+            if (!File.Exists(f)) return;
+
+            ReportSupplement s;
+            try { s = Json.ReadFile<ReportSupplement>(f); }
+            catch { return; }
+            if (s == null) return;
+
+            bool any = !string.IsNullOrEmpty(s.TargetBoardCertNo) || !string.IsNullOrEmpty(s.AlphaBoardCertNo)
+                    || !string.IsNullOrEmpty(s.LaserHeightCertNo) || !string.IsNullOrEmpty(s.LevelMeterCertNo);
+            if (!any) return;
+
+            UpdateConfig(configPath, deviceId, cfg =>
+            {
+                if (!string.IsNullOrEmpty(s.TargetBoardCertNo))
+                { cfg.TargetBoardCertNo = s.TargetBoardCertNo; cfg.TargetBoardCertExpiry = s.TargetBoardCertExpiry; }
+                if (!string.IsNullOrEmpty(s.AlphaBoardCertNo))
+                { cfg.AlphaBoardCertNo = s.AlphaBoardCertNo; cfg.AlphaBoardCertExpiry = s.AlphaBoardCertExpiry; }
+                if (!string.IsNullOrEmpty(s.LaserHeightCertNo))
+                { cfg.LaserHeightCertNo = s.LaserHeightCertNo; cfg.LaserHeightCertExpiry = s.LaserHeightCertExpiry; }
+                if (!string.IsNullOrEmpty(s.LevelMeterCertNo))
+                { cfg.LevelMeterCertNo = s.LevelMeterCertNo; cfg.LevelMeterCertExpiry = s.LevelMeterCertExpiry; }
+            });
+        }
+
         // ---------- 工具 ----------
         private static void EnsureDir(string path)
         {
@@ -408,7 +544,9 @@ namespace CalibrationEngine
 
         private static void PrintUsage()
         {
-            Console.Error.WriteLine("用法: CalibrationEngine.exe --step 0A|0B|0C|0D|REPORT --input in.json --output out.json [--config cfg.json] [--device-root DIR] [--device-id ID] [--report report.md]");
+            Console.Error.WriteLine("用法: CalibrationEngine.exe --step 0A|0B|0C|0D|APPLY_CONFIG|REPORT --input in.json --output out.json [--config cfg.json] [--device-root DIR] [--device-id ID] [--report report.md] [--no-config]");
+            Console.Error.WriteLine("  --no-config: 0A/0B/0C 只解算+归档，不写 config(供 UI 结果确认流程)。");
+            Console.Error.WriteLine("  APPLY_CONFIG: --input 指向 0A/0B/0C 输出 JSON，把合格结果回填 config(Passed=false 拒绝)。");
             Console.Error.WriteLine("  REPORT: 仅生成出厂校准报告。--input 指向 0D 输出 JSON(如 0D_output_*.json)，不重算 0D。");
         }
     }

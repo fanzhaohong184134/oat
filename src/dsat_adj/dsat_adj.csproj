@@ -66,17 +66,21 @@
     <Compile Include="..\..\CalibrationBench\CalibrationBench.UI\Acquisition\AcquisitionSettings.cs" />
     <Compile Include="..\..\CalibrationBench\CalibrationBench.UI\Acquisition\AcquisitionOrchestrator.cs" />
     <Compile Include="..\..\CalibrationBench\CalibrationBench.UI\Acquisition\ConfigLoader.cs" />
+    <Compile Include="..\..\CalibrationBench\CalibrationBench.UI\Acquisition\FrameQuality.cs" />
     <Compile Include="..\..\CalibrationBench\CalibrationBench.UI\Acquisition\InputContracts.cs" />
     <Compile Include="..\..\CalibrationBench\CalibrationBench.UI\Acquisition\JsonUtil.cs" />
     <Compile Include="..\..\CalibrationBench\CalibrationBench.UI\Acquisition\ManualAcquisition.cs" />
     <Compile Include="..\..\CalibrationBench\CalibrationBench.UI\Acquisition\Hal\Hal.cs" />
+    <Compile Include="..\..\CalibrationBench\CalibrationBench.UI\Acquisition\Real\CharucoPnpSolver.cs" />
+    <Compile Include="..\..\CalibrationBench\CalibrationBench.UI\Acquisition\Real\BleImuSource.cs" />
     <Compile Include="..\..\CalibrationBench\CalibrationBench.UI\Acquisition\Real\DelegatingDrivers.cs" />
     <Compile Include="..\..\CalibrationBench\CalibrationBench.UI\Acquisition\Real\HardwareInterfaces.cs" />
     <Compile Include="..\..\CalibrationBench\CalibrationBench.UI\Acquisition\Real\RealRotaryStage.cs" />
     <Compile Include="..\..\CalibrationBench\CalibrationBench.UI\Acquisition\Real\RealSceneCapture.cs" />
     <Compile Include="..\..\CalibrationBench\CalibrationBench.UI\Acquisition\Real\RealWiringSample.cs" />
-    <Compile Include="..\..\CalibrationBench\CalibrationBench.UI\Acquisition\Real\Skeletons.cs" />
+    <Compile Include="..\..\CalibrationBench\CalibrationBench.UI\Acquisition\Real\WifiCameraSource.cs" />
     <Compile Include="..\..\CalibrationBench\CalibrationBench.UI\Acquisition\Sim\SimulatedBench.cs" />
+    <Compile Include="..\..\CalibrationBench\CalibrationBench.UI\Acquisition\ZeroA\IntrinsicsCalibration.cs" />
   </ItemGroup>
   <ItemGroup>
     <None Include="App.config" />
@@ -85,6 +89,10 @@
     <ProjectReference Include="..\shared\dsat.Shared.csproj">
       <Project>{B2C3D4E5-6F7A-4B8C-9D0E-1F2A3B4C5D67}</Project>
       <Name>dsat.Shared</Name>
+    </ProjectReference>
+    <ProjectReference Include="..\..\CalibrationBench\CalibrationVision\CalibrationVision.csproj">
+      <Project>{A7B8C9D0-4E5F-4A6B-8C9D-3E4F5A6B7C80}</Project>
+      <Name>CalibrationVision</Name>
     </ProjectReference>
   </ItemGroup>
   <!-- 复制校准引擎到输出目录：校准台工作区通过进程调用 CalibrationEngine.exe -->

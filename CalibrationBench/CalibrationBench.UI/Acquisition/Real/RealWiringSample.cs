@@ -3,32 +3,25 @@ using System;
 namespace CalibrationBench.UI.Acquisition.Real
 {
     /// <summary>
-    /// 真机接线示例：把 相机 + IMU + PnP + 旋转台 组装成采集编排。
-    /// 复制/参照本文件，按 TODO 替换为你的相机/IMU SDK 调用即可(其余零改动)。
-    /// PnP 需定义 USE_OPENCV；旋转台为串口可用实现。
+    /// 真机接线示例：把 WiFi 相机 + BWT901BLE IMU + PnP + 旋转台 组装成采集编排。
+    /// 相机与 IMU 均复用 dsat.Shared 已跑通的实现(CameraManager / Bwt901ble)，
+    /// PnP 用 <see cref="CharucoPnpSolver"/>(CalibrationVision 棋盘格检测，带重投影 RMS)；
+    /// 旋转台为串口可用实现。需要换相机/IMU SDK 时，用 Delegating* 注入即可，其余零改动。
     /// </summary>
     public static class RealWiringSample
     {
         public static AcquisitionOrchestrator BuildOrchestrator(
             AcquisitionSettings settings, CameraIntrinsics intrinsics, string stagePort, Action<string> log)
         {
-            // 1) 相机：用你的相机 SDK 抓帧(委托注入，UI 不依赖厂商程序集)
-            var camera = new DelegatingCameraSource(
-                grab: () => { throw new NotImplementedException("TODO: 相机 SDK 抓一帧 → RawImage(Data/Width/Height/PixelFormat)"); },
-                open: () => { /* TODO: 打开相机, 设曝光/增益/全局快门/触发 */ });
+            // 1) 相机：WiFi 相机(demo_jpeg_app.exe 单张拍照 → BGR8)
+            var camera = new WifiCameraSource(settings.CameraIp, settings.CameraSaveDir);
 
-            // 2) IMU：BWT901BLE。用回调缓存最新读数(或改用 Bwt901ImuSource + USE_WITSDK)
-            ImuReading latest = null;
-            var imu = new DelegatingImuSource(
-                read: () => latest ?? throw new InvalidOperationException("尚无 IMU 数据(检查连接/稳态)"),
-                open: () =>
-                {
-                    // TODO: 连接 BWT901BLE，OnRecord 回调里：
-                    //   latest = new ImuReading { AngleXDeg=.., AngleYDeg=.., AngleZDeg=.., AccX=.., GyroX=.. };
-                });
+            // 2) IMU：BWT901BLE 蓝牙
+            var imu = new BleImuSource(settings.ImuNameFilter);
 
-            // 3) PnP：OpenCvSharp(定义 USE_OPENCV)。按物理靶标板设置格数/尺寸/字典
-            var pnp = new OpenCvCharucoPnpSolver(squaresX: 10, squaresY: 14, squareLenMm: 20f, markerLenMm: 15f);
+            // 3) PnP：棋盘格检测 + PnP(CalibrationVision)。按物理靶标板设置内角点数/格距
+            var pnp = new CharucoPnpSolver(
+                settings.BoardCellsX - 1, settings.BoardCellsY - 1, settings.BoardSquareMm);
 
             // 4) 场景 = 相机 + PnP + IMU（PnP 位姿→offset/H/姿态/方位 换算已内置）
             var scene = new RealSceneCapture(camera, pnp, imu, intrinsics);
