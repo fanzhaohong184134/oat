@@ -483,14 +483,25 @@ namespace dsat.Camera
                 return;
             }
 
-            if (actual != expected)
+            // again/dgain 单位归一：GET /sensor 回读的是固件内部 Q10 定点值(1.0 增益=1024，
+            // API 手册 §6.2「精细度是 10bit，可调节到 1/1024」)，而 POST /sensor 下发的是工程值
+            // [0,2048]——两接口单位不同，直接 == 会把已生效的参数误报为不一致。
+            // 判定一致以 Q10 换算为主，同时兼容固件直接回工程值的型号。
+            bool isGain = cmd == "again" || cmd == "dgain";
+            bool match = isGain
+                ? (actual == expected * 1024 || actual == expected)
+                : actual == expected;
+
+            if (!match)
             {
                 mismatches.Add(string.Format("  {0}: 下发={1} 回读={2}", cmd, expected, actual));
                 CameraControlLog.LogText("回读不一致 " + cmd + ": 下发=" + expected + " 回读=" + actual);
             }
             else
             {
-                CameraControlLog.LogText("回读一致 " + cmd + " = " + actual);
+                CameraControlLog.LogText(isGain
+                    ? "回读一致 " + cmd + " = " + actual + " (Q10 定点，工程值 " + actual / 1024 + ")"
+                    : "回读一致 " + cmd + " = " + actual);
             }
         }
 
