@@ -110,15 +110,37 @@ namespace Wit.Bluetooth.WinBlue
         /// </summary>
         public void StopScan()
         {
-            if (deviceWatcher != null) {
-                if ((BluetoothLEAdvertisementWatcherStatus.Started == deviceWatcher.Status ||
-                    BluetoothLEAdvertisementWatcherStatus.Created == deviceWatcher.Status))
+            BluetoothLEAdvertisementWatcher watcher = deviceWatcher;
+            deviceWatcher = null;
+            BolScaning = false;
+
+            if (watcher == null) return;
+
+            try
+            {
+                // 必须先解绑事件再 Stop，否则 Stopped 回调会残留对旧实例的引用
+                watcher.Received -= DeviceWatcher_Received;
+                watcher.Stopped -= DeviceWatcher_Stopped;
+
+                if (watcher.Status == BluetoothLEAdvertisementWatcherStatus.Started ||
+                    watcher.Status == BluetoothLEAdvertisementWatcherStatus.Created)
                 {
-                    deviceWatcher.Stop();
-                    deviceWatcher = null;
-                    BolScaning = false;
+                    watcher.Stop();
                 }
             }
+            catch (Exception ex)
+            {
+                Debug.WriteLine("[WinBlueFinder] StopScan 异常: " + ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// 释放搜索器（解绑并释放 watcher）。
+        /// </summary>
+        public void Dispose()
+        {
+            StopScan();
+            OnDeviceFound = null;
         }
     }
 

@@ -264,7 +264,7 @@ namespace dsat_adj
             group.Controls.Add(grid);
 
             // 现场项
-            magCalibrationButton = CreateButton("磁场校准", 102, true);
+            magCalibrationButton = CreateButton("磁场校准", 102, false);
             magCalibrationButton.Dock = DockStyle.Fill;
             magCalibrationButton.Click += MagCalibrationButton_Click;
             grid.Controls.Add(magCalibrationButton, 0, 0);
@@ -769,10 +769,32 @@ namespace dsat_adj
 
         private void CameraCalibButton_Click(object sender, EventArgs e)
         {
-            using (var panel = new CameraCalibrationPanelForm(AppDomain.CurrentDomain.BaseDirectory, () => _isCameraConnected))
+            // 傻瓜式出厂 0A 向导：板参数确认 → 拍照15张(预览+一键拍摄) → 标定 → 确认写入 config
+            string configPath = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "calibration_config.json");
+            using (var wizard = new ZeroAFactoryWizardForm(
+                cameraIpTextBox.Text.Trim(),
+                configPath,
+                AppDomain.CurrentDomain.BaseDirectory,
+                msg => AppendCalibLog(msg)))
             {
-                panel.ShowDialog(this);
+                wizard.ShowDialog(this);
             }
+        }
+
+        /// <summary>向主界面数据框追加一行日志(线程安全)。</summary>
+        private void AppendCalibLog(string msg)
+        {
+            try
+            {
+                if (sensorDataBox.IsDisposed) return;
+                if (sensorDataBox.InvokeRequired)
+                {
+                    sensorDataBox.BeginInvoke(new Action<string>(AppendCalibLog), msg);
+                    return;
+                }
+                sensorDataBox.AppendText(DateTime.Now.ToString("HH:mm:ss") + " " + msg + Environment.NewLine);
+            }
+            catch { }
         }
 
         private void InstrumentCalibButton_Click(object sender, EventArgs e)
@@ -843,18 +865,26 @@ namespace dsat_adj
             {
                 _refreshTimer.Stop();
                 _refreshTimer.Dispose();
+                _refreshTimer = null;
             }
 
             for (int i = 0; i < _foundDevices.Count; i++)
             {
                 var kv = _foundDevices.ElementAt(i);
-                kv.Value.Close();
+                try { kv.Value.Close(); } catch { }
             }
+            _foundDevices.Clear();
+            _deviceMacMap.Clear();
+
             _bluetoothManager.OnDeviceFound -= BluetoothManager_OnDeviceFound;
             _bluetoothManager.StopScan();
+            _bluetoothManager.Dispose();
 
             if (_cameraManager != null)
                 _cameraManager.Dispose();
+
+            // 兜底终止残留子进程（demo_jpeg_app / demo_h264_app / ffmpeg）
+            ChildProcessGuard.Shutdown();
         }
     }
 }

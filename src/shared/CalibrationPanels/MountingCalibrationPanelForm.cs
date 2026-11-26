@@ -66,7 +66,8 @@ namespace dsat.CalibrationPanels
             AddStep(new WizardStep
             {
                 Title = "前置检查",
-                Instruction = "【只读】安装角(0B)为出厂标定项，现已改为导入方式。本页仅供查看，不再写入配置。\n如需更新，请用校准台工装重标并通过『导入出厂校准』导入。",
+                Instruction = "安装角(0B)为出厂标定项：本向导完成采集后会把 δ_pitch/δ_roll 真实写入 calibration_config.json。\n" +
+                    "前提：相机内参(0A)已完成；设备通过本机 IMU 蓝牙连接。",
                 Content = panel,
                 OnValidate = () =>
                 {
@@ -235,9 +236,9 @@ namespace dsat.CalibrationPanels
                 "=== 安装角标定结果 ===\r\n\r\n" +
                 "δ_pitch (平均) = {0:F5}°\r\nδ_roll  (平均) = {1:F5}°\r\n\r\n" +
                 "最大偏差: pitch {2:F5}°, roll {3:F5}°\r\n" +
-                "要求: 各次偏差 < 0.1°  →  {4}\r\n\r\n",
+                "要求: 各次偏差 ≤ 0.05°  →  {4}\r\n\r\n",
                 avgPitch, avgRoll, maxDevP, maxDevR,
-                (maxDevP < 0.1 && maxDevR < 0.1) ? "✓ 合格" : "✗ 偏差偏大，建议重新采集");
+                (maxDevP <= 0.05 && maxDevR <= 0.05) ? "✓ 合格" : "✗ 偏差偏大，建议重新采集");
 
             for (int i = 0; i < _trialPitch.Count; i++)
             {
@@ -252,10 +253,51 @@ namespace dsat.CalibrationPanels
 
         protected override void OnWizardFinish()
         {
-            MessageBox.Show(
-                "安装角(0B)已改为出厂标定 + 导入方式，本页为只读查看，未写入配置。\n" +
-                "如需更新 δ_pitch/δ_roll，请用校准台工装重标并通过主界面『导入出厂校准 / 现场参数』导入。",
-                "只读", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            if (_trialPitch.Count == 0)
+            {
+                MessageBox.Show(
+                    "尚未完成采集，未写入配置。",
+                    "未写入", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            try
+            {
+                // 计算并真实写入(校准台出厂标定；现场不应使用本页，现场用『导入出厂校准』)
+                double avgPitch = 0, avgRoll = 0;
+                for (int i = 0; i < _trialPitch.Count; i++) { avgPitch += _trialPitch[i]; avgRoll += _trialRoll[i]; }
+                avgPitch /= _trialPitch.Count;
+                avgRoll /= _trialRoll.Count;
+
+                double maxDev = 0;
+                for (int i = 0; i < _trialPitch.Count; i++)
+                {
+                    maxDev = Math.Max(maxDev, Math.Abs(_trialPitch[i] - avgPitch));
+                    maxDev = Math.Max(maxDev, Math.Abs(_trialRoll[i] - avgRoll));
+                }
+                bool passed = maxDev <= 0.05;
+
+                var confirm = MessageBox.Show(
+                    string.Format(CultureInfo.InvariantCulture,
+                        "确认写入安装角到 calibration_config.json？\r\n\r\n  δ_pitch = {0:F4}°\r\n  δ_roll  = {1:F4}°\r\n  最大偏差 = {2:F4}° (阈 0.05°) {3}\r\n",
+                        avgPitch, avgRoll, maxDev, passed ? "✔ 合格" : "✗ 未达标(不建议写入)"),
+                    "写入确认", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                if (confirm != DialogResult.Yes) return;
+
+                var config = LoadConfigSafe(_pathService.ConfigPath);
+                config.DeltaPitch = avgPitch;
+                config.DeltaRoll = avgRoll;
+                config.HasMounting = true;
+                config.CalibratedAtUtc = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
+                config.Save(_pathService.ConfigPath);
+
+                MessageBox.Show("安装角已写入 " + _pathService.ConfigPath, "完成",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("保存失败: " + ex.Message, "错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
 
         private void RefreshImuLive()

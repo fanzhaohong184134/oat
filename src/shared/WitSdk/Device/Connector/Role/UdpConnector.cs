@@ -94,6 +94,9 @@ namespace Wit.SDK.Modular.Sensor.Modular.Connector.Role
         {
             CheckConfig();
 
+            // 关闭后重开：恢复收包线程
+            EnsureReceiveThread();
+
             if (UdpServer == null)
             {
                 UdpServer = new UdpServerProxy(UdpConfig.localIpPoint);

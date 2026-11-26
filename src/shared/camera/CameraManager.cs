@@ -44,8 +44,10 @@ namespace dsat.Camera
         private Process _previewProcess;
         private Process _ffmpegProcess;
         private string _previewOutputDir;
-        private bool _isPreviewRunning;
+        private volatile bool _isPreviewRunning;
         private int _previewFrameCount;
+        private Thread _ffmpegStarterThread;
+        private Thread _pipeThread;
 
         public bool IsCapturing => _isCapturing;
         public int CaptureCount => _captureCount;
@@ -203,7 +205,7 @@ namespace dsat.Camera
                     WorkingDirectory = _saveDirectory
                 };
 
-                using (Process proc = Process.Start(psi))
+                using (Process proc = ChildProcessGuard.Start(psi))
                 {
                     // 异步读取stdout，设置10秒超时
                     var readTask = proc.StandardOutput.ReadToEndAsync();
@@ -283,7 +285,7 @@ namespace dsat.Camera
                     WorkingDirectory = _saveDirectory
                 };
 
-                using (Process proc = Process.Start(psi))
+                using (Process proc = ChildProcessGuard.Start(psi))
                 {
                     var readTask = proc.StandardOutput.ReadToEndAsync();
                     if (!readTask.Wait(10000))
@@ -372,7 +374,7 @@ namespace dsat.Camera
 
             try
             {
-                _captureProcess = Process.Start(psi);
+                _captureProcess = ChildProcessGuard.Start(psi);
 
                 // 异步读取stdout（作为备用，当exe修复后也能工作）
                 _captureProcess.OutputDataReceived += CaptureProcess_OutputDataReceived;
@@ -490,9 +492,10 @@ namespace dsat.Camera
                     {
                         byte[] imgBytes = File.ReadAllBytes(filePath);
                         using (MemoryStream ms = new MemoryStream(imgBytes))
+                        using (Image img = Image.FromStream(ms))
                         {
-                            Image img = Image.FromStream(ms);
-                            OnPreviewImage?.Invoke(img);
+                            // 订阅方接管该 Bitmap 的所有权（需自行 Dispose）
+                            OnPreviewImage?.Invoke(new Bitmap(img));
                         }
                     }
                 }
@@ -693,9 +696,10 @@ namespace dsat.Camera
                     {
                         byte[] imgBytes = File.ReadAllBytes(e.FullPath);
                         using (MemoryStream ms = new MemoryStream(imgBytes))
+                        using (Image img = Image.FromStream(ms))
                         {
-                            Image img = Image.FromStream(ms);
-                            OnPreviewImage?.Invoke(img);
+                            // 订阅方接管该 Bitmap 的所有权（需自行 Dispose）
+                            OnPreviewImage?.Invoke(new Bitmap(img));
                         }
                     }
                 }
@@ -717,19 +721,22 @@ namespace dsat.Camera
             if (process == null)
                 return;
 
+            Process p = process;
+            process = null;
+
             try
             {
-                if (!process.HasExited)
+                if (!p.HasExited)
                 {
-                    process.Kill();
-                    process.WaitForExit(2000);
+                    p.Kill();
+                    p.WaitForExit(2000);
                 }
             }
             catch { }
             finally
             {
-                try { process.Dispose(); } catch { }
-                process = null;
+                ChildProcessGuard.Unregister(p);
+                try { p.Dispose(); } catch { }
             }
         }
 
@@ -824,7 +831,7 @@ namespace dsat.Camera
                     WorkingDirectory = _previewOutputDir
                 };
 
-                _previewProcess = Process.Start(previewPsi);
+                _previewProcess = ChildProcessGuard.Start(previewPsi);
                 if (_previewProcess == null)
                 {
                     _isPreviewRunning = false;
@@ -835,9 +842,10 @@ namespace dsat.Camera
                 _previewProcess.ErrorDataReceived += PreviewProcess_ErrorDataReceived;
                 _previewProcess.BeginErrorReadLine();
 
-                Thread ffmpegStarter = new Thread(() => StartFfmpegPreview(ffmpegExe, _previewProcess.StandardOutput.BaseStream, fps));
-                ffmpegStarter.IsBackground = true;
-                ffmpegStarter.Start();
+                Process previewProc = _previewProcess;
+                _ffmpegStarterThread = new Thread(() => StartFfmpegPreview(ffmpegExe, previewProc.StandardOutput.BaseStream, fps));
+                _ffmpegStarterThread.IsBackground = true;
+                _ffmpegStarterThread.Start();
 
                 OnStatusChanged?.Invoke(string.Format("预览已启动: IP={0}, FPS={1}", _cameraIp, fps));
             }
@@ -855,7 +863,9 @@ namespace dsat.Camera
         {
             bool hasPreviewResources = _isPreviewRunning
                 || _ffmpegProcess != null
-                || _previewProcess != null;
+                || _previewProcess != null
+                || _ffmpegStarterThread != null
+                || _pipeThread != null;
 
             if (!hasPreviewResources)
                 return;
@@ -865,10 +875,32 @@ namespace dsat.Camera
             // 停止文件监控
             StopPreviewFileWatcher();
 
+            // 先杀进程（让阻塞在 Read/Write 上的线程立刻返回），再等待线程退出
             StopProcess(ref _ffmpegProcess);
             StopProcess(ref _previewProcess);
 
+            JoinThread(ref _pipeThread);
+            JoinThread(ref _ffmpegStarterThread);
+
             OnStatusChanged?.Invoke(string.Format("预览已停止，共 {0} 帧", _previewFrameCount));
+        }
+
+        /// <summary>
+        /// 等待后台线程退出（限时，避免卡死 UI）。
+        /// </summary>
+        private static void JoinThread(ref Thread thread)
+        {
+            Thread t = thread;
+            thread = null;
+            if (t == null) return;
+            try
+            {
+                if (!t.Join(2000))
+                {
+                    Debug.WriteLine("[CameraManager] 预览线程未在 2s 内退出: " + t.Name);
+                }
+            }
+            catch { }
         }
 
         /// <summary>
@@ -904,7 +936,7 @@ namespace dsat.Camera
                     WorkingDirectory = _previewOutputDir
                 };
 
-                _ffmpegProcess = Process.Start(ffmpegPsi);
+                _ffmpegProcess = ChildProcessGuard.Start(ffmpegPsi);
                 if (_ffmpegProcess == null)
                 {
                     OnStatusChanged?.Invoke("[预览] FFmpeg 启动失败");
@@ -920,9 +952,10 @@ namespace dsat.Camera
                 _ffmpegProcess.ErrorDataReceived += PreviewProcess_ErrorDataReceived;
                 _ffmpegProcess.BeginErrorReadLine();
 
-                Thread pipeThread = new Thread(() => PipeH264ToFfmpeg(h264Stream, _ffmpegProcess.StandardInput.BaseStream));
-                pipeThread.IsBackground = true;
-                pipeThread.Start();
+                Process ffmpegProc = _ffmpegProcess;
+                _pipeThread = new Thread(() => PipeH264ToFfmpeg(h264Stream, ffmpegProc.StandardInput.BaseStream));
+                _pipeThread.IsBackground = true;
+                _pipeThread.Start();
 
                 ReadMjpegFrames(_ffmpegProcess.StandardOutput.BaseStream);
             }
@@ -991,6 +1024,7 @@ namespace dsat.Camera
                             using (Image img = Image.FromStream(ms))
                             {
                                 _previewFrameCount++;
+                                // 订阅方接管该 Bitmap 的所有权（需自行 Dispose），此处不再释放
                                 OnPreviewImage?.Invoke(new Bitmap(img));
                             }
                             started = false;

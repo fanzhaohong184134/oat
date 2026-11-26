@@ -1129,9 +1129,13 @@ namespace dsat
                 var keyValue = FoundDeviceDict.ElementAt(i);
                 keyValue.Value.Close();
             }
+            FoundDeviceDict.Clear();
             WitBluetoothManager.OnDeviceFound -= this.WitBluetoothManager_OnDeviceFound;
             WitBluetoothManager.StopScan();
-            Process.GetCurrentProcess().Kill();
+            WitBluetoothManager.Dispose();
+
+            // 兜底终止残留子进程（demo_jpeg_app / demo_h264_app / ffmpeg）
+            ChildProcessGuard.Shutdown();
         }
 
         /// <summary>
@@ -1837,7 +1841,13 @@ namespace dsat
             {
                 if (_previewForm != null)
                 {
+                    // UpdateImage 接管图像所有权并负责释放
                     _previewForm.UpdateImage(image);
+                }
+                else
+                {
+                    // 无人接收时自行释放，避免 GDI 句柄泄漏
+                    try { image?.Dispose(); } catch { }
                 }
             }
             catch { }

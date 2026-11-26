@@ -65,13 +65,11 @@ namespace Wit.SDK.Sensor.Connector.Role
         /// </summary>
         public override void Close()
         {
-            new Thread(() =>
+            // 同步断开（原来放到后台线程，进程退出时可能未完成，导致句柄残留）
+            if (WinBlueClient != null)
             {
-                if (WinBlueClient != null)
-                {
-                    WinBlueClient.Disconnect();
-                }
-            }) { IsBackground = true }.Start();
+                try { WinBlueClient.Disconnect(); } catch { }
+            }
 
             // 标志为关闭状态
             ConnectStatus = ConnectStatus.Closed;
@@ -92,6 +90,9 @@ namespace Wit.SDK.Sensor.Connector.Role
         public override void Open()
         {
             CheckConfig();
+
+            // 关闭后重开：恢复收包线程
+            EnsureReceiveThread();
 
             WinBlueClient = WinBlueFactory.GetInstance().GetWinBlueClient(
                 new WinBleOption()

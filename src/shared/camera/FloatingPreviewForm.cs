@@ -57,11 +57,18 @@ namespace dsat.Camera
         }
 
         /// <summary>
-        /// 更新预览图像（线程安全）
+        /// 更新预览图像（线程安全）。
+        /// 调用方交出图像所有权：本窗体会复制一份并负责释放传入的那份。
         /// </summary>
         public void UpdateImage(Image image)
         {
-            if (this.IsDisposed) return;
+            if (image == null) return;
+
+            if (this.IsDisposed)
+            {
+                SafeDispose(image);
+                return;
+            }
 
             if (this.InvokeRequired)
             {
@@ -69,7 +76,10 @@ namespace dsat.Camera
                 {
                     this.BeginInvoke(new Action(() => UpdateImage(image)));
                 }
-                catch { }
+                catch
+                {
+                    SafeDispose(image);
+                }
                 return;
             }
 
@@ -85,6 +95,16 @@ namespace dsat.Camera
                 _pictureBox.Image = _currentImage;
             }
             catch { }
+            finally
+            {
+                // 无论成功与否，传入的图像都由本窗体负责释放
+                SafeDispose(image);
+            }
+        }
+
+        private static void SafeDispose(Image img)
+        {
+            try { img.Dispose(); } catch { }
         }
 
         /// <summary>

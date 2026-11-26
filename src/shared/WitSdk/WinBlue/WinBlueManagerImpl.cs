@@ -42,23 +42,27 @@ namespace Wit.Bluetooth.WinBlue
         {
             BolScaning = true;
 
+            // 释放上一次的搜索器（否则旧 watcher 仍在广播，事件回调残留）
             if (finder != null)
             {
-                finder.StopScan();
+                finder.OnDeviceFound -= Finder_OnDeviceFound;
+                finder.Dispose();
+                finder = null;
             }
 
             // 移除断开的设备
             DisposeDevice();
 
             // 开始搜索
-            finder = new WinBlueFinder();
-            finder.OnDeviceFound += Finder_OnDeviceFound;
+            var newFinder = new WinBlueFinder();
+            newFinder.OnDeviceFound += Finder_OnDeviceFound;
+            finder = newFinder;
 
             // 搜索旧设备
             new Thread(() =>
             {
                 // 搜索新设备
-                finder.StartScan();
+                newFinder.StartScan();
             })
             { IsBackground = true }.Start();
         }
@@ -157,6 +161,35 @@ namespace Wit.Bluetooth.WinBlue
             }
 
             return WinBlueClientList[winBleOption.Mac];
+        }
+
+        /// <summary>
+        /// 释放蓝牙管理器：停止扫描、释放所有客户端与设备句柄。
+        /// </summary>
+        public override void Dispose()
+        {
+            BolScaning = false;
+
+            if (finder != null)
+            {
+                finder.OnDeviceFound -= Finder_OnDeviceFound;
+                finder.Dispose();
+                finder = null;
+            }
+
+            // 释放所有客户端（GATT 句柄）
+            foreach (var kv in WinBlueClientList)
+            {
+                try { kv.Value.Dispose(); } catch { }
+            }
+            WinBlueClientList.Clear();
+
+            // 释放所有设备句柄
+            foreach (var kv in BluetoothLEDeviceList)
+            {
+                try { kv.Value.Dispose(); } catch { }
+            }
+            BluetoothLEDeviceList.Clear();
         }
 
     }

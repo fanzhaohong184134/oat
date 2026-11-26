@@ -73,6 +73,15 @@ namespace Wit.Bluetooth.WinBlue.Interface
         public abstract WinBlueClient GetWinBlueClient(WinBleOption winBleOption);
 
         /// <summary>
+        /// 释放蓝牙管理器持有的全部原生句柄（watcher / GATT / 设备）。
+        /// </summary>
+        public virtual void Dispose()
+        {
+            StopScan();
+            OnDeviceFound = null;
+        }
+
+        /// <summary>
         /// 调用发现设备事件
         /// </summary>
         /// <param name="key"></param>

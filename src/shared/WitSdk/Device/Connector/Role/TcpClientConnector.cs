@@ -98,6 +98,9 @@ namespace Wit.SDK.Modular.Sensor.Modular.Connector.Role
         /// </summary>
         public override void Open()
         {
+            // 关闭后重开：恢复收包线程
+            EnsureReceiveThread();
+
             if (TcpClient == null)
             {
                 TcpClient = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);

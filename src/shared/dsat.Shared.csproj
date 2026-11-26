@@ -58,7 +58,7 @@
     <Compile Include="WitSdk\**\*.cs" />
     <!-- BWT901BLE 蓝牙 IMU 驱动 -->
     <Compile Include="ble5\**\*.cs" />
-    <!-- 相机管理 -->
+    <!-- 相机管理（含子进程守护 ChildProcessGuard） -->
     <Compile Include="camera\*.cs" />
     <!-- 标定面板 -->
     <Compile Include="CalibrationPanels\*.cs" />

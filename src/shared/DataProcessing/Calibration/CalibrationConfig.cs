@@ -30,6 +30,10 @@ namespace dsat.DataProcessing.Calibration
         [DataMember] public string DeviceId { get; set; }
         [DataMember] public double AlphaBoard { get; set; }
         [DataMember] public string CalibratedAtUtc { get; set; }
+        // 各步骤完成标记：区分"未标定"与"标定值恰好为 0"(与引擎 CalibrationEngine.Models.CalibrationConfig 对齐)
+        [DataMember] public bool HasIntrinsics { get; set; }
+        [DataMember] public bool HasMounting { get; set; }
+        [DataMember] public bool HasHeading { get; set; }
 
         public void Save(string filePath)
         {

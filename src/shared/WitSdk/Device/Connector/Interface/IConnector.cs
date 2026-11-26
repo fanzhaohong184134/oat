@@ -37,9 +37,12 @@ namespace Wit.SDK.Modular.Sensor.Modular.Connector.Interface
         public object OnSendDataLockObj = new object();
 
         /// <summary>
-        /// 接收数据队列
+        /// 接收数据线程
         /// </summary>
         public Thread ReceiveThread;
+
+        /// <summary>收包线程是否继续运行。</summary>
+        private volatile bool _receiveRunning = true;
 
         /// <summary>
         /// 收数据的人
@@ -55,7 +58,19 @@ namespace Wit.SDK.Modular.Sensor.Modular.Connector.Interface
         /// 构造
         /// </summary>
         public IConnector() {
-            ReceiveThread =  new Thread(HandleReceiveThread) { IsBackground = true };
+            EnsureReceiveThread();
+        }
+
+        /// <summary>
+        /// 确保收包线程在运行（关闭后重新打开时可恢复）。
+        /// </summary>
+        protected void EnsureReceiveThread()
+        {
+            if (ReceiveThread != null && ReceiveThread.IsAlive)
+                return;
+
+            _receiveRunning = true;
+            ReceiveThread = new Thread(HandleReceiveThread) { IsBackground = true };
             ReceiveThread.Start();
         }
 
@@ -64,9 +79,15 @@ namespace Wit.SDK.Modular.Sensor.Modular.Connector.Interface
         /// </summary>
         ~IConnector()
         {
-            if (ReceiveThread != null) { 
-                ReceiveThread.Abort();
+            _receiveRunning = false;
+            try
+            {
+                if (ReceiveThread != null && ReceiveThread.IsAlive)
+                {
+                    ReceiveThread.Join(500);
+                }
             }
+            catch { }
         }
 
         /// <summary>
@@ -155,7 +176,7 @@ namespace Wit.SDK.Modular.Sensor.Modular.Connector.Interface
         /// </summary>
         private void HandleReceiveThread()
         {
-            while (true) {
+            while (_receiveRunning) {
                 Thread.Sleep(1);
                 while (ReceiveQueue.Count > 0) {
                     byte[] data = null;
@@ -166,6 +187,36 @@ namespace Wit.SDK.Modular.Sensor.Modular.Connector.Interface
                         dataReceived.OnDataReceived(data);
                     }
                 }
+            }
+        }
+
+        /// <summary>
+        /// 停止收包线程并清理监听者。
+        /// </summary>
+        public virtual void Dispose()
+        {
+            _receiveRunning = false;
+
+            lock (receiveListenerList)
+            {
+                receiveListenerList.Clear();
+            }
+            lock (sendDataInterfaceList)
+            {
+                sendDataInterfaceList.Clear();
+            }
+
+            try
+            {
+                if (ReceiveThread != null && ReceiveThread.IsAlive)
+                {
+                    ReceiveThread.Join(1000);
+                }
+            }
+            catch { }
+            finally
+            {
+                ReceiveThread = null;
             }
         }
 

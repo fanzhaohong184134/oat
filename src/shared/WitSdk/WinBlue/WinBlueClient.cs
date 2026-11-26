@@ -47,6 +47,18 @@ namespace Wit.Bluetooth.WinBlue
         // 配置
         private WinBleOption Config;
 
+        /// <summary>是否已释放（释放后不再重试、不再回调）。</summary>
+        private volatile bool _disposed;
+
+        /// <summary>特征获取失败时的最大重试次数（原来是无界递归）。</summary>
+        private const int MaxRetryCount = 20;
+
+        /// <summary>重试退避间隔(ms)。</summary>
+        private const int RetryDelayMs = 100;
+
+        /// <summary>当前连续重试次数。</summary>
+        private int _retryCount;
+
         // 特性通知类型通知启用
         private const GattClientCharacteristicConfigurationDescriptorValue CHARACTERISTIC_NOTIFICATION_TYPE =
             GattClientCharacteristicConfigurationDescriptorValue.Notify;
@@ -129,6 +141,7 @@ namespace Wit.Bluetooth.WinBlue
         public void GetCurrentWriteCharacteristic()
         {
             if (CurrentService == null) return;
+            if (_disposed) return;
             Guid guid = new Guid(Config.WriteGuid);
 
             CurrentService.GetCharacteristicsForUuidAsync(guid).Completed = (asyncInfo, asyncStatus) =>
@@ -142,8 +155,8 @@ namespace Wit.Bluetooth.WinBlue
                     }
                     else
                     {
-                        Thread.Sleep(10);
-                        GetCurrentWriteCharacteristic();
+                        // 设备可能尚未就绪：有限次重试（原来是无界递归，设备不在附近时自旋不退）
+                        ScheduleRetry(GetCurrentWriteCharacteristic, "write");
                     }
                 }
             };
@@ -155,6 +168,7 @@ namespace Wit.Bluetooth.WinBlue
         public void GetCurrentNotifyCharacteristic()
         {
             if (CurrentService == null) return;
+            if (_disposed) return;
             Guid guid = new Guid(Config.NotifyGuid);
             CurrentService.GetCharacteristicsForUuidAsync(guid).Completed = (asyncInfo, asyncStatus) =>
             {
@@ -171,11 +185,33 @@ namespace Wit.Bluetooth.WinBlue
                     else
                     {
                         OnReceive?.Invoke(BluetoothEvent.Connecting, Config.Mac);
-                        Thread.Sleep(10);
-                        GetCurrentNotifyCharacteristic();
+                        ScheduleRetry(GetCurrentNotifyCharacteristic, "notify");
                     }
                 }
             };
+        }
+
+        /// <summary>
+        /// 有限次重试：超过上限或已释放则放弃，避免无界递归导致进程无法退出。
+        /// </summary>
+        private void ScheduleRetry(Action action, string tag)
+        {
+            if (_disposed) return;
+            if (_retryCount >= MaxRetryCount)
+            {
+                Debug.WriteLine("[WinBlueClient] 特征 " + tag + " 重试次数已达上限，放弃。");
+                _retryCount = 0;
+                return;
+            }
+
+            _retryCount++;
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                // 退避，避免设备不可用时高频自旋
+                Thread.Sleep(RetryDelayMs);
+                if (_disposed) return;
+                action();
+            });
         }
 
         /// <summary>
@@ -198,6 +234,9 @@ namespace Wit.Bluetooth.WinBlue
         /// </summary>
         public void EnableNotifications(GattCharacteristic characteristic)
         {
+            if (characteristic == null) return;
+            if (_disposed) return;
+
             characteristic.WriteClientCharacteristicConfigurationDescriptorAsync(CHARACTERISTIC_NOTIFICATION_TYPE).Completed = (asyncInfo, asyncStatus) =>
             {
                 if (asyncStatus == AsyncStatus.Completed)
@@ -206,10 +245,9 @@ namespace Wit.Bluetooth.WinBlue
                     if (status == GattCommunicationStatus.Unreachable)
                     {
                         OnReceive?.Invoke(BluetoothEvent.Connecting, Config.Mac);
-                        if (CurrentNotifyCharacteristic != null)
-                        {
-                            EnableNotifications(CurrentNotifyCharacteristic);
-                        }
+                        // 有限次重试（原来是无界递归自旋）
+                        ScheduleRetry(() => EnableNotifications(CurrentNotifyCharacteristic), "notify-enable");
+                        return;
                     }
                     OnReceive?.Invoke(BluetoothEvent.Connecting, Config.Mac);
                 }
@@ -235,6 +273,16 @@ namespace Wit.Bluetooth.WinBlue
         public void Disconnect()
         {
             IsConnect = false;
+
+            // 停止通知订阅，避免释放后仍有回调进入
+            try
+            {
+                if (CurrentNotifyCharacteristic != null)
+                {
+                    CurrentNotifyCharacteristic.ValueChanged -= Characteristic_ValueChanged;
+                }
+            }
+            catch { }
         }
 
         /// <summary>
@@ -242,12 +290,19 @@ namespace Wit.Bluetooth.WinBlue
         /// </summary>
         public void Dispose()
         {
+            if (_disposed) return;
+            _disposed = true;
             IsConnect = false;
 
             if (CurrentNotifyCharacteristic != null)
             {
-                CurrentNotifyCharacteristic.ValueChanged -= Characteristic_ValueChanged;
+                try { CurrentNotifyCharacteristic.ValueChanged -= Characteristic_ValueChanged; } catch { }
                 CurrentNotifyCharacteristic = null;
+            }
+
+            if (BluetoothDevice != null)
+            {
+                try { BluetoothDevice.ConnectionStatusChanged -= CurrentDevice_ConnectionStatusChanged; } catch { }
             }
 
             CurrentService?.Dispose();

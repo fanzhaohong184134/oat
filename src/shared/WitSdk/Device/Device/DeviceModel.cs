@@ -164,6 +164,8 @@ namespace Wit.SDK.Modular.Sensor.Device
                 Connector.LogoutReceivedObj(this);
                 //关闭连接
                 Connector.Close();
+                //释放连接器（停止收包线程、清理监听者，避免句柄/线程残留）
+                try { Connector.Dispose(); } catch { }
 
             }
 

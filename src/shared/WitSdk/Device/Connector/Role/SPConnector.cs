@@ -54,6 +54,10 @@ namespace Wit.SDK.Modular.Sensor.Modular.Connector.Role
         public override void Open()
         {
             CheckConfig();
+
+            // 关闭后重开：恢复收包线程
+            EnsureReceiveThread();
+
             //检查状态
             if (ConnectStatus != ConnectStatus.Closed)
             {

@@ -79,6 +79,9 @@ namespace Wit.SDK.Modular.Sensor.Modular.Connector.Role
         /// </summary>
         public override void Open()
         {
+            // 关闭后重开：恢复收包线程
+            EnsureReceiveThread();
+
             // 创建包含ip和端口号的网络节点对象；
             IPEndPoint endPoint = TcpServerConfig.IPEndPoint;
 
