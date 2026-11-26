@@ -37,9 +37,10 @@ namespace CalibrationEngine
             }
             if (inp.ReprojRms >= 0 && inp.ReprojRms > inp.RmsLimitPx)
             {
-                o.Passed = false; o.Message = string.Format("重投影 RMS {0:F3} px 超阈 {1:F3} px。", inp.ReprojRms, inp.RmsLimitPx); return o;
+                o.Passed = false; o.Message = string.Format("重投影 RMS {0:F3} px 超阈 {1:F3} px。", inp.ReprojRms, inp.RmsLimitPx); o.RmsLimitPx = inp.RmsLimitPx; return o;
             }
             o.Passed = true;
+            o.RmsLimitPx = inp.RmsLimitPx;
             o.Message = inp.ReprojRms >= 0
                 ? string.Format("内参合格，RMS={0:F3} px。", inp.ReprojRms)
                 : "内参已接受(未提供 RMS)。";
@@ -69,6 +70,7 @@ namespace CalibrationEngine
             }
             o.DeltaPitch = mp; o.DeltaRoll = mr; o.MaxDeviationDeg = maxDev;
             o.SampleCount = inp.Samples.Count;
+            o.ToleranceDeg = inp.ToleranceDeg;
             o.Passed = maxDev <= inp.ToleranceDeg;
             o.Message = string.Format("δ_pitch={0:F4}°, δ_roll={1:F4}°, 最大偏差={2:F4}° ({3})",
                 mp, mr, maxDev, o.Passed ? "合格" : "超阈 " + inp.ToleranceDeg.ToString("F3") + "°");
@@ -106,9 +108,17 @@ namespace CalibrationEngine
             }
             o.PsiOffsetDeg = NormDeg(mean);
             o.ResidualDeg = maxRes;
-            o.Passed = maxRes <= inp.ToleranceDeg;
-            o.Message = string.Format("ψ_offset={0:F4}°, 最大残差={1:F4}° ({2}), 方位数={3}",
-                o.PsiOffsetDeg, maxRes, o.Passed ? "合格" : "超阈", inp.Samples.Count);
+            o.AzimuthCount = inp.Samples.Count;
+            o.ToleranceDeg = inp.ToleranceDeg;
+            o.AzimuthCountMin = inp.AzimuthCountMin;
+            // 判据：最大残差 ≤ 阈值 且 方位数 ≥ AzimuthCountMin（T14：方位数硬校验）
+            o.Passed = maxRes <= inp.ToleranceDeg && inp.Samples.Count >= inp.AzimuthCountMin;
+            o.Message = string.Format("ψ_offset={0:F4}°, 最大残差={1:F4}° ({2}), 方位数={3}{4}",
+                o.PsiOffsetDeg, maxRes,
+                maxRes > inp.ToleranceDeg ? "残差超阈 " + inp.ToleranceDeg.ToString("F3") + "°"
+                    : (o.Passed ? "合格" : "方位数不足(最少 " + inp.AzimuthCountMin + ")"),
+                inp.Samples.Count,
+                o.Passed ? "" : " ✖");
             return o;
         }
 
@@ -191,6 +201,11 @@ namespace CalibrationEngine
             o.MaxAbsDev_mm = absDevMax;
             o.MeanAbsDev_mm = truthCount > 0 ? absDevSum / truthCount : 0;
             o.AbsDevLimit_mm = inp.AbsDevLimit_mm;
+            // 阈值回显（§6.2：报告判据列显示当次实际使用的阈值）
+            o.SigmaRotLimit_mm = inp.SigmaRotLimit_mm;
+            o.ClosureLimit_mm = inp.ClosureLimit_mm;
+            o.ClosureMeanLimit_mm = inp.ClosureMeanLimit_mm;
+            o.PredictedErrRef_mm = inp.PredictedErrRef_mm;
             // 预测最终误差: 闭合均值与 δψ=1°×|offset| 主项 RSS
             double offMag = Math.Sqrt(cE * cE + cN * cN);
             double aHeading = offMag * Math.Sin(1.0 * Deg2Rad);
@@ -201,10 +216,11 @@ namespace CalibrationEngine
                        && o.ClosureMax_mm <= inp.ClosureLimit_mm
                        && o.ClosureMean_mm <= inp.ClosureMeanLimit_mm
                        && absOk;
-            o.Message = string.Format("σ_rot={0:F3}mm, 闭合max={1:F3}mm, 闭合均值={2:F3}mm, 预测={3:F3}mm{4} ({5})",
+            o.Message = string.Format("σ_rot={0:F3}mm(阈{4:F2}), 闭合max={1:F3}mm(阈{5:F2}), 闭合均值={2:F3}mm(阈{6:F2}), 预测={3:F3}mm(参考线{7:F2}){8} ({9})",
                 o.SigmaRot_mm, o.ClosureMax_mm, o.ClosureMean_mm, o.PredictedErr_mm,
+                inp.SigmaRotLimit_mm, inp.ClosureLimit_mm, inp.ClosureMeanLimit_mm, inp.PredictedErrRef_mm,
                 truthCount > 0
-                    ? string.Format(", 绝对偏差max={0:F3}mm/{1}工位(阈{2:F3})", o.MaxAbsDev_mm, truthCount, inp.AbsDevLimit_mm)
+                    ? string.Format(", 绝对偏差max={0:F3}mm/{1}工位(阈{2:F2})", o.MaxAbsDev_mm, truthCount, inp.AbsDevLimit_mm)
                     : "",
                 o.Passed ? "放行" : "未通过");
             return o;

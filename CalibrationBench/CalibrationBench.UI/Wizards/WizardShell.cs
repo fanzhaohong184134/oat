@@ -189,6 +189,29 @@ namespace CalibrationBench.UI.Wizards
             return new AcquisitionSettings();
         }
 
+        /// <summary>加载生效约束指标(§6.2；损坏弹窗、缺失用默认)。</summary>
+        protected Acquisition.CalibrationThresholds Thresholds()
+        {
+            try { return ConfigLoader.LoadThresholds(ConfigPathOf()); }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, ex.Message + "\r\n\r\n将按规范默认值执行。", "约束指标文件异常",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return new Acquisition.CalibrationThresholds();
+            }
+        }
+
+        /// <summary>『当前生效阈值』只读文本(§6.2.3：向导步骤1 显示 + 修改入口指引)。</summary>
+        protected string ThresholdsText()
+        {
+            var t = Thresholds();
+            return "当前生效阈值：0A RMS≤" + t.RmsLimitPx.ToString("F2") + "px | 0B≤" + t.ToleranceDegB.ToString("F2")
+                + "° | 0C≤" + t.ToleranceDegC.ToString("F2") + "°/≥" + t.AzimuthCountMin + "方位 | 0D σ≤"
+                + t.SigmaRotLimit_mm.ToString("F2") + "/闭合≤" + t.ClosureLimit_mm.ToString("F2") + "/"
+                + t.ClosureMeanLimit_mm.ToString("F2") + "mm | R=" + t.FinalAccuracyReq_mm.ToString("F1") + "mm\r\n"
+                + "(经主界面『约束指标…』修改；文件: " + ConfigLoader.ThresholdsPathFor(ConfigPathOf()) + ")";
+        }
+
         protected static string AcqDir(string deviceRoot)
         {
             string dir = Path.Combine(string.IsNullOrEmpty(deviceRoot) ? AppDomain.CurrentDomain.BaseDirectory : deviceRoot, "acquired");

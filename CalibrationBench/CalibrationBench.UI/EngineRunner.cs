@@ -10,6 +10,9 @@ namespace CalibrationBench.UI
     {
         public string EnginePath { get; set; }
 
+        /// <summary>约束指标文件路径(§6.2)；非空时所有引擎调用带 --thresholds(含 REPORT——报告判据列需显示实际阈值)。</summary>
+        public string ThresholdsPath { get; set; }
+
         public EngineRunner(string enginePath) { EnginePath = enginePath; }
 
         public sealed class RunResult
@@ -93,6 +96,7 @@ namespace CalibrationBench.UI
             if (!string.IsNullOrEmpty(deviceRoot)) sb.Append(" --device-root ").Append(Q(deviceRoot));
             if (!string.IsNullOrEmpty(deviceId)) sb.Append(" --device-id ").Append(Q(deviceId));
             if (!string.IsNullOrEmpty(reportPath)) sb.Append(" --report ").Append(Q(reportPath));
+            if (!string.IsNullOrEmpty(ThresholdsPath)) sb.Append(" --thresholds ").Append(Q(ThresholdsPath)); // §6.2
             if (noConfig) sb.Append(" --no-config true");
 
             var psi = new ProcessStartInfo
@@ -130,6 +134,7 @@ namespace CalibrationBench.UI
             if (!string.IsNullOrEmpty(configPath)) sb.Append(" --config ").Append(Q(configPath));
             if (!string.IsNullOrEmpty(deviceRoot)) sb.Append(" --device-root ").Append(Q(deviceRoot));
             if (!string.IsNullOrEmpty(deviceId)) sb.Append(" --device-id ").Append(Q(deviceId));
+            if (!string.IsNullOrEmpty(ThresholdsPath)) sb.Append(" --thresholds ").Append(Q(ThresholdsPath)); // §6.2：报告判据列需显示实际阈值
 
             var psi = new ProcessStartInfo
             {

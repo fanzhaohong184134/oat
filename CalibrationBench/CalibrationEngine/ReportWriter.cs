@@ -27,10 +27,29 @@ namespace CalibrationEngine
         {
             var ci = CultureInfo.InvariantCulture;
             var sb = new StringBuilder();
+            // 判据列显示当次实际阈值(§6.2)：sup 为空时退回规范默认
+            double rmsLim = sup == null ? 0.5 : sup.RmsLimitPx;
+            double tolB = sup == null ? 0.05 : sup.ToleranceDegB;
+            double tolC = sup == null ? 0.1 : sup.ToleranceDegC;
+            int azMin = sup == null ? 8 : sup.AzimuthCountMin;
+            // Mark 判据与引擎同源同符号(≤ 含边界，§6.1 口径)
+            bool okRms = sup != null && sup.ReprojRms >= 0 && sup.ReprojRms <= rmsLim;
+            bool okB = sup != null && sup.MaxDeviationDeg >= 0 && sup.MaxDeviationDeg <= tolB;
+            bool okC = sup != null && sup.HeadingResidualDeg >= 0
+                       && sup.HeadingResidualDeg <= tolC && sup.AzimuthCount >= azMin;
             string Mark(bool ok) => ok ? "✓ 合格" : "✗ 不合格";
             string Blank(string s) => string.IsNullOrEmpty(s) ? "________" : s;
             // 证书优先取 config(复检从 calibration_config.json 追溯)，缺失再退回 supplement
             string Cert(string cfgVal, string supVal) => !string.IsNullOrEmpty(cfgVal) ? cfgVal : (supVal ?? "");
+            // 证书过期标注(T14：报告正文体现"引用当期有效证书")
+            string CertMark(string expiry)
+            {
+                if (string.IsNullOrEmpty(expiry)) return "";
+                DateTime dt;
+                if (DateTime.TryParse(expiry, out dt) && dt.Date < DateTime.Today)
+                    return string.Format(ci, "（已过期 {0}，建议送检）", expiry);
+                return "";
+            }
 
             sb.AppendLine("# 数字对中仪 — 出厂校准报告");
             sb.AppendLine();
@@ -58,18 +77,22 @@ namespace CalibrationEngine
             sb.AppendLine();
             sb.AppendLine("| 台基准 | 证书号 | 有效期至 |");
             sb.AppendLine("|--------|--------|----------|");
-            sb.AppendLine(string.Format(ci, "| 靶标板几何（格距/平整） | {0} | {1} |",
+            sb.AppendLine(string.Format(ci, "| 靶标板几何（格距/平整） | {0} | {1}{2} |",
                 Blank(Cert(cfg.TargetBoardCertNo, sup == null ? null : sup.TargetBoardCertNo)),
-                Blank(Cert(cfg.TargetBoardCertExpiry, sup == null ? null : sup.TargetBoardCertExpiry))));
-            sb.AppendLine(string.Format(ci, "| 板真方位 α_board | {0} | {1} |",
+                Blank(Cert(cfg.TargetBoardCertExpiry, sup == null ? null : sup.TargetBoardCertExpiry)),
+                CertMark(Cert(cfg.TargetBoardCertExpiry, sup == null ? null : sup.TargetBoardCertExpiry))));
+            sb.AppendLine(string.Format(ci, "| 板真方位 α_board | {0} | {1}{2} |",
                 Blank(Cert(cfg.AlphaBoardCertNo, sup == null ? null : sup.AlphaBoardCertNo)),
-                Blank(Cert(cfg.AlphaBoardCertExpiry, sup == null ? null : sup.AlphaBoardCertExpiry))));
-            sb.AppendLine(string.Format(ci, "| 激光测距 H | {0} | {1} |",
+                Blank(Cert(cfg.AlphaBoardCertExpiry, sup == null ? null : sup.AlphaBoardCertExpiry)),
+                CertMark(Cert(cfg.AlphaBoardCertExpiry, sup == null ? null : sup.AlphaBoardCertExpiry))));
+            sb.AppendLine(string.Format(ci, "| 激光测距 H | {0} | {1}{2} |",
                 Blank(Cert(cfg.LaserHeightCertNo, sup == null ? null : sup.LaserHeightCertNo)),
-                Blank(Cert(cfg.LaserHeightCertExpiry, sup == null ? null : sup.LaserHeightCertExpiry))));
-            sb.AppendLine(string.Format(ci, "| 电子水平仪 / 温度记录仪 | {0} | {1} |",
+                Blank(Cert(cfg.LaserHeightCertExpiry, sup == null ? null : sup.LaserHeightCertExpiry)),
+                CertMark(Cert(cfg.LaserHeightCertExpiry, sup == null ? null : sup.LaserHeightCertExpiry))));
+            sb.AppendLine(string.Format(ci, "| 电子水平仪 / 温度记录仪 | {0} | {1}{2} |",
                 Blank(Cert(cfg.LevelMeterCertNo, sup == null ? null : sup.LevelMeterCertNo)),
-                Blank(Cert(cfg.LevelMeterCertExpiry, sup == null ? null : sup.LevelMeterCertExpiry))));
+                Blank(Cert(cfg.LevelMeterCertExpiry, sup == null ? null : sup.LevelMeterCertExpiry)),
+                CertMark(Cert(cfg.LevelMeterCertExpiry, sup == null ? null : sup.LevelMeterCertExpiry))));
             sb.AppendLine();
 
             // ── 3. Step 0A 相机内参 ──
@@ -85,12 +108,12 @@ namespace CalibrationEngine
             sb.AppendLine(string.Format(ci, "| 图像宽×高 | {0} × {1} | — | — |", cfg.ImageWidth, cfg.ImageHeight));
             if (sup != null && sup.ReprojRms >= 0)
             {
-                sb.AppendLine(string.Format(ci, "| 重投影 RMS | {0:F4} px | <{1:F1} px | {2} |",
-                    sup.ReprojRms, sup.RmsLimitPx, Mark(sup.ReprojRms < sup.RmsLimitPx)));
+                sb.AppendLine(string.Format(ci, "| 重投影 RMS | {0:F4} px | ≤{1:F2} px | {2} |",
+                    sup.ReprojRms, rmsLim, Mark(okRms)));
             }
             else
             {
-                sb.AppendLine(string.Format(ci, "| 重投影 RMS | (未提供) | <{0:F1} px | ⚠ 待补 |", sup == null ? 0.5 : sup.RmsLimitPx));
+                sb.AppendLine(string.Format(ci, "| 重投影 RMS | (未提供) | ≤{0:F2} px | ⚠ 待补 |", rmsLim));
             }
             sb.AppendLine();
 
@@ -99,16 +122,16 @@ namespace CalibrationEngine
             sb.AppendLine();
             sb.AppendLine("| 参数 | 值 | 判据 | 结果 |");
             sb.AppendLine("|------|----|------|------|");
-            sb.AppendLine(string.Format(ci, "| δ_pitch | {0:F4}° | 各次偏差 ≤{1:F2}° | — |", cfg.DeltaPitch, sup == null ? 0.05 : sup.ToleranceDegB));
-            sb.AppendLine(string.Format(ci, "| δ_roll | {0:F4}° | 各次偏差 ≤{1:F2}° | — |", cfg.DeltaRoll, sup == null ? 0.05 : sup.ToleranceDegB));
+            sb.AppendLine(string.Format(ci, "| δ_pitch | {0:F4}° | 各次偏差 ≤{1:F2}° | — |", cfg.DeltaPitch, tolB));
+            sb.AppendLine(string.Format(ci, "| δ_roll | {0:F4}° | 各次偏差 ≤{1:F2}° | — |", cfg.DeltaRoll, tolB));
             if (sup != null && sup.MaxDeviationDeg >= 0)
             {
                 sb.AppendLine(string.Format(ci, "| 最大偏差 | {0:F4}° | ≤{1:F2}° | {2} |",
-                    sup.MaxDeviationDeg, sup.ToleranceDegB, Mark(sup.MaxDeviationDeg <= sup.ToleranceDegB)));
+                    sup.MaxDeviationDeg, tolB, Mark(okB)));
             }
             else
             {
-                sb.AppendLine(string.Format(ci, "| 最大偏差 | (未提供) | ≤{0:F2}° | ⚠ 待补 |", sup == null ? 0.05 : sup.ToleranceDegB));
+                sb.AppendLine(string.Format(ci, "| 最大偏差 | (未提供) | ≤{0:F2}° | ⚠ 待补 |", tolB));
             }
             sb.AppendLine();
             sb.AppendLine("> 约定：δ_pitch = 光轴朝**图像右 (X_cam)** 倾的偏置（配 IMU AngleY）；δ_roll = 光轴朝**图像下 (Y_cam)** 倾的偏置（配 IMU AngleX）。");
@@ -121,16 +144,15 @@ namespace CalibrationEngine
             sb.AppendLine("|------|----|------|------|");
             sb.AppendLine(string.Format(ci, "| α_board（板真方位） | {0:F2}° | — | — |", cfg.AlphaBoard));
             sb.AppendLine(string.Format(ci, "| 磁偏角 D（出厂标称） | {0:F4}° | 东偏为正 | — |", cfg.MagneticDeclination));
-            sb.AppendLine(string.Format(ci, "| ψ_offset | {0:F4}° | 残差 <{1:F1}° | — |", cfg.PsiOffset, sup == null ? 0.1 : sup.ToleranceDegC));
+            sb.AppendLine(string.Format(ci, "| ψ_offset | {0:F4}° | 残差 ≤{1:F2}° | — |", cfg.PsiOffset, tolC));
             if (sup != null && sup.HeadingResidualDeg >= 0)
             {
-                sb.AppendLine(string.Format(ci, "| 方位数 / 残差 | {0} / {1:F4}° | ≥3 / <{2:F1}° | {3} |",
-                    sup.AzimuthCount, sup.HeadingResidualDeg, sup.ToleranceDegC,
-                    Mark(sup.AzimuthCount >= 3 && sup.HeadingResidualDeg < sup.ToleranceDegC)));
+                sb.AppendLine(string.Format(ci, "| 方位数 / 残差 | {0} / {1:F4}° | ≥{2} / ≤{3:F2}° | {4} |",
+                    sup.AzimuthCount, sup.HeadingResidualDeg, azMin, tolC, Mark(okC)));
             }
             else
             {
-                sb.AppendLine(string.Format(ci, "| 方位数 / 残差 | (未提供) | ≥3 / <{0:F1}° | ⚠ 待补 |", sup == null ? 0.1 : sup.ToleranceDegC));
+                sb.AppendLine(string.Format(ci, "| 方位数 / 残差 | (未提供) | ≥{0} / ≤{1:F2}° | ⚠ 待补 |", azMin, tolC));
             }
             sb.AppendLine();
             sb.AppendLine("> ψ_offset = h − (AngleZ + D)，h = 相机 X_cam(图像右)相对真北的方位角。它是**复合量**（不是单纯的 IMU 零位偏差）：磁力计剩磁/融合零偏 + 相机-IMU yaw 失配（0B 只标 pitch/roll）+ 磁北修正残差。");
@@ -143,16 +165,28 @@ namespace CalibrationEngine
             sb.AppendLine("|------|----|------|------|");
             if (d != null)
             {
-                sb.AppendLine(string.Format(ci, "| 旋转一致性 σ_rot | {0:F3} mm | <0.3 mm | {1} |", d.SigmaRot_mm, Mark(d.SigmaRot_mm < 0.3)));
-                sb.AppendLine(string.Format(ci, "| 闭合偏差 max / 均值 | {0:F3} / {1:F3} mm | <0.5 / <0.3 mm | {2} |",
-                    d.ClosureMax_mm, d.ClosureMean_mm, Mark(d.ClosureMax_mm < 0.5 && d.ClosureMean_mm < 0.3)));
-                sb.AppendLine(string.Format(ci, "| 预测最终误差 | {0:F3} mm | <1 mm | {1} |", d.PredictedErr_mm, Mark(d.PredictedErr_mm < 1.0)));
+                // 0D 阈值以本次 0D 输出回显为准(无回显时退 supplement/默认，§6.2)
+                double sigLim = d.SigmaRotLimit_mm > 0 ? d.SigmaRotLimit_mm : (sup == null ? 0.3 : 0.3);
+                double cloLim = d.ClosureLimit_mm > 0 ? d.ClosureLimit_mm : 0.5;
+                double cloMeanLim = d.ClosureMeanLimit_mm > 0 ? d.ClosureMeanLimit_mm : 0.3;
+                double predRef = d.PredictedErrRef_mm > 0 ? d.PredictedErrRef_mm
+                    : (sup != null ? sup.FinalAccuracyReq_mm : 1.0);
+                sb.AppendLine(string.Format(ci, "| 旋转一致性 σ_rot | {0:F3} mm | ≤{1:F2} mm | {2} |",
+                    d.SigmaRot_mm, sigLim, Mark(d.SigmaRot_mm <= sigLim)));
+                sb.AppendLine(string.Format(ci, "| 闭合偏差 max / 均值 | {0:F3} / {1:F3} mm | ≤{2:F2} / ≤{3:F2} mm | {4} |",
+                    d.ClosureMax_mm, d.ClosureMean_mm, cloLim, cloMeanLim,
+                    Mark(d.ClosureMax_mm <= cloLim && d.ClosureMean_mm <= cloMeanLim)));
+                // 预测误差：参考项(T14 方案 B 定案)——只标注「优于/劣于参考线」，不参与放行
+                sb.AppendLine(string.Format(ci,
+                    "| 预测最终误差 | {0:F3} mm | 参考线 ≤{1:F2} mm：{2}（参考项，含现场磁扰余量，**不参与放行**） | — |",
+                    d.PredictedErr_mm, predRef, d.PredictedErr_mm <= predRef ? "优于" : "劣于"));
                 if (d.ExternalTruthCount > 0)
                 {
-                    sb.AppendLine(string.Format(ci, "| 外部真值绝对偏差 max / 均值 | {0:F3} / {1:F3} mm | ≤{2:F1} mm | {3} |",
+                    sb.AppendLine(string.Format(ci, "| 外部真值绝对偏差 max / 均值 | {0:F3} / {1:F3} mm | ≤{2:F2} mm | {3} |",
                         d.MaxAbsDev_mm, d.MeanAbsDev_mm, d.AbsDevLimit_mm, Mark(d.MaxAbsDev_mm <= d.AbsDevLimit_mm)));
                 }
-                sb.AppendLine(string.Format(ci, "| **放行** | | 以上全通过 | **{0}** |", d.Passed ? "PASS ✓" : "FAIL ✗"));
+                sb.AppendLine(string.Format(ci, "| **放行** | | σ_rot、闭合偏差{0} 全通过 | **{1}** |",
+                    d.ExternalTruthCount > 0 ? "、外部真值绝对偏差" : "", d.Passed ? "PASS ✓" : "FAIL ✗"));
                 sb.AppendLine();
                 if (d.PerAzimuth != null && d.PerAzimuth.Count > 0)
                 {
@@ -188,12 +222,23 @@ namespace CalibrationEngine
             sb.AppendLine("产出 `calibration_config.json`（扁平结构，与 dsat 后处理一致）。");
             sb.AppendLine();
             bool okIntr = cfg.Fx > 0 && cfg.Fy > 0 && cfg.Cx > 0 && cfg.Cy > 0;
+            // T14 修正：第二项判定独立于内参(原误用 okIntr)——δ/ψ/D 已标定即打勾(以 Has* 标志优先)
+            bool okMountingHeading = (cfg.HasMounting && cfg.HasHeading)
+                || (Math.Abs(cfg.DeltaPitch) > 0 && Math.Abs(cfg.DeltaRoll) > 0
+                    && !string.IsNullOrEmpty(cfg.CalibratedAtUtc));
             sb.AppendLine(string.Format(ci, "- [{0}] 内参 Fx/Fy/Cx/Cy 顶层齐全", okIntr ? "x" : " "));
             sb.AppendLine(string.Format(ci, "- [{0}] δ_pitch/δ_roll、PsiOffset、MagneticDeclination 齐全",
-                okIntr ? "x" : " "));
+                okMountingHeading ? "x" : " "));
             sb.AppendLine(string.Format(ci, "- [{0}] HeightH=0（现场测量后由 dsat 导入面板录入）", cfg.HeightH <= 0 ? "x" : " "));
             sb.AppendLine(string.Format(ci, "- [{0}] GThreshold/OmegaThreshold/MinStableFrames 默认 0.005/0.3/3",
                 (Math.Abs(cfg.GThreshold - 0.005) < 1e-9 && Math.Abs(cfg.OmegaThreshold - 0.3) < 1e-9 && cfg.MinStableFrames == 3) ? "x" : " "));
+            // §6.2.4：判据阈值来源留痕
+            string overriddenNote = (sup != null && sup.Overridden != null && sup.Overridden.Count > 0)
+                ? "；覆盖项：" + string.Join("、", sup.Overridden.ToArray())
+                : "";
+            sb.AppendLine(string.Format(ci,
+                "- 判据阈值来源：calibration_thresholds.json（最终精度要求 R={0:F1} mm{1}）；未提供时用规范默认值。",
+                sup == null ? 1.0 : sup.FinalAccuracyReq_mm, overriddenNote));
             sb.AppendLine();
 
             // ── 8. 结论与签署 ──

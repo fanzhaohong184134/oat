@@ -121,7 +121,7 @@ namespace CalibrationBench.UI.Wizards
 
             // 步骤3：执行标定
             AddStep("执行标定",
-                "点击『执行标定』解算内参。RMS<0.5 px 为合格；姿态过平行会提示退化。",
+                "点击『执行标定』解算内参。RMS ≤ 生效阈值为合格(下方显示)；姿态过平行会提示退化。",
                 () =>
                 {
                     var pnl = new Panel { Dock = DockStyle.Fill };
@@ -132,12 +132,15 @@ namespace CalibrationBench.UI.Wizards
                         try
                         {
                             var s = _settings();
+                            var th = Thresholds();   // §6.2：RMS 阈值与引擎/主界面同源
                             if (_calib == null || _calib.ImageCount < 8) { txt.Text = "请先完成采集。"; return; }
                             _result = _calib.Calibrate();
                             txt.Text = _result.Ok
-                                ? string.Format("标定完成：{0} 图\r\nRMS = {1:F4} px (阈 0.5)\r\nfx={2:F2} fy={3:F2} cx={4:F2} cy={5:F2}\r\nk1={6:F5} k2={7:F5} p1={8:F6} p2={9:F6}\r\n\r\n{10}",
-                                    _result.ImageCount, _result.ReprojRms, _result.Intrinsics.Fx, _result.Intrinsics.Fy,
-                                    _result.Intrinsics.Cx, _result.Intrinsics.Cy, _result.Intrinsics.K1, _result.Intrinsics.K2,
+                                ? string.Format("标定完成：{0} 图\r\nRMS = {1:F4} px (阈 {2:F2})\r\nfx={3:F2} fy={4:F2} cx={5:F2} cy={6:F2}\r\nk1={7:F5} k2={8:F5} p1={9:F6} p2={10:F6}\r\n\r\n{11}",
+                                    _result.ImageCount, _result.ReprojRms, th.RmsLimitPx,
+                                    _result.Intrinsics.Fx, _result.Intrinsics.Fy,
+                                    _result.Intrinsics.Cx, _result.Intrinsics.Cy,
+                                    _result.Intrinsics.K1, _result.Intrinsics.K2,
                                     _result.Intrinsics.P1, _result.Intrinsics.P2, _result.Diagnostics ?? "")
                                 : "标定失败: " + _result.Message;
                         }
@@ -146,11 +149,15 @@ namespace CalibrationBench.UI.Wizards
                     pnl.Controls.AddRange(new Control[] { bRun, txt });
                     return pnl;
                 },
-                v => (_result != null && _result.Ok && _result.ReprojRms < 0.5)
-                    ? null
-                    : (_result != null && _result.Ok
-                        ? string.Format("RMS={0:F4} px ≥ 0.5 px，未达合格线。建议按配比重采(正对3+倾斜9+面内旋转3)。", _result.ReprojRms)
-                        : "标定未完成或失败：请回到上一步重采并重新标定。"));
+                v =>
+                {
+                    var th = Thresholds();   // T14：符号统一 ≤，阈值同源(不再 UI 私设第二道门)
+                    return (_result != null && _result.Ok && _result.ReprojRms <= th.RmsLimitPx)
+                        ? null
+                        : (_result != null && _result.Ok
+                            ? string.Format("RMS={0:F4} px > 阈 {1:F2} px，未达合格线。建议按配比重采(正对3+倾斜9+面内旋转3)。", _result.ReprojRms, th.RmsLimitPx)
+                            : "标定未完成或失败：请回到上一步重采并重新标定。");
+                });
 
             // 步骤4：结果确认 + 写 config(T4: RunNoConfig → 用户确认 → ApplyConfig)
             AddStep("结果确认并写入",
@@ -160,10 +167,11 @@ namespace CalibrationBench.UI.Wizards
                     var pnl = new Panel { Dock = DockStyle.Fill };
                     var txt = new TextBox { Left = 16, Top = 16, Width = 640, Height = 220, Multiline = true, ReadOnly = true };
                     txt.Text = _result == null ? "" : string.Format(
-                        "fx = {0:F3} px\r\nfy = {1:F3} px\r\ncx = {2:F2} px\r\ncy = {3:F2} px\r\nk1={4:F5}  k2={5:F5}\r\np1={6:F6}  p2={7:F6}\r\n图像: {8} × {9}\r\n重投影 RMS = {10:F4} px   [合格线 0.5]\r\n图像数 = {11}",
+                        "fx = {0:F3} px\r\nfy = {1:F3} px\r\ncx = {2:F2} px\r\ncy = {3:F2} px\r\nk1={4:F5}  k2={5:F5}\r\np1={6:F6}  p2={7:F6}\r\n图像: {8} × {9}\r\n重投影 RMS = {10:F4} px   [合格线 ≤{11:F2}]\r\n图像数 = {12}",
                         _result.Intrinsics.Fx, _result.Intrinsics.Fy, _result.Intrinsics.Cx, _result.Intrinsics.Cy,
                         _result.Intrinsics.K1, _result.Intrinsics.K2, _result.Intrinsics.P1, _result.Intrinsics.P2,
-                        _result.Intrinsics.ImageWidth, _result.Intrinsics.ImageHeight, _result.ReprojRms, _result.ImageCount);
+                        _result.Intrinsics.ImageWidth, _result.Intrinsics.ImageHeight, _result.ReprojRms,
+                        Thresholds().RmsLimitPx, _result.ImageCount);
                     pnl.Controls.Add(txt);
                     return pnl;
                 },
@@ -177,7 +185,7 @@ namespace CalibrationBench.UI.Wizards
                         var s = _settings();
                         string dir = Path.Combine(_deviceRoot(), "acquired");
                         Directory.CreateDirectory(dir);
-                        var input = IntrinsicsCalibration.ToInput(s.DeviceId, _result, 0.5);
+                        var input = IntrinsicsCalibration.ToInput(s.DeviceId, _result, Thresholds().RmsLimitPx); // §6.2 阈值同源
                         _inputPath = Path.Combine(dir, "0A_input.json");
                         IntrinsicsCalibration.Save(dir, input);
 
@@ -225,8 +233,9 @@ namespace CalibrationBench.UI.Wizards
         {
             // 步骤1：前置条件(交互提示缺失项)
             AddStep("前置条件检查",
-                "0B 需要 0A 内参(真实数据源)。缺失项如下，请先完成。",
-                () => new TextBox { Dock = DockStyle.Top, Multiline = true, ReadOnly = true, Height = 120, Text = MissingText("0B") },
+                "0B 需要 0A 内参(真实数据源)。缺失项如下，请先完成。当前生效判据见下方。",
+                () => new TextBox { Dock = DockStyle.Top, Multiline = true, ReadOnly = true, Height = 160,
+                    Text = MissingText("0B") + "\r\n\r\n" + ThresholdsText() },   // §6.2.3：显示当前生效阈值
                 v =>
                 {
                     var miss = ListMissing("0B");
@@ -268,19 +277,31 @@ namespace CalibrationBench.UI.Wizards
                             bGo.Enabled = false;
                             txt.Text = "采集中，请保持静止 ...";
                             var s = _settings();
+                            var th = Thresholds();   // §6.2：0B 阈值同源
                             // 场景由主界面工厂构造(含依赖检查与内参加载)；模拟源 SimulatedBench 同时实现 IRotaryStage
                             var sc = _sceneFactory(null);
-                            var stage = sc as Acquisition.IRotaryStage ?? new SimulatedBench(s);
-                            Directory.CreateDirectory(Path.Combine(AcqDir(_deviceRoot()), "output"));
-                            var orch = new AcquisitionOrchestrator(stage, sc, m => txt.AppendText(m + Environment.NewLine));
-                            _inputPath = orch.AcquireMounting(s, AcqDir(_deviceRoot()));
+                            var stage = sc as Acquisition.IRotaryStage;
+                            try
+                            {
+                                Directory.CreateDirectory(Path.Combine(AcqDir(_deviceRoot()), "output"));
+                                var orch = new AcquisitionOrchestrator(stage, sc, m => txt.AppendText(m + Environment.NewLine));
+                                _inputPath = orch.AcquireMounting(s, AcqDir(_deviceRoot()), th);
 
-                            var runner = _runner();
-                            _outputPath = Path.Combine(AcqDir(_deviceRoot()), "output", "0B_output.json");
-                            var run = runner.RunNoConfig("0B", _inputPath, _outputPath, _deviceRoot(), s.DeviceId);
-                            txt.AppendText(run.StdOut + Environment.NewLine);
-                            if (run.ExitCode != 0) txt.AppendText(run.StdErr + Environment.NewLine);
-                            txt.AppendText(run.Passed ? "\r\n✔ 判据通过，可进入下一步确认写入。" : "\r\n✖ 判据未通过，请回到步骤2 调整后重采。");
+                                var runner = _runner();
+                                _outputPath = Path.Combine(AcqDir(_deviceRoot()), "output", "0B_output.json");
+                                var run = runner.RunNoConfig("0B", _inputPath, _outputPath, _deviceRoot(), s.DeviceId);
+                                txt.AppendText(run.StdOut + Environment.NewLine);
+                                if (run.ExitCode != 0) txt.AppendText(run.StdErr + Environment.NewLine);
+                                txt.AppendText(run.Passed ? "\r\n✔ 判据通过，可进入下一步确认写入。" : "\r\n✖ 判据未通过，请回到步骤2 调整后重采。");
+                            }
+                            finally
+                            {
+                                // T15：真实源相机/IMU 必须释放；stage 若独立实现 IDisposable 也一并释放
+                                var d = sc as IDisposable;
+                                if (d != null) d.Dispose();
+                                var ds = stage as IDisposable;
+                                if (ds != null && !ReferenceEquals(stage, sc)) ds.Dispose();
+                            }
                         }
                         catch (Exception ex) { txt.Text = "采集/解算异常:\r\n" + ex.Message; }
                         finally { bGo.Enabled = true; }
@@ -292,15 +313,16 @@ namespace CalibrationBench.UI.Wizards
 
             // 步骤4：结果确认 + 写 config
             AddStep("结果确认并写入",
-                "确认 δ 后写入 config。最大偏差 ≤0.05° 为合格(0.05°@H=0.5m ≈ 0.44mm)。",
+                "确认 δ 后写入 config。最大偏差 ≤ 生效阈值(见下)为合格(0.05°@H=0.5m ≈ 0.44mm)。",
                 () =>
                 {
                     var txt = new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical };
+                    var th = Thresholds();   // §6.2：显示实际阈值
                     try
                     {
                         var o = Acquisition.JsonUtil.Read<Acquisition.Step0BOutputMirror>(_outputPath);
-                        txt.Text = string.Format("δ_pitch = {0:F4}°\r\nδ_roll  = {1:F4}°\r\n最大偏差 = {2:F4}°  [阈 0.05°]\r\n样本数 = {3}\r\n\r\n{4}",
-                            o.DeltaPitch, o.DeltaRoll, o.MaxDeviationDeg, o.SampleCount, o.Message);
+                        txt.Text = string.Format("δ_pitch = {0:F4}°\r\nδ_roll  = {1:F4}°\r\n最大偏差 = {2:F4}°  [阈 ≤{3:F2}°]\r\n样本数 = {4}\r\n\r\n{5}",
+                            o.DeltaPitch, o.DeltaRoll, o.MaxDeviationDeg, th.ToleranceDegB, o.SampleCount, o.Message);
                     }
                     catch { txt.Text = "(输出读取失败，见上一步日志)"; }
                     return txt;
@@ -347,8 +369,9 @@ namespace CalibrationBench.UI.Wizards
         {
             // 步骤1：前置条件
             AddStep("前置条件检查",
-                "0C 需要 0A 内参 + 台基准量 α_board/D(真实数据源)。缺失项如下。",
-                () => new TextBox { Dock = DockStyle.Top, Multiline = true, ReadOnly = true, Height = 140, Text = MissingText("0C0D") },
+                "0C 需要 0A 内参 + 台基准量 α_board/D(真实数据源)。缺失项如下。当前生效判据见下方。",
+                () => new TextBox { Dock = DockStyle.Top, Multiline = true, ReadOnly = true, Height = 180,
+                    Text = MissingText("0C0D") + "\r\n\r\n" + ThresholdsText() },   // §6.2.3：显示当前生效阈值
                 v =>
                 {
                     var miss = ListMissing("0C0D");
@@ -386,14 +409,16 @@ namespace CalibrationBench.UI.Wizards
                 });
 
             // 步骤3：采集节奏
+            var th = Thresholds();   // §6.2：方位数下限从约束指标取(不再写死 8)
             AddStep("采集节奏",
-                "step-and-stare：逐方位「转到位→稳定→采N帧」。方位数≥8、每方位≥25帧(规范)。",
+                "step-and-stare：逐方位「转到位→稳定→采N帧」。方位数≥" + th.AzimuthCountMin + "(判据)、每方位≥25帧(规范)。",
                 () =>
                 {
                     var s = _settings();
+                    var t = Thresholds();
                     var pnl = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Padding = new Padding(12) };
-                    pnl.Controls.Add(new Label { Text = "方位数(≥8)", AutoSize = true }, 0, 0);
-                    var nudN = MakeNumeric(s.AzimuthCount, 3, 24, 0); pnl.Controls.Add(nudN, 1, 0);
+                    pnl.Controls.Add(new Label { Text = "方位数(≥" + t.AzimuthCountMin + ")", AutoSize = true }, 0, 0);
+                    var nudN = MakeNumeric(s.AzimuthCount, t.AzimuthCountMin, 24, 0); pnl.Controls.Add(nudN, 1, 0);
                     pnl.Controls.Add(new Label { Text = "每方位帧数(规范≥25)", AutoSize = true }, 0, 1);
                     var nudF = MakeNumeric(s.FramesPerAzimuth, 1, 200, 0); pnl.Controls.Add(nudF, 1, 1);
                     pnl.Controls.Add(new Label { Text = "每方位稳定秒(模拟源可短)", AutoSize = true }, 0, 2);
@@ -404,10 +429,11 @@ namespace CalibrationBench.UI.Wizards
                 v =>
                 {
                     var s = _settings();
+                    var t = Thresholds();
                     s.AzimuthCount = (int)_tmpN.Value;
                     s.FramesPerAzimuth = (int)_tmpF.Value;
                     s.SettleSeconds = (double)_tmpS.Value;
-                    if (s.AzimuthCount < 8) return "方位数至少 8(判据要求)。";
+                    if (s.AzimuthCount < t.AzimuthCountMin) return "方位数至少 " + t.AzimuthCountMin + "(判据要求)。";
                     if (s.AzimuthCount * s.AzimuthStepDeg % 360 > 0.01 && Math.Abs(s.AzimuthCount * s.AzimuthStepDeg - 360) > 0.01)
                         // 非整圈仅提示，不阻断
                         MessageBox.Show(this, "提示：方位数×间隔 不为整圈，B 类误差平均效果可能下降。", "提示",
@@ -429,11 +455,23 @@ namespace CalibrationBench.UI.Wizards
                         {
                             bGo.Enabled = false;
                             var s = _settings();
+                            var th4 = Thresholds();   // §6.2：0C/0D 输入阈值同源
                             var bench = _benchFactory();
-                            var orch = new AcquisitionOrchestrator(bench.Item1, bench.Item2, m => txt.AppendText(m + Environment.NewLine));
-                            string p0c, p0d;
-                            orch.AcquireRotation(s, AcqDir(_deviceRoot()), out p0c, out p0d);
-                            _input0C = p0c; _input0D = p0d;
+                            try
+                            {
+                                var orch = new AcquisitionOrchestrator(bench.Item1, bench.Item2, m => txt.AppendText(m + Environment.NewLine));
+                                string p0c, p0d;
+                                orch.AcquireRotation(s, AcqDir(_deviceRoot()), out p0c, out p0d, th4);
+                                _input0C = p0c; _input0D = p0d;
+                            }
+                            finally
+                            {
+                                // T15：真实源串口/相机/IMU 必须释放(模拟台同时实现两接口，只释放一次)
+                                var d = bench.Item2 as IDisposable;
+                                if (d != null) d.Dispose();
+                                var ds = bench.Item1 as IDisposable;
+                                if (ds != null && !ReferenceEquals(bench.Item1, bench.Item2)) ds.Dispose();
+                            }
 
                             var runner = _runner();
                             _output0C = Path.Combine(AcqDir(_deviceRoot()), "output", "0C_output.json");
@@ -456,11 +494,16 @@ namespace CalibrationBench.UI.Wizards
                 () =>
                 {
                     var txt = new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical };
+                    var t = Thresholds();   // §6.2：显示实际阈值
                     try
                     {
                         var o = Acquisition.JsonUtil.Read<Acquisition.Step0COutputMirror>(_output0C);
+                        double tolC = o.ToleranceDeg > 0 ? o.ToleranceDeg : t.ToleranceDegC;   // 优先用引擎回显
+                        int azMin = o.AzimuthCountMin > 0 ? o.AzimuthCountMin : t.AzimuthCountMin;
                         var sb = new StringBuilder();
-                        sb.AppendFormat("ψ_offset(圆均值) = {0:F4}°\r\n最大残差 = {1:F4}°  [阈 0.1°]\r\n方位数 = {2}\r\n\r\n逐方位明细:\r\n", o.PsiOffsetDeg, o.ResidualDeg, o.PerAzimuth == null ? 0 : o.PerAzimuth.Count);
+                        sb.AppendFormat("ψ_offset(圆均值) = {0:F4}°\r\n最大残差 = {1:F4}°  [阈 ≤{2:F2}°]\r\n方位数 = {3}  [要求 ≥{4}]\r\n\r\n逐方位明细:\r\n",
+                            o.PsiOffsetDeg, o.ResidualDeg, tolC,
+                            o.AzimuthCount > 0 ? o.AzimuthCount : (o.PerAzimuth == null ? 0 : o.PerAzimuth.Count), azMin);
                         if (o.PerAzimuth != null)
                             foreach (var p in o.PerAzimuth)
                                 sb.AppendFormat("  方位 {0,6:F1}°  ψ={1,8:F4}°  残差={2:F4}°\r\n", p.NominalAzimuthDeg, p.PsiOffsetDeg, p.ResidualDeg);
@@ -511,8 +554,9 @@ namespace CalibrationBench.UI.Wizards
         {
             // 步骤1：前置条件(0A/0B/0C 齐全)
             AddStep("前置条件检查",
-                "0D 需要 0A/0B/0C 全部完成。执行时引擎将用 config 成果覆盖输入参数——归档输入即实际解算依据。",
-                () => new TextBox { Dock = DockStyle.Top, Multiline = true, ReadOnly = true, Height = 140, Text = MissingText() },
+                "0D 需要 0A/0B/0C 全部完成。执行时引擎将用 config 成果覆盖输入参数——归档输入即实际解算依据。当前生效判据见下方。",
+                () => new TextBox { Dock = DockStyle.Top, Multiline = true, ReadOnly = true, Height = 180,
+                    Text = MissingText() + "\r\n\r\n" + ThresholdsText() },   // §6.2.3：显示当前生效阈值
                 v =>
                 {
                     var miss = ListMissing();
@@ -538,8 +582,11 @@ namespace CalibrationBench.UI.Wizards
                 v => File.Exists(_input0D) ? null : "请选择 0D 输入 JSON。");
 
             // 步骤3：执行验证
+            var th0d = Thresholds();   // §6.2：说明文案按生效阈值生成，符号统一 ≤
             AddStep("执行综合验证",
-                "点击『执行 0D』。三判据全过才 PASS：σ_rot≤0.3、闭合max<0.5、闭合均值≤0.3 (mm)。",
+                "点击『执行 0D』。放行判据全过才 PASS：σ_rot≤" + th0d.SigmaRotLimit_mm.ToString("F2")
+                + "、闭合max≤" + th0d.ClosureLimit_mm.ToString("F2")
+                + "、闭合均值≤" + th0d.ClosureMeanLimit_mm.ToString("F2") + " (mm)；预测误差为参考项不入放行。",
                 () =>
                 {
                     var pnl = new Panel { Dock = DockStyle.Fill };

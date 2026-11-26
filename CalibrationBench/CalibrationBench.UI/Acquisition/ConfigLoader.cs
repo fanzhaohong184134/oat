@@ -38,7 +38,35 @@ namespace CalibrationBench.UI.Acquisition
                     };
                 }
             }
-            catch { return null; }
+            catch (Exception ex)
+            {
+                // T15：区分"文件不存在"与"文件损坏"——损坏时明确告警，不能静默当没有
+                System.Diagnostics.Trace.WriteLine("config 解析失败(" + configPath + "): " + ex.Message);
+                LastError = "calibration_config.json 解析失败(文件损坏？): " + ex.Message;
+                return null;
+            }
+        }
+
+        /// <summary>最近一次加载失败的原因(损坏与不存在可区分)；null=无错误。</summary>
+        public static string LastError { get; private set; }
+
+        /// <summary>约束指标文件路径(与 config 同级)；UI/采集编排统一从这里读阈值。</summary>
+        public static string ThresholdsPathFor(string configPath)
+        {
+            string dir = string.IsNullOrEmpty(configPath)
+                ? AppDomain.CurrentDomain.BaseDirectory
+                : System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(configPath));
+            return System.IO.Path.Combine(dir ?? "", "calibration_thresholds.json");
+        }
+
+        /// <summary>加载约束指标(§6.2)：文件缺失用内置默认；损坏抛异常(改阈值=改放行门，不允许静默回默认)。</summary>
+        public static CalibrationThresholds LoadThresholds(string configPath)
+        {
+            string p = ThresholdsPathFor(configPath);
+            var t = CalibrationThresholds.Load(p);
+            if (t == null) return new CalibrationThresholds(); // 规范默认(R=1mm)
+            t.Validate();
+            return t;
         }
 
         /// <summary>

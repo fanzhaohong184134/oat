@@ -8,7 +8,7 @@ namespace CalibrationBench.UI.Acquisition
     /// 手动挪位采样：无旋转台时，操作员人工把设备转/挪到各位置，逐站触发采集，累积后生成输入。
     /// 与自动 step-and-stare 产出同样的引擎输入契约(0B/0C/0D)。
     /// </summary>
-    public sealed class ManualAcquisition
+    public sealed class ManualAcquisition : IDisposable
     {
         private readonly ISceneCapture _scene;
         private readonly AcquisitionSettings _s;
@@ -24,31 +24,55 @@ namespace CalibrationBench.UI.Acquisition
         public ManualAcquisition(ISceneCapture scene, AcquisitionSettings s, Action<string> log)
         {
             _scene = scene; _s = s; _log = log;
+            // T15：α_board/D 按数据源分支——真实源必须用录入的台基准量(模拟值会污染 ψ_offset)；
+            // 调用方(主界面)已对真实源做二次确认。
+            bool sim = s.SimulationMode;
+            double alpha = sim ? s.SimAlphaBoardDeg : s.RealAlphaBoardDeg;
+            double decl = sim ? s.SimDeclinationDeg : s.RealDeclinationDeg;
             C = new Step0CInput
             {
-                DeviceId = s.DeviceId, AlphaBoardDeg = s.SimAlphaBoardDeg,
-                MagneticDeclinationDeg = s.SimDeclinationDeg, ToleranceDeg = 0.1,
+                DeviceId = s.DeviceId, AlphaBoardDeg = alpha,
+                MagneticDeclinationDeg = decl, ToleranceDeg = 0.1,
                 Samples = new List<HeadingSample>()
             };
             D = new Step0DInput
             {
                 DeviceId = s.DeviceId, Intrinsics = s.SimIntrinsics(),
                 DeltaPitch = s.SimDeltaPitchDeg, DeltaRoll = s.SimDeltaRollDeg,
-                PsiOffsetDeg = s.SimPsiOffsetDeg, MagneticDeclinationDeg = s.SimDeclinationDeg,
-                AlphaBoardDeg = s.SimAlphaBoardDeg, Frames = new List<VerifyFrame>(),
+                PsiOffsetDeg = s.SimPsiOffsetDeg, MagneticDeclinationDeg = decl,
+                AlphaBoardDeg = alpha, Frames = new List<VerifyFrame>(),
                 SigmaRotLimit_mm = 0.3, ClosureLimit_mm = 0.5, ClosureMeanLimit_mm = 0.3,
-                Meta = new CalibrationMeta
-                {
-                    CameraSerial = s.MetaCameraSerial,
-                    LensModel = s.MetaLensModel,
-                    BoardId = s.MetaBoardId,
-                    HeightH_mm = s.MetaHeightH_mm,
-                    TemperatureC = s.MetaTemperatureC,
-                    HumidityPct = s.MetaHumidityPct,
-                    Operator = s.MetaOperator
-                }
+                Meta = BuildMeta(s)
             };
             B = new Step0BInput { DeviceId = s.DeviceId, ToleranceDeg = 0.05, Samples = new List<MountingSample>() };
+        }
+
+        private static CalibrationMeta BuildMeta(AcquisitionSettings s)
+        {
+            return new CalibrationMeta
+            {
+                CameraSerial = s.MetaCameraSerial,
+                LensModel = s.MetaLensModel,
+                BoardId = s.MetaBoardId,
+                HeightH_mm = s.MetaHeightH_mm,
+                TemperatureC = s.MetaTemperatureC,
+                HumidityPct = s.MetaHumidityPct,
+                Operator = s.MetaOperator
+            };
+        }
+
+        /// <summary>按约束指标(§6.2)刷新全部判据阈值(构造后再调用；自动/手动两链路同源)。</summary>
+        public void ApplyThresholds(Acquisition.CalibrationThresholds t)
+        {
+            if (t == null) return;
+            B.ToleranceDeg = t.ToleranceDegB;
+            C.ToleranceDeg = t.ToleranceDegC;
+            C.AzimuthCountMin = t.AzimuthCountMin;
+            D.SigmaRotLimit_mm = t.SigmaRotLimit_mm;
+            D.ClosureLimit_mm = t.ClosureLimit_mm;
+            D.ClosureMeanLimit_mm = t.ClosureMeanLimit_mm;
+            D.AbsDevLimit_mm = t.AbsDevLimit_mm;
+            D.PredictedErrRef_mm = t.PredictedErrRef_mm;
         }
 
         /// <summary>采集当前位置(一站)：用于 0C/0D。nominalAz 仅作分组标签。</summary>
@@ -104,6 +128,13 @@ namespace CalibrationBench.UI.Acquisition
             string p = Path.Combine(outDir, "0B_input.json");
             JsonUtil.Write(p, B);
             return p;
+        }
+
+        /// <summary>释放底层场景(真实源=相机/IMU 连接；T15)。</summary>
+        public void Dispose()
+        {
+            var d = _scene as IDisposable;
+            if (d != null) d.Dispose();
         }
     }
 }

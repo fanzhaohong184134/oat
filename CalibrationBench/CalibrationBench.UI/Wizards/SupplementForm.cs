@@ -204,7 +204,22 @@ namespace CalibrationBench.UI.Wizards
                 "\"" + key + "\"\\s*:\\s*(null|\"[^\"]*\")",
                 System.Text.RegularExpressions.RegexOptions.IgnoreCase);
             if (rx.IsMatch(json))
+            {
                 json = rx.Replace(json, "\"" + key + "\": \"" + value + "\"", 1);
+            }
+            else
+            {
+                // 字段缺失时插入(P3：原实现依赖 config 模板以 null 起步的隐式假设)
+                // 简单安全做法：在第一个 { 后插入该字段；重复保存由上面的 replace 路径覆盖
+                int brace = json.IndexOf('{');
+                if (brace >= 0)
+                {
+                    string entry = "\"" + key + "\": \"" + value + "\",";
+                    int insertAt = brace + 1;
+                    // 跳过换行保持可读
+                    json = json.Insert(insertAt, entry);
+                }
+            }
         }
 
         private string ExpIso(int i)

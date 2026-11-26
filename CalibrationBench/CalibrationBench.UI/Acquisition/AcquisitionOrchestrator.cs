@@ -22,7 +22,7 @@ namespace CalibrationBench.UI.Acquisition
         }
 
         /// <summary>0B 安装角：设备铅垂静止，采集多帧 → Step0BInput。</summary>
-        public string AcquireMounting(AcquisitionSettings s, string outDir)
+        public string AcquireMounting(AcquisitionSettings s, string outDir, CalibrationThresholds th = null)
         {
             // 0B 需要 PnP 倾角 ⇒ 真实源必须有内参；缺失直接阻断(占位内参解出的 δ 全错)。
             var why = ConfigLoader.CheckPrerequisites(s, "0B");
@@ -31,27 +31,35 @@ namespace CalibrationBench.UI.Acquisition
 
             Directory.CreateDirectory(outDir);
             _log("▶ 0B 静止采集：等待稳态 ...");
-            _stage.MoveTo(0); _stage.Lock();
-            var input = new Step0BInput { DeviceId = s.DeviceId, ToleranceDeg = 0.05, Samples = new List<MountingSample>() };
-            for (int i = 0; i < s.MountingFrames; i++)
+            if (_stage != null) { _stage.MoveTo(0); _stage.Lock(); }   // 0B 静止采集：转台可选(手动/无台场景 stage 可为 null)
+            try
             {
-                var f = FrameQuality.CaptureWithRetry(() => _scene.Capture(0), s, s.MaxReframes, _log, "0B");
-                input.Samples.Add(new MountingSample
+                WaitSettle(s, "0B");   // T15：0B 采集前也等待稳态
+                var input = new Step0BInput { DeviceId = s.DeviceId, ToleranceDeg = th != null ? th.ToleranceDegB : 0.05, Samples = new List<MountingSample>() };
+                for (int i = 0; i < s.MountingFrames; i++)
                 {
-                    PitchCamDeg = f.PitchCamDeg, RollCamDeg = f.RollCamDeg,
-                    ImuAngleYDeg = f.ImuAngleYDeg, ImuAngleXDeg = f.ImuAngleXDeg
-                });
+                    var f = FrameQuality.CaptureWithRetry(() => _scene.Capture(0), s, s.MaxReframes, _log, "0B");
+                    input.Samples.Add(new MountingSample
+                    {
+                        PitchCamDeg = f.PitchCamDeg, RollCamDeg = f.RollCamDeg,
+                        ImuAngleYDeg = f.ImuAngleYDeg, ImuAngleXDeg = f.ImuAngleXDeg
+                    });
+                }
+                string path = Path.Combine(outDir, "0B_input.json");
+                JsonUtil.Write(path, input);
+                _log("  采集 " + s.MountingFrames + " 帧 → " + path);
+                return path;
             }
-            _stage.Unlock();
-            string path = Path.Combine(outDir, "0B_input.json");
-            JsonUtil.Write(path, input);
-            _log("  采集 " + s.MountingFrames + " 帧 → " + path);
-            return path;
+            finally
+            {
+                SafeUnlock();   // T15：异常路径也解锁转台
+            }
         }
 
         /// <summary>多方位 step-and-stare 采集：一次产出 0C 与 0D 输入。</summary>
         public void AcquireRotation(AcquisitionSettings s, string outDir,
-                                    out string path0C, out string path0D)
+                                    out string path0C, out string path0D,
+                                    CalibrationThresholds th = null)
         {
             // 0C/0D 依赖内参 + 台基准量(α_board/D)：任何一项缺失/占位都让真值链整体作废，直接阻断。
             var why = ConfigLoader.CheckPrerequisites(s, "0C0D");
@@ -64,7 +72,8 @@ namespace CalibrationBench.UI.Acquisition
                 DeviceId = s.DeviceId,
                 AlphaBoardDeg = s.SimulationMode ? s.SimAlphaBoardDeg : s.RealAlphaBoardDeg,
                 MagneticDeclinationDeg = s.SimulationMode ? s.SimDeclinationDeg : s.RealDeclinationDeg,
-                ToleranceDeg = 0.1,
+                ToleranceDeg = th != null ? th.ToleranceDegC : 0.1,
+                AzimuthCountMin = th != null ? th.AzimuthCountMin : 8,
                 Samples = new List<HeadingSample>()
             };
             var d = new Step0DInput
@@ -74,37 +83,48 @@ namespace CalibrationBench.UI.Acquisition
                 PsiOffsetDeg = s.SimPsiOffsetDeg,
                 MagneticDeclinationDeg = c.MagneticDeclinationDeg,
                 AlphaBoardDeg = c.AlphaBoardDeg, Frames = new List<VerifyFrame>(),
-                SigmaRotLimit_mm = 0.3, ClosureLimit_mm = 0.5, ClosureMeanLimit_mm = 0.3,
+                SigmaRotLimit_mm = th != null ? th.SigmaRotLimit_mm : 0.3,
+                ClosureLimit_mm = th != null ? th.ClosureLimit_mm : 0.5,
+                ClosureMeanLimit_mm = th != null ? th.ClosureMeanLimit_mm : 0.3,
+                AbsDevLimit_mm = th != null ? th.AbsDevLimit_mm : 1.0,
+                PredictedErrRef_mm = th != null ? th.PredictedErrRef_mm : 1.0,
                 Meta = BuildMeta(s)
             };
 
-            for (int k = 0; k < s.AzimuthCount; k++)
+            try
             {
-                double phi = k * s.AzimuthStepDeg;
-                _log(string.Format("▶ 方位 {0}/{1}: 转到 {2:F0}° ...", k + 1, s.AzimuthCount, phi));
-                _stage.MoveTo(phi); _stage.Lock();
-                WaitSettle(s);
+                for (int k = 0; k < s.AzimuthCount; k++)
+                {
+                    double phi = k * s.AzimuthStepDeg;
+                    _log(string.Format("▶ 方位 {0}/{1}: 转到 {2:F0}° ...", k + 1, s.AzimuthCount, phi));
+                    _stage.MoveTo(phi); _stage.Lock();
+                    WaitSettle(s, string.Format("方位 {0}/{1}", k + 1, s.AzimuthCount));
 
-                double sumTheta = 0, sumZ = 0; int n = 0;
-                string tag = string.Format("方位 {0}/{1}", k + 1, s.AzimuthCount);
-                for (int i = 0; i < s.FramesPerAzimuth; i++)
-                {
-                    var f = FrameQuality.CaptureWithRetry(() => _scene.Capture(phi), s, s.MaxReframes, _log, tag);
-                    sumTheta += f.ThetaImgBoardDeg; sumZ += f.ImuAngleZDeg; n++;
-                    d.Frames.Add(new VerifyFrame
+                    double sumTheta = 0, sumZ = 0; int n = 0;
+                    string tag = string.Format("方位 {0}/{1}", k + 1, s.AzimuthCount);
+                    for (int i = 0; i < s.FramesPerAzimuth; i++)
                     {
-                        NominalAzimuthDeg = phi, UCorrPx = f.UCorrPx, VCorrPx = f.VCorrPx, H_mm = f.H_mm,
-                        ImuAngleXDeg = f.ImuAngleXDeg, ImuAngleYDeg = f.ImuAngleYDeg, ImuAngleZDeg = f.ImuAngleZDeg,
-                        ThetaImgBoardDeg = f.ThetaImgBoardDeg,
-                        OffsetPnpE_mm = f.OffsetPnpE_mm, OffsetPnpN_mm = f.OffsetPnpN_mm
+                        var f = FrameQuality.CaptureWithRetry(() => _scene.Capture(phi), s, s.MaxReframes, _log, tag);
+                        sumTheta += f.ThetaImgBoardDeg; sumZ += f.ImuAngleZDeg; n++;
+                        d.Frames.Add(new VerifyFrame
+                        {
+                            NominalAzimuthDeg = phi, UCorrPx = f.UCorrPx, VCorrPx = f.VCorrPx, H_mm = f.H_mm,
+                            ImuAngleXDeg = f.ImuAngleXDeg, ImuAngleYDeg = f.ImuAngleYDeg, ImuAngleZDeg = f.ImuAngleZDeg,
+                            ThetaImgBoardDeg = f.ThetaImgBoardDeg,
+                            OffsetPnpE_mm = f.OffsetPnpE_mm, OffsetPnpN_mm = f.OffsetPnpN_mm
+                        });
+                    }
+                    _stage.Unlock();
+                    c.Samples.Add(new HeadingSample
+                    {
+                        NominalAzimuthDeg = phi, ThetaImgBoardDeg = sumTheta / n, ImuAngleZDeg = sumZ / n
                     });
+                    _log(string.Format("  采集 {0} 帧, θ_img均值={1:F3}°", n, sumTheta / n));
                 }
-                _stage.Unlock();
-                c.Samples.Add(new HeadingSample
-                {
-                    NominalAzimuthDeg = phi, ThetaImgBoardDeg = sumTheta / n, ImuAngleZDeg = sumZ / n
-                });
-                _log(string.Format("  采集 {0} 帧, θ_img均值={1:F3}°", n, sumTheta / n));
+            }
+            finally
+            {
+                SafeUnlock();   // T15：异常路径也解锁转台
             }
 
             path0C = Path.Combine(outDir, "0C_input.json");
@@ -115,14 +135,26 @@ namespace CalibrationBench.UI.Acquisition
             _log("0D 输入 → " + path0D + "  (共 " + d.Frames.Count + " 帧)");
         }
 
-        private void WaitSettle(AcquisitionSettings s)
+        /// <summary>稳态等待：到点未稳态打警告(T15——原静默返回，稳态判据形同虚设)。真实源规范要求 ≥10 s。</summary>
+        private void WaitSettle(AcquisitionSettings s, string tag)
         {
-            int waited = 0, target = (int)(s.SettleSeconds * 1000);
+            if (_stage == null) return;   // 无转台(0B 手动/悬挂场景)跳过
+            double settle = s.EffectiveSettleSeconds;   // T15：真实源至少 10s(规范)
+            int waited = 0, target = (int)(settle * 1000);
             while (waited < target)
             {
                 if (_stage.IsSettled()) return;
                 System.Threading.Thread.Sleep(50); waited += 50;
             }
+            // 超时未稳态：不静默。真实源下这是稳态判据失效的信号。
+            _log(string.Format("⚠ [{0}] 稳定等待 {1:F0}s 到时仍未稳态(STAT≠1)，继续采集——数据可能含运动残差。", tag, settle));
+        }
+
+        private void SafeUnlock()
+        {
+            if (_stage == null) return;
+            try { _stage.Unlock(); }
+            catch (Exception ex) { _log("⚠ 转台解锁失败: " + ex.Message); }
         }
 
         // 采集元数据：固化进 0D 输入，留痕不参与解算

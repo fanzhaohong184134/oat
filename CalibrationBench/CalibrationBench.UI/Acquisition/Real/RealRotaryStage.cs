@@ -26,9 +26,12 @@ namespace CalibrationBench.UI.Acquisition.Real
         {
             _az = azimuthDeg;
             SendExpectOk(string.Format("MOVE,{0:F1}", azimuthDeg));
-            // 等待到位
+            // 等待到位；到点未稳态显式告警(T15——原静默返回，采集可能带运动残差)
             int waited = 0;
             while (!IsSettled() && waited < 20000) { Thread.Sleep(100); waited += 100; }
+            if (!IsSettled())
+                System.Diagnostics.Trace.WriteLine(
+                    string.Format("旋转台 MoveTo({0:F1}) 20s 到位超时仍未 SETTLED，继续执行。", azimuthDeg));
         }
 
         public void Lock() { SendExpectOk("LOCK"); }

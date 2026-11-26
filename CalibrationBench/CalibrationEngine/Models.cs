@@ -86,6 +86,7 @@ namespace CalibrationEngine.Models
         [DataMember] public string Message;
         [DataMember] public CameraIntrinsics Intrinsics;
         [DataMember] public double ReprojRms;
+        [DataMember] public double RmsLimitPx;      // 回显当次实际阈值(报告判据列取此值)
     }
 
     // ===================== Step 0B 安装角 =====================
@@ -117,6 +118,7 @@ namespace CalibrationEngine.Models
         [DataMember] public double DeltaRoll;
         [DataMember] public double MaxDeviationDeg; // 各次相对均值最大偏差
         [DataMember] public int SampleCount;
+        [DataMember] public double ToleranceDeg;    // 回显当次实际阈值
     }
 
     // ===================== Step 0C 航向 =====================
@@ -138,6 +140,7 @@ namespace CalibrationEngine.Models
         [DataMember] public double MagneticDeclinationDeg;// D
         [DataMember] public List<HeadingSample> Samples;  // ≥8 方位
         [DataMember] public double ToleranceDeg = 0.1;    // 残差合格阈值
+        [DataMember] public int AzimuthCountMin = 8;      // 方位数下限（T14 硬校验；旧输入无此字段时默认 8）
     }
 
     [DataContract]
@@ -156,6 +159,9 @@ namespace CalibrationEngine.Models
         [DataMember] public double PsiOffsetDeg;   // 圆均值
         [DataMember] public double ResidualDeg;    // 最大残差
         [DataMember] public List<HeadingPerAzimuth> PerAzimuth;
+        [DataMember] public int AzimuthCount;      // 参与解算的方位样本数
+        [DataMember] public double ToleranceDeg;   // 回显当次实际阈值
+        [DataMember] public int AzimuthCountMin;   // 回显当次方位数下限
     }
 
     // ===================== Step 0D 综合验证 =====================
@@ -215,6 +221,9 @@ namespace CalibrationEngine.Models
         // ---- 外部真值抽样(P1)：可选；提供后用产品输出 offset_sys 与真值比对，出"绝对偏差" ----
         [DataMember] public double AbsDevLimit_mm = 1.0;        // 绝对偏差合格阈值(mm)
         [DataMember] public List<ExternalTruth> ExternalTruths; // 各工位外部真值(可选)
+
+        // ---- 预测最终误差参考线(参考项，不入放行；§6.2 配置化) ----
+        [DataMember] public double PredictedErrRef_mm = 1.0;    // 报告 §6 标注「优于/劣于参考线」
     }
 
     /// <summary>
@@ -261,6 +270,11 @@ namespace CalibrationEngine.Models
         [DataMember] public double ClosureMean_mm; // 均值
         [DataMember] public double PredictedErr_mm;// 计入 δψ 余量的预测
         [DataMember] public List<VerifyPerAzimuth> PerAzimuth;
+        // ---- 阈值回显(报告判据列显示当次实际值，§6.2) ----
+        [DataMember] public double SigmaRotLimit_mm;
+        [DataMember] public double ClosureLimit_mm;
+        [DataMember] public double ClosureMeanLimit_mm;
+        [DataMember] public double PredictedErrRef_mm;  // 参考线(不入放行)
         // ---- 外部真值抽样汇总(无真值时 Count=0) ----
         [DataMember] public int ExternalTruthCount; // 参与比对的外部真值工位数
         [DataMember] public double MaxAbsDev_mm;    // 最大绝对偏差(mm)
@@ -289,6 +303,11 @@ namespace CalibrationEngine.Models
         [DataMember] public double HeadingResidualDeg = -1; // 0C 最大残差(°)，<0 表示未提供
         [DataMember] public int AzimuthCount;                // 方位数
         [DataMember] public double ToleranceDegC = 0.1;
+        [DataMember] public int AzimuthCountMin = 8;         // 方位数下限(§6.2，报告 Mark 用)
+
+        // ---- 约束指标来源留痕(§6.2.4：报告 §7 阈值来源行) ----
+        [DataMember] public double FinalAccuracyReq_mm = 1.0; // 最终精度要求 R(mm)
+        [DataMember] public System.Collections.Generic.List<string> Overridden; // 手工覆盖项清单
 
         // ---- 校准台基准溯源(证书) ----
         [DataMember] public string TargetBoardCertNo;      // 靶标板几何证书号

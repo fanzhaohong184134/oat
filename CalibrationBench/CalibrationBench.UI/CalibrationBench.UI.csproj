@@ -68,6 +68,7 @@
     <Compile Include="Wizards\WizardShell.cs" />
     <Compile Include="Wizards\StepWizards.cs" />
     <Compile Include="Wizards\SupplementForm.cs" />
+    <Compile Include="Wizards\ThresholdsForm.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\CalibrationVision\CalibrationVision.csproj">

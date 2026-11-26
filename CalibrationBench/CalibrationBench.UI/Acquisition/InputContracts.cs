@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Runtime.Serialization;
 
 namespace CalibrationBench.UI.Acquisition
@@ -21,6 +23,54 @@ namespace CalibrationBench.UI.Acquisition
         [DataMember] public CameraIntrinsics Intrinsics;
         [DataMember] public double ReprojRms = -1;      // <0 表示未提供
         [DataMember] public double RmsLimitPx = 0.5;
+    }
+
+    /// <summary>
+    /// 约束指标（§6.2 配置化）：与引擎 CalibrationThresholds 字段一致。
+    /// 落盘 &lt;设备根&gt;/calibration_thresholds.json；后续所有引擎调用带 --thresholds。
+    /// </summary>
+    [DataContract]
+    public sealed class CalibrationThresholds
+    {
+        [DataMember] public double FinalAccuracyReq_mm = 1.0;   // 最终精度要求 R(mm)
+        [DataMember] public double RmsLimitPx = 0.5;            // 0A，不随 R 缩放
+        [DataMember] public double ToleranceDegB = 0.05;        // 0B，随 R 近似放大
+        [DataMember] public double ToleranceDegC = 0.1;         // 0C 残差，不随 R 缩放
+        [DataMember] public int AzimuthCountMin = 8;            // 0C 方位数下限，不变
+        [DataMember] public double SigmaRotLimit_mm = 0.3;      // 0D，× R
+        [DataMember] public double ClosureLimit_mm = 0.5;       // 0D，× R
+        [DataMember] public double ClosureMeanLimit_mm = 0.3;   // 0D，× R
+        [DataMember] public double AbsDevLimit_mm = 1.0;        // 0D 外部真值，× R
+        [DataMember] public double PredictedErrRef_mm = 1.0;    // 0D 参考线，× R，不入放行
+        [DataMember] public List<string> Overridden = new List<string>(); // 覆盖项留痕
+
+        /// <summary>加载 thresholds；文件不存在返回 null(调用方用默认)；解析失败抛异常。</summary>
+        public static CalibrationThresholds Load(string path)
+        {
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return null;
+            var t = JsonUtil.Read<CalibrationThresholds>(path);
+            if (t != null && t.Overridden == null) t.Overridden = new List<string>();
+            return t;
+        }
+
+        /// <summary>全部阈值必须 >0，方位数 3~36。</summary>
+        public void Validate()
+        {
+            if (FinalAccuracyReq_mm <= 0 || RmsLimitPx <= 0 || ToleranceDegB <= 0 || ToleranceDegC <= 0
+                || SigmaRotLimit_mm <= 0 || ClosureLimit_mm <= 0 || ClosureMeanLimit_mm <= 0
+                || AbsDevLimit_mm <= 0 || PredictedErrRef_mm <= 0)
+                throw new InvalidOperationException("约束指标存在非正阈值（全部阈值必须 >0）。");
+            if (AzimuthCountMin < 3 || AzimuthCountMin > 36)
+                throw new InvalidOperationException("方位数下限必须在 3~36 内：" + AzimuthCountMin);
+        }
+
+        /// <summary>基础校验（放宽二次确认前的轻量检查）。</summary>
+        public string Summary()
+        {
+            return string.Format("R={0:F1}mm | 0A RMS≤{1:F2}px | 0B≤{2:F2}° | 0C≤{3:F2}°/≥{4}方位 | 0D σ≤{5:F2}/闭合≤{6:F2}/{7:F2}/真值≤{8:F2}mm | 参考线{9:F1}mm",
+                FinalAccuracyReq_mm, RmsLimitPx, ToleranceDegB, ToleranceDegC, AzimuthCountMin,
+                SigmaRotLimit_mm, ClosureLimit_mm, ClosureMeanLimit_mm, AbsDevLimit_mm, PredictedErrRef_mm);
+        }
     }
 
     [DataContract]
@@ -50,6 +100,7 @@ namespace CalibrationBench.UI.Acquisition
         [DataMember] public double AlphaBoardDeg, MagneticDeclinationDeg;
         [DataMember] public List<HeadingSample> Samples;
         [DataMember] public double ToleranceDeg;
+        [DataMember] public int AzimuthCountMin = 8;   // 方位数下限(T14 硬校验；从 thresholds 读)
     }
 
     [DataContract]
@@ -72,6 +123,7 @@ namespace CalibrationBench.UI.Acquisition
         [DataMember] public CalibrationMeta Meta;   // 采集元数据(留痕，不参与解算)
         [DataMember] public double AbsDevLimit_mm = 1.0;          // 外部真值绝对偏差合格阈值(mm)
         [DataMember] public List<ExternalTruth> ExternalTruths;   // 外部真值抽样(可选)
+        [DataMember] public double PredictedErrRef_mm = 1.0;      // 预测误差参考线(mm，参考项不入放行；从 thresholds 读)
     }
 
     /// <summary>
@@ -129,5 +181,8 @@ namespace CalibrationBench.UI.Acquisition
         [DataMember] public double PsiOffsetDeg;
         [DataMember] public double ResidualDeg;
         [DataMember] public List<Step0CPerAzimuthMirror> PerAzimuth;
+        [DataMember] public int AzimuthCount;      // 回显：参与解算的方位数
+        [DataMember] public double ToleranceDeg;   // 回显：当次残差阈值
+        [DataMember] public int AzimuthCountMin;   // 回显：当次方位数下限
     }
 }

@@ -43,6 +43,7 @@
     <Compile Include="Program.cs" />
     <Compile Include="ReportWriter.cs" />
     <Compile Include="Steps.cs" />
+    <Compile Include="Thresholds.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />

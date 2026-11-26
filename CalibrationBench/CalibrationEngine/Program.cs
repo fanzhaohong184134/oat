@@ -10,10 +10,14 @@ namespace CalibrationEngine
     ///   CalibrationEngine.exe --step 0A|0B|0C|0D --input in.json --output out.json
     ///                         [--config calibration_config.json]
     ///                         [--device-root DIR] [--device-id ID]
+    ///                         [--thresholds calibration_thresholds.json]
     /// 退出码: 0=合格, 2=不合格(执行成功但未达判据), 1=错误。
     /// </summary>
     public static class Program
     {
+        /// <summary>当次生效的约束指标(--thresholds 加载；未提供时用内置默认)。供各 Do* 与 ReportWriter 使用。</summary>
+        internal static CalibrationThresholds Thresholds = CalibrationThresholds.Defaults();
+
         public static int Main(string[] args)
         {
             try { Console.OutputEncoding = new UTF8Encoding(false); } catch { /* 重定向环境下忽略 */ }
@@ -26,6 +30,21 @@ namespace CalibrationEngine
                     PrintUsage();
                     return 1;
                 }
+                // 约束指标（§6.2）：--thresholds 提供则加载(损坏文件报错退出，不允许静默回默认——改阈值=改放行门)；
+                // 未提供用内置默认。
+                if (a.ContainsKey("thresholds"))
+                {
+                    var t = CalibrationThresholds.Load(a["thresholds"]);
+                    if (t == null) { Console.Error.WriteLine("阈值文件不存在: " + a["thresholds"]); return 1; }
+                    t.Validate();
+                    Thresholds = t;
+                    Console.WriteLine(string.Format("约束指标: R={0:F1} mm{1}",
+                        t.FinalAccuracyReq_mm,
+                        t.Overridden != null && t.Overridden.Count > 0
+                            ? " (覆盖: " + string.Join(", ", t.Overridden.ToArray()) + ")" : ""));
+                }
+                else Thresholds = CalibrationThresholds.Defaults();
+
                 string step = a["step"].ToUpperInvariant();
                 string inputPath = a["input"];
                 string outputPath = a.ContainsKey("output") ? a["output"] : null;
@@ -247,7 +266,6 @@ namespace CalibrationEngine
             {
                 var o = Json.ReadFile<Step0AOutput>(inputPath);
                 if (!o.Passed) { Console.Error.WriteLine("该 0A 输出为未通过判据，拒绝写入 config。"); return 2; }
-                if (deviceId == null) deviceId = ExtractDeviceId(inputJson: null, fallback: deviceId);
                 UpdateConfig(configPath, deviceId, cfg =>
                 {
                     var k = o.Intrinsics;
@@ -325,8 +343,6 @@ namespace CalibrationEngine
                 System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out value);
         }
 
-        private static string ExtractDeviceId(string inputJson, string fallback) { return fallback; }
-
         // ---------- REPORT: 仅生成出厂校准报告(不重算) ----------
         /// <summary>
         /// 仅生成出厂校准报告：input 指向 0D 输出 JSON(或 0D 输入 JSON)，不重算 0D。
@@ -380,6 +396,13 @@ namespace CalibrationEngine
         private static ReportSupplement CollectSupplement(string deviceRoot, string deviceId, Step0DOutput d0d)
         {
             var sup = new ReportSupplement();
+            // 判据阈值兜底：归档输出缺回显字段时用当次 thresholds（§6.2 报告判据列显示实际值）
+            sup.RmsLimitPx = Thresholds.RmsLimitPx;
+            sup.ToleranceDegB = Thresholds.ToleranceDegB;
+            sup.ToleranceDegC = Thresholds.ToleranceDegC;
+            sup.AzimuthCountMin = Thresholds.AzimuthCountMin;
+            sup.FinalAccuracyReq_mm = Thresholds.FinalAccuracyReq_mm;
+            sup.Overridden = Thresholds.Overridden;
             if (d0d != null && d0d.PerAzimuth != null) sup.AzimuthCount = d0d.PerAzimuth.Count;
 
             if (string.IsNullOrEmpty(deviceRoot)) return sup;
@@ -393,6 +416,7 @@ namespace CalibrationEngine
                 {
                     var o = Json.ReadFile<Step0AOutput>(f);
                     if (o.ReprojRms >= 0) sup.ReprojRms = o.ReprojRms;
+                    if (o.RmsLimitPx > 0) sup.RmsLimitPx = o.RmsLimitPx;   // 归档回显优先于兜底
                 }
             }
             catch { }
@@ -405,6 +429,7 @@ namespace CalibrationEngine
                 {
                     var o = Json.ReadFile<Step0BOutput>(f);
                     if (o.MaxDeviationDeg >= 0) sup.MaxDeviationDeg = o.MaxDeviationDeg;
+                    if (o.ToleranceDeg > 0) sup.ToleranceDegB = o.ToleranceDeg; // 归档回显优先于兜底
                 }
             }
             catch { }
@@ -418,6 +443,8 @@ namespace CalibrationEngine
                     var o = Json.ReadFile<Step0COutput>(f);
                     if (o.ResidualDeg >= 0) sup.HeadingResidualDeg = o.ResidualDeg;
                     if (o.PerAzimuth != null) sup.AzimuthCount = o.PerAzimuth.Count;
+                    if (o.ToleranceDeg > 0) sup.ToleranceDegC = o.ToleranceDeg;   // 归档回显优先于兜底
+                    if (o.AzimuthCountMin > 0) sup.AzimuthCountMin = o.AzimuthCountMin;
                 }
             }
             catch { }
@@ -477,8 +504,14 @@ namespace CalibrationEngine
             CalibrationConfig cfg;
             if (File.Exists(configPath))
             {
+                // 读失败必须中止：静默重建会用空白 config 覆盖文件，0A/0B/0C 已有成果与证书全部丢失(T15)。
                 try { cfg = Json.ReadFile<CalibrationConfig>(configPath); }
-                catch { cfg = new CalibrationConfig(); }
+                catch (Exception ex)
+                {
+                    throw new InvalidOperationException(
+                        "calibration_config.json 解析失败，拒绝写入以免覆盖已有标定成果。请修复或移走该文件后重试：" + configPath
+                        + " (" + ex.Message + ")");
+                }
             }
             else cfg = new CalibrationConfig();
             if (string.IsNullOrEmpty(cfg.DeviceId)) cfg.DeviceId = deviceId;
@@ -544,10 +577,11 @@ namespace CalibrationEngine
 
         private static void PrintUsage()
         {
-            Console.Error.WriteLine("用法: CalibrationEngine.exe --step 0A|0B|0C|0D|APPLY_CONFIG|REPORT --input in.json --output out.json [--config cfg.json] [--device-root DIR] [--device-id ID] [--report report.md] [--no-config]");
+            Console.Error.WriteLine("用法: CalibrationEngine.exe --step 0A|0B|0C|0D|APPLY_CONFIG|REPORT --input in.json --output out.json [--config cfg.json] [--device-root DIR] [--device-id ID] [--report report.md] [--no-config] [--thresholds thresholds.json]");
             Console.Error.WriteLine("  --no-config: 0A/0B/0C 只解算+归档，不写 config(供 UI 结果确认流程)。");
             Console.Error.WriteLine("  APPLY_CONFIG: --input 指向 0A/0B/0C 输出 JSON，把合格结果回填 config(Passed=false 拒绝)。");
             Console.Error.WriteLine("  REPORT: 仅生成出厂校准报告。--input 指向 0D 输出 JSON(如 0D_output_*.json)，不重算 0D。");
+            Console.Error.WriteLine("  --thresholds: 约束指标文件(calibration_thresholds.json)；缺省用内置默认(§6.2)。");
         }
     }
 }

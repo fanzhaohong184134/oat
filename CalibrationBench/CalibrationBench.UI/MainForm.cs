@@ -58,11 +58,6 @@ namespace CalibrationBench.UI
 
         // ---- T5 向导入口 ----
 
-        private EngineRunner MakeRunner()
-        {
-            return new EngineRunner(_enginePath.Text);
-        }
-
         private void RunWizard0A()
         {
             Func<Acquisition.AcquisitionSettings> s = BuildSettings;
@@ -120,6 +115,37 @@ namespace CalibrationBench.UI
             {
                 f.ShowDialog(this);
             }
+        }
+
+        /// <summary>约束指标（§6.2.3）：标定开始前录入判据阈值，落盘 calibration_thresholds.json。</summary>
+        private void RunThresholds()
+        {
+            using (var f = new Wizards.ThresholdsForm(_configPath.Text))
+            {
+                f.ShowDialog(this);
+                Log("约束指标：" + LoadThresholdsSafe().Summary(), Color.DimGray);
+            }
+        }
+
+        /// <summary>加载生效约束指标(文件缺失用默认；损坏弹窗报错)。</summary>
+        private Acquisition.CalibrationThresholds LoadThresholdsSafe()
+        {
+            try { return Acquisition.ConfigLoader.LoadThresholds(_configPath.Text); }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, ex.Message + "\r\n\r\n将按规范默认值执行。", "约束指标文件异常",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return new Acquisition.CalibrationThresholds();
+            }
+        }
+
+        /// <summary>构造带 thresholds 的引擎执行器(§6.2：所有引擎调用带 --thresholds)。</summary>
+        private EngineRunner MakeRunner()
+        {
+            return new EngineRunner(_enginePath.Text)
+            {
+                ThresholdsPath = Acquisition.ConfigLoader.ThresholdsPathFor(_configPath.Text)
+            };
         }
 
         private void BuildUi()
@@ -237,12 +263,14 @@ namespace CalibrationBench.UI
             var bW0C = new Button { Text = "向导 0C", Left = 256, Top = 20, Width = 110, Height = 28 };
             var bW0D = new Button { Text = "向导 0D", Left = 376, Top = 20, Width = 110, Height = 28 };
             var bSup = new Button { Text = "报告补充信息…", Left = 496, Top = 20, Width = 130, Height = 28 };
+            var bThr = new Button { Text = "约束指标…", Left = 636, Top = 20, Width = 110, Height = 28 };
             bW0A.Click += (s, e) => RunWizard0A();
             bW0B.Click += (s, e) => RunWizard0B();
             bW0C.Click += (s, e) => RunWizard0C();
             bW0D.Click += (s, e) => RunWizard0D();
             bSup.Click += (s, e) => RunSupplement();
-            wzd.Controls.AddRange(new Control[] { bW0A, bW0B, bW0C, bW0D, bSup });
+            bThr.Click += (s, e) => RunThresholds();
+            wzd.Controls.AddRange(new Control[] { bW0A, bW0B, bW0C, bW0D, bSup, bThr });
             Controls.Add(wzd);
 
             var meta = new GroupBox { Text = "采集元数据(固化进 0D 输入，留痕不参与解算)", Left = 12, Top = y + 476, Width = 900, Height = 78 };
@@ -345,7 +373,7 @@ namespace CalibrationBench.UI
                     Directory.CreateDirectory(outDir);
                     string output = Path.Combine(outDir, step + "_output.json");
 
-                    var runner = new EngineRunner(_enginePath.Text);
+                    var runner = MakeRunner();
                     Log("▶ 执行 " + step + " ...", Color.Black);
                     var r = runner.Run(step, input, output, _configPath.Text, _deviceRoot.Text, _deviceId.Text);
 
@@ -469,7 +497,19 @@ namespace CalibrationBench.UI
             if (_manual == null)
             {
                 var s = BuildSettings();
+
+                // T15：真实源手动采样同样绑定台基准量——二次确认(与自动采集 RunAcquireRotation 同款)
+                if (!s.SimulationMode)
+                {
+                    var r = MessageBox.Show(this,
+                        string.Format("台基准量确认(手动挪位采样)：\r\n\r\n  α_board = {0:F1}°\r\n  D = {1:F1}° (东偏为正)\r\n\r\n将绑定本次手动 0C/0D 输入写入 JSON。\r\n录错会使 ψ_offset 与 offset_pnp 真值整体错误。确认无误？",
+                            s.RealAlphaBoardDeg, s.RealDeclinationDeg),
+                        "台基准二次确认", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+                    if (r != DialogResult.Yes) throw new InvalidOperationException("已取消：请先修正 α_board/D。");
+                }
+
                 _manual = new Acquisition.ManualAcquisition(MakeScene(s), s, m => Log(m, Color.Black));
+                _manual.ApplyThresholds(LoadThresholdsSafe());   // §6.2：手动/自动两链路阈值同源
                 Log("▶ 新建手动采样会话。", Color.Black);
             }
         }
@@ -506,7 +546,9 @@ namespace CalibrationBench.UI
 
         private void ManualReset()
         {
-            _manual = null; SetStatus("手动会话已重置", Color.DimGray); Log("手动采样会话已重置。", Color.DimGray);
+            var old = _manual; _manual = null;
+            if (old != null) old.Dispose();   // T15：真实源场景(相机/IMU)随会话重置释放
+            SetStatus("手动会话已重置", Color.DimGray); Log("手动采样会话已重置。", Color.DimGray);
         }
 
         // ---- Step 0A 相机内参自动标定 ----
@@ -553,6 +595,7 @@ namespace CalibrationBench.UI
             try
             {
                 var s = BuildSettings();
+                var th = LoadThresholdsSafe();   // §6.2：0A RMS 阈值同源
                 var res = _calib0A.Calibrate();
                 if (!res.Ok)
                 {
@@ -560,12 +603,12 @@ namespace CalibrationBench.UI
                     Log("✖ 0A 标定失败：" + (res.Message ?? "未知"), Color.Firebrick);
                     return;
                 }
-                var input = Acquisition.ZeroA.IntrinsicsCalibration.ToInput(_deviceId.Text, res, s.RmsLimitPx);
+                var input = Acquisition.ZeroA.IntrinsicsCalibration.ToInput(_deviceId.Text, res, th.RmsLimitPx);
                 string path = Acquisition.ZeroA.IntrinsicsCalibration.Save(AcqDir(), input);
                 SetStatus("0A 标定完成，RMS=" + res.ReprojRms.ToString("F3") + " px",
-                    res.ReprojRms <= s.RmsLimitPx ? Color.Green : Color.DarkOrange);
+                    res.ReprojRms <= th.RmsLimitPx ? Color.Green : Color.DarkOrange);
                 Log(string.Format("✔ 0A 标定完成：{0} 张图，重投影 RMS={1:F3} px (阈 {2:F3})",
-                    res.ImageCount, res.ReprojRms, s.RmsLimitPx), Color.Green);
+                    res.ImageCount, res.ReprojRms, th.RmsLimitPx), Color.Green);
                 Log(string.Format("  fx={0:F1} fy={1:F1} cx={2:F1} cy={3:F1} k1={4:F4} k2={5:F4}",
                     input.Intrinsics.Fx, input.Intrinsics.Fy, input.Intrinsics.Cx, input.Intrinsics.Cy,
                     input.Intrinsics.K1, input.Intrinsics.K2), Color.Black);
@@ -643,23 +686,25 @@ namespace CalibrationBench.UI
 
         private void RunAcquireMounting()
         {
+            Acquisition.IRotaryStage stage = null; Acquisition.ISceneCapture scene = null;
             try
             {
                 var s = BuildSettings();
-                Acquisition.IRotaryStage stage; Acquisition.ISceneCapture scene;
                 MakeBench(s, out stage, out scene);
                 var orch = new Acquisition.AcquisitionOrchestrator(stage, scene, m => Log(m, Color.Black));
                 Log("▶ 采集 0B(静止多帧) ...", Color.Black);
-                string path = orch.AcquireMounting(s, AcqDir());
+                string path = orch.AcquireMounting(s, AcqDir(), LoadThresholdsSafe());
                 SetStatus("0B 采集完成", Color.Green);
                 Log("✔ 0B 输入已生成：" + path + "  → 点『Step 0B』选它执行", Color.Green);
                 Log("", Color.Black);
             }
             catch (Exception ex) { SetStatus("采集异常: " + ex.Message, Color.Firebrick); Log("异常: " + ex.Message, Color.Firebrick); Log("", Color.Black); }
+            finally { DisposeBench(scene, stage); }   // T15：真实源串口/相机/IMU 必须释放
         }
 
         private void RunAcquireRotation()
         {
+            Acquisition.IRotaryStage stage = null; Acquisition.ISceneCapture scene = null;
             try
             {
                 var s = BuildSettings();
@@ -674,12 +719,11 @@ namespace CalibrationBench.UI
                     if (r != DialogResult.Yes) { SetStatus("已取消 0C/0D 采集", Color.DimGray); return; }
                 }
 
-                Acquisition.IRotaryStage stage; Acquisition.ISceneCapture scene;
                 MakeBench(s, out stage, out scene);
                 var orch = new Acquisition.AcquisitionOrchestrator(stage, scene, m => Log(m, Color.Black));
                 Log("▶ 采集 0C/0D(多方位 step-and-stare) ...", Color.Black);
                 string p0c, p0d;
-                orch.AcquireRotation(s, AcqDir(), out p0c, out p0d);
+                orch.AcquireRotation(s, AcqDir(), out p0c, out p0d, LoadThresholdsSafe());
                 SetStatus("0C/0D 采集完成", Color.Green);
                 Log("✔ 0C 输入：" + p0c, Color.Green);
                 Log("✔ 0D 输入：" + p0d, Color.Green);
@@ -687,6 +731,14 @@ namespace CalibrationBench.UI
                 Log("", Color.Black);
             }
             catch (Exception ex) { SetStatus("采集异常: " + ex.Message, Color.Firebrick); Log("异常: " + ex.Message, Color.Firebrick); Log("", Color.Black); }
+            finally { DisposeBench(scene, stage); }   // T15：真实源串口/相机/IMU 必须释放
+        }
+
+        /// <summary>释放真实硬件对象(模拟台无资源，跳过)。</summary>
+        private static void DisposeBench(Acquisition.ISceneCapture scene, Acquisition.IRotaryStage stage)
+        {
+            if (scene is IDisposable dScene) dScene.Dispose();
+            if (stage is IDisposable dStage && !ReferenceEquals(scene, stage)) dStage.Dispose();
         }
 
         private void SetStatus(string text, Color c) { _status.Text = text; _status.ForeColor = c; }

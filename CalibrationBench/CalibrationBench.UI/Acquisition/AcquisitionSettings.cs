@@ -1,3 +1,5 @@
+using System;
+
 namespace CalibrationBench.UI.Acquisition
 {
     /// <summary>采集参数设置(界面可配) + 模拟数据源真值(真实驱动时忽略真值段)。</summary>
@@ -9,8 +11,14 @@ namespace CalibrationBench.UI.Acquisition
         public int AzimuthCount = 8;         // 方位数
         public int FramesPerAzimuth = 25;    // 每方位帧数(间隔采样累计)
         public int SampleIntervalMs = 200;   // 间隔采样周期
-        public double SettleSeconds = 1.0;   // 每方位稳定等待(模拟压缩)
+        public double SettleSeconds = 1.0;   // 每方位稳定等待(模拟压缩；真实源规范 ≥10s——UI/编排按数据源取值)
         public int MountingFrames = 20;      // 0B 静止采集帧数
+
+        /// <summary>按数据源返回生效稳定秒：真实源规范 ≥10s(T15)；模拟源维持压缩值。</summary>
+        public double EffectiveSettleSeconds
+        {
+            get { return SimulationMode ? SettleSeconds : Math.Max(SettleSeconds, 10.0); }
+        }
 
         // ---- 丢帧判据(重投影 RMS 超阈重采) ----
         public double RmsLimitPx = 0.5;      // 重投影 RMS 合格阈值(px)
