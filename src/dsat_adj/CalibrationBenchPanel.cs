@@ -75,6 +75,7 @@ namespace dsat_adj
             Font = new Font("Microsoft YaHei UI", 9.75F, FontStyle.Regular, GraphicsUnit.Point);
             BuildUi();
             AutoDetectPaths();
+            ApplyThresholdsToUi();   // §6.2：方位数下限与生效阈值联动
         }
 
         // ── 界面构建 ──
@@ -157,7 +158,7 @@ namespace dsat_adj
             AddNumeric(grpAcq, "稳定秒", _settleSec, 1, 0, 60, 492, 22);
 
             // 板真方位 α_board 与 磁偏角 D：由台基准给出，0C/0D 都要用
-            AddNumericDec(grpAcq, "α板方位°", _alphaBoard, 30, -360, 360, 12, 56, 2);
+            AddNumericDec(grpAcq, "α板方位°", _alphaBoard, 30, 0, 360, 12, 56, 2);
             AddNumericDec(grpAcq, "磁偏角D°", _declination, -6.5m, -30m, 30m, 172, 56, 3);
 
             var bMount = CreateButton("采集 0B(静止)", 120, false);
@@ -191,6 +192,11 @@ namespace dsat_adj
             bSelfTest.Location = new Point(832, 56);
             bSelfTest.Height = 26;
             bSelfTest.Click += (s, e) => RunSelfTest();
+
+            var bThresholds = CreateButton("约束指标…", 96, false);
+            bThresholds.Location = new Point(832, 86);
+            bThresholds.Height = 26;
+            bThresholds.Click += (s, e) => RunThresholds();
 
             // 真实硬件连接参数(第三行)
             var lbIp = new Label { Left = 12, Top = 96, Width = 60, Text = "相机IP", ForeColor = ThemeText };
@@ -452,7 +458,7 @@ namespace dsat_adj
 
         private AcquisitionSettings BuildSettings()
         {
-            return new AcquisitionSettings
+            var s = new AcquisitionSettings
             {
                 DeviceId = _deviceId.Text,
                 AzimuthStepDeg = (double)_azStep.Value,
@@ -460,7 +466,10 @@ namespace dsat_adj
                 FramesPerAzimuth = (int)_framesPerAz.Value,
                 SettleSeconds = (double)_settleSec.Value,
                 MountingFrames = (int)_framesPerAz.Value,
-                // 板真方位与磁偏角由操作员按台基准录入，0C/0D 输入都依赖它们
+                // 台基准量(真实源)：界面录入值
+                RealAlphaBoardDeg = (double)_alphaBoard.Value,
+                RealDeclinationDeg = (double)_declination.Value,
+                // 模拟真值(仅模拟源)：与界面同一组输入，保持模拟链路可跑通
                 SimAlphaBoardDeg = (double)_alphaBoard.Value,
                 SimDeclinationDeg = (double)_declination.Value,
                 // 0A 靶标板参数
@@ -468,6 +477,8 @@ namespace dsat_adj
                 BoardCellsY = (int)_boardY.Value,
                 BoardSquareMm = (double)_boardSquare.Value,
                 IntrinsicsImageCount = (int)_calibCount.Value,
+                // 数据源模式(依赖检查/阈值生效判定用；之前漏设导致真实源被当成模拟源)
+                SimulationMode = _dataSource.SelectedIndex == 0,
                 // 真实硬件连接参数
                 CameraIp = _cameraIp.Text,
                 CameraSaveDir = "",
@@ -480,6 +491,30 @@ namespace dsat_adj
                 MetaTemperatureC = (double)_metaTemp.Value,
                 MetaHumidityPct = (double)_metaHum.Value,
                 MetaOperator = _metaOperator.Text
+            };
+            // §6.2：判据阈值从约束指标读(缺失用默认)；同时把 0A RMS 阈值带入设置
+            var th = LoadThresholdsSafe();
+            s.RmsLimitPx = th.RmsLimitPx;
+            return s;
+        }
+
+        /// <summary>加载生效约束指标(§6.2；文件缺失用默认，损坏弹窗后回默认)。</summary>
+        private CalibrationThresholds LoadThresholdsSafe()
+        {
+            try { return ConfigLoader.LoadThresholds(_configPath.Text); }
+            catch (Exception ex)
+            {
+                Log("⚠ 约束指标文件异常，按规范默认执行：" + ex.Message, Color.DarkOrange);
+                return new CalibrationThresholds();
+            }
+        }
+
+        /// <summary>构造带 thresholds 的引擎执行器(§6.2：所有引擎调用带 --thresholds)。</summary>
+        private EngineRunner MakeRunner()
+        {
+            return new EngineRunner(_enginePath.Text)
+            {
+                ThresholdsPath = ConfigLoader.ThresholdsPathFor(_configPath.Text)
             };
         }
 
@@ -496,20 +531,21 @@ namespace dsat_adj
             if (_dataSource.SelectedIndex == 1)
             {
                 var k = ConfigLoader.LoadIntrinsics(_configPath.Text);
-                if (k != null)
-                    Log(string.Format("数据源=真实：内参取自 config (fx={0:F1}, cx={1:F1})", k.Fx, k.Cx), Color.DimGray);
-                else
+                if (k == null)
                 {
-                    k = s.SimIntrinsics();
-                    Log("警告：未从 config 读到内参，暂用占位内参，请先完成 Step 0A。", Color.DarkOrange);
+                    // T15：真实源必须有内参——占位内参解出的 offset_pnp/θ_img 全部作废
+                    throw new InvalidOperationException(
+                        "未从 config 读到相机内参(calibration_config.json 无 Fx>0)。请先完成 Step 0A 内参标定。");
                 }
+                Log(string.Format("数据源=真实：内参取自 config (fx={0:F1}, cx={1:F1})", k.Fx, k.Cx), Color.DimGray);
                 Log("相机=WiFi(CameraManager)，IMU=BWT901BLE，PnP=CharucoPnpSolver(CalibrationVision)。", Color.DimGray);
+                // T1/T15：真实源必须用界面录入的台基准量 α_board(不能传模拟真值，否则 offset_pnp 真值整体旋转偏差)
                 return new RealSceneCapture(
                     new WifiCameraSource(s.CameraIp, s.CameraSaveDir),
                     new CharucoPnpSolver(s.BoardCellsX - 1, s.BoardCellsY - 1, s.BoardSquareMm),
                     new BleImuSource(s.ImuNameFilter),
                     k,
-                    s.SimAlphaBoardDeg);
+                    s.RealAlphaBoardDeg);
             }
             return new SimulatedBench(s);
         }
@@ -538,7 +574,7 @@ namespace dsat_adj
                     Directory.CreateDirectory(outDir);
                     string output = Path.Combine(outDir, step + "_output.json");
 
-                    var runner = new EngineRunner(_enginePath.Text);
+                    var runner = MakeRunner();
                     Log("▶ 执行 " + step + " ...", Color.Black);
                     var r = runner.Run(step, input, output, _configPath.Text, _deviceRoot.Text, _deviceId.Text);
 
@@ -610,7 +646,7 @@ namespace dsat_adj
 
                 Log("▶ 生成出厂校准报告（源: " + Path.GetFileName(zeroD) + "） ...", Color.Black);
 
-                var runner = new EngineRunner(_enginePath.Text);
+                var runner = MakeRunner();
                 // REPORT 步骤：输入为 0D 输出，输出由引擎写到 device_info/<id>/factory_verification/output
                 var r = runner.RunReport(zeroD, _configPath.Text, _deviceRoot.Text, id);
 
@@ -681,14 +717,14 @@ namespace dsat_adj
 
         private void RunAcquireMounting()
         {
+            IRotaryStage stage = null; ISceneCapture scene = null;
             try
             {
                 var s = BuildSettings();
-                IRotaryStage stage; ISceneCapture scene;
                 MakeBench(s, out stage, out scene);
                 var orch = new AcquisitionOrchestrator(stage, scene, m => Log(m, Color.Black));
                 Log("▶ 采集 0B(静止多帧) ...", Color.Black);
-                string path = orch.AcquireMounting(s, AcqDir());
+                string path = orch.AcquireMounting(s, AcqDir(), LoadThresholdsSafe());
                 SetStatus("0B 采集完成", Color.Green);
                 Log("✔ 0B 输入已生成：" + path + "  → 点『Step 0B』选它执行", Color.Green);
                 Log("", Color.Black);
@@ -698,19 +734,29 @@ namespace dsat_adj
                 SetStatus("采集异常: " + ex.Message, Color.Firebrick);
                 Log("采集异常: " + ex.Message, Color.Firebrick); Log("", Color.Black);
             }
+            finally { DisposeBench(scene, stage); }   // T15：真实源串口/相机/IMU 必须释放
         }
 
         private void RunAcquireRotation()
         {
+            IRotaryStage stage = null; ISceneCapture scene = null;
             try
             {
                 var s = BuildSettings();
-                IRotaryStage stage; ISceneCapture scene;
+                // T1 二次确认：真实源台基准量绑定本次 0C/0D(录错整体旋转偏差)
+                if (!s.SimulationMode)
+                {
+                    var r = MessageBox.Show(this,
+                        string.Format("台基准量确认：\r\n\r\n  α_board = {0:F1}°\r\n  D = {1:F1}° (东偏为正)\r\n\r\n将绑定本次 0C/0D 采集写入输入 JSON。确认无误？",
+                            s.RealAlphaBoardDeg, s.RealDeclinationDeg),
+                        "台基准二次确认", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+                    if (r != DialogResult.Yes) { SetStatus("已取消 0C/0D 采集", Color.DimGray); return; }
+                }
                 MakeBench(s, out stage, out scene);
                 var orch = new AcquisitionOrchestrator(stage, scene, m => Log(m, Color.Black));
                 Log("▶ 采集 0C/0D(多方位 step-and-stare) ...", Color.Black);
                 string p0c, p0d;
-                orch.AcquireRotation(s, AcqDir(), out p0c, out p0d);
+                orch.AcquireRotation(s, AcqDir(), out p0c, out p0d, LoadThresholdsSafe());
                 SetStatus("0C/0D 采集完成", Color.Green);
                 Log("✔ 0C 输入：" + p0c, Color.Green);
                 Log("✔ 0D 输入：" + p0d, Color.Green);
@@ -724,6 +770,16 @@ namespace dsat_adj
                 SetStatus("采集异常: " + ex.Message, Color.Firebrick);
                 Log("采集异常: " + ex.Message, Color.Firebrick); Log("", Color.Black);
             }
+            finally { DisposeBench(scene, stage); }   // T15：真实源串口/相机/IMU 必须释放
+        }
+
+        /// <summary>释放真实硬件对象(模拟台无资源，跳过)。</summary>
+        private static void DisposeBench(ISceneCapture scene, IRotaryStage stage)
+        {
+            var dScene = scene as IDisposable;
+            if (dScene != null) dScene.Dispose();
+            var dStage = stage as IDisposable;
+            if (dStage != null && !ReferenceEquals(scene, stage)) dStage.Dispose();
         }
 
         private void MakeBench(AcquisitionSettings s, out IRotaryStage stage, out ISceneCapture scene)
@@ -739,7 +795,17 @@ namespace dsat_adj
             if (_manual == null)
             {
                 var s = BuildSettings();
+                // T15：真实源手动采样同样绑定台基准量——二次确认
+                if (!s.SimulationMode)
+                {
+                    var r = MessageBox.Show(this,
+                        string.Format("台基准量确认(手动挪位采样)：\r\n\r\n  α_board = {0:F1}°\r\n  D = {1:F1}° (东偏为正)\r\n\r\n将绑定本次手动 0C/0D 输入。确认无误？",
+                            s.RealAlphaBoardDeg, s.RealDeclinationDeg),
+                        "台基准二次确认", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+                    if (r != DialogResult.Yes) throw new InvalidOperationException("已取消：请先修正 α_board/D。");
+                }
                 _manual = new ManualAcquisition(MakeScene(s), s, m => Log(m, Color.Black));
+                _manual.ApplyThresholds(LoadThresholdsSafe());   // §6.2：手动/自动两链路阈值同源
                 Log("▶ 新建手动采样会话。", Color.Black);
             }
         }
@@ -805,7 +871,8 @@ namespace dsat_adj
 
         private void ManualReset()
         {
-            _manual = null;
+            var old = _manual; _manual = null;
+            if (old != null) old.Dispose();   // T15：真实源场景(相机/IMU)随会话释放
             SetStatus("手动会话已重置", Color.DimGray);
             Log("手动采样会话已重置。", Color.DimGray);
         }
@@ -853,6 +920,7 @@ namespace dsat_adj
             try
             {
                 var s = BuildSettings();
+                var th = LoadThresholdsSafe();   // §6.2：0A RMS 阈值同源
                 var res = _calib0A.Calibrate();
                 if (!res.Ok)
                 {
@@ -860,12 +928,12 @@ namespace dsat_adj
                     Log("✖ 0A 标定失败：" + (res.Message ?? "未知"), Color.Firebrick);
                     return;
                 }
-                var input = IntrinsicsCalibration.ToInput(_deviceId.Text, res, s.RmsLimitPx);
+                var input = IntrinsicsCalibration.ToInput(_deviceId.Text, res, th.RmsLimitPx);
                 string path = IntrinsicsCalibration.Save(AcqDir(), input);
                 SetStatus("0A 标定完成，RMS=" + res.ReprojRms.ToString("F3") + " px",
-                    res.ReprojRms <= s.RmsLimitPx ? Color.Green : Color.DarkOrange);
+                    res.ReprojRms <= th.RmsLimitPx ? Color.Green : Color.DarkOrange);
                 Log(string.Format("✔ 0A 标定完成：{0} 张图，重投影 RMS={1:F3} px (阈 {2:F3})",
-                    res.ImageCount, res.ReprojRms, s.RmsLimitPx), Color.Green);
+                    res.ImageCount, res.ReprojRms, th.RmsLimitPx), Color.Green);
                 Log(string.Format("  fx={0:F1} fy={1:F1} cx={2:F1} cy={3:F1} k1={4:F4} k2={5:F4}",
                     input.Intrinsics.Fx, input.Intrinsics.Fy, input.Intrinsics.Cx, input.Intrinsics.Cy,
                     input.Intrinsics.K1, input.Intrinsics.K2), Color.Black);
@@ -896,16 +964,46 @@ namespace dsat_adj
             }
             else Log("· 数据源=模拟：旋转台/相机/IMU 均为模拟。", Color.DimGray);
 
+            ISceneCapture selftestScene = null;
             try
             {
-                var scene = MakeScene(BuildSettings());
-                var f = scene.Capture(0);
+                selftestScene = MakeScene(BuildSettings());
+                var f = selftestScene.Capture(0);
                 Log(string.Format("✔ 场景采集一帧成功：offsetPnp=({0:F2},{1:F2})mm, H={2:F1}mm, θ_img={3:F2}°",
                     f.OffsetPnpE_mm, f.OffsetPnpN_mm, f.H_mm, f.ThetaImgBoardDeg), Color.Green);
             }
             catch (Exception ex) { Log("✖ 场景采集：" + ex.Message, Color.Firebrick); }
+            finally
+            {
+                var d = selftestScene as IDisposable;
+                if (d != null) d.Dispose();   // T15：真实源相机/IMU 释放
+            }
 
             Log("自检完成。", Color.Black); Log("", Color.Black);
+        }
+
+        /// <summary>约束指标（§6.2）：标定开始前录入判据阈值，落盘 calibration_thresholds.json。</summary>
+        private void RunThresholds()
+        {
+            using (var f = new CalibrationBench.UI.Wizards.ThresholdsForm(_configPath.Text))
+            {
+                f.ShowDialog(this);
+            }
+            // 改完后刷新界面下限与日志
+            ApplyThresholdsToUi();
+            Log("约束指标：" + LoadThresholdsSafe().Summary(), Color.DimGray);
+        }
+
+        /// <summary>把当前生效阈值同步到界面控件(方位数下限、0A 提示等)。</summary>
+        private void ApplyThresholdsToUi()
+        {
+            try
+            {
+                var th = LoadThresholdsSafe();
+                if (_azCount.Minimum != th.AzimuthCountMin) _azCount.Minimum = th.AzimuthCountMin;
+                if (_azCount.Value < th.AzimuthCountMin) _azCount.Value = th.AzimuthCountMin;
+            }
+            catch (Exception ex) { Log("⚠ 应用阈值到界面失败：" + ex.Message, Color.DarkOrange); }
         }
 
         private void SetStatus(string text, Color c) { _status.Text = text; _status.ForeColor = c; }

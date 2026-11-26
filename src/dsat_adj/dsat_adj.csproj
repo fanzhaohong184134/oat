@@ -81,6 +81,7 @@
     <Compile Include="..\..\CalibrationBench\CalibrationBench.UI\Acquisition\Real\WifiCameraSource.cs" />
     <Compile Include="..\..\CalibrationBench\CalibrationBench.UI\Acquisition\Sim\SimulatedBench.cs" />
     <Compile Include="..\..\CalibrationBench\CalibrationBench.UI\Acquisition\ZeroA\IntrinsicsCalibration.cs" />
+    <Compile Include="..\..\CalibrationBench\CalibrationBench.UI\Wizards\ThresholdsForm.cs" />
     <Compile Include="IntrinsicsCaptureDialog.cs" />
     <Compile Include="ZeroAFactoryWizardForm.cs" />
   </ItemGroup>
