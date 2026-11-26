@@ -295,7 +295,7 @@ namespace dsat_adj
             instrumentCalibButton.Click += InstrumentCalibButton_Click;
             grid.Controls.Add(instrumentCalibButton, 1, 2);
 
-            importCalibButton = CreateButton("导入出厂校准 / 现场参数(H·D)", 0, true);
+            importCalibButton = CreateButton("导入出厂校准 / 现场参数(H·D)", 0, false);
             importCalibButton.Dock = DockStyle.Fill;
             importCalibButton.Click += ImportCalibButton_Click;
             grid.Controls.Add(importCalibButton, 0, 3);

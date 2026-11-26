@@ -746,7 +746,7 @@ namespace dsat
             groupBoxCalibration.Controls.Add(grid);
 
             importCalibButton = new Button { Text = "导入出厂校准 / 现场参数(H·D)" };
-            StyleActionButton(importCalibButton, true);
+            StyleActionButton(importCalibButton, false);
             importCalibButton.Dock = DockStyle.Fill;
             importCalibButton.Margin = new Padding(0, 2, 0, 2);
             importCalibButton.Height = 28;
