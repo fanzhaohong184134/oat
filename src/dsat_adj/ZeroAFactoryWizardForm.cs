@@ -5,9 +5,9 @@ using System.IO;
 using System.Drawing;
 using System.Windows.Forms;
 using dsat.DataProcessing.Calibration;
-using CalibrationBench.UI.Acquisition;
-using CalibrationBench.UI.Acquisition.ZeroA;
-using CalibrationVision;
+using dsat_cal.UI.Acquisition;
+using dsat_cal.UI.Acquisition.ZeroA;
+using dsat_cal.Vision;
 
 namespace dsat_adj
 {

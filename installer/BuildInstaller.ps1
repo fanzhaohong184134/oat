@@ -119,7 +119,7 @@ foreach ($childOut in $childOutputDirs) {
 }
 
 # Calibration bench (dsat_adj) + its engine: optional install component (unchecked by default).
-$calibBenchFiles = @("dsat_adj.exe", "dsat_adj.exe.config", "CalibrationEngine.exe")
+$calibBenchFiles = @("dsat_adj.exe", "dsat_adj.exe.config", "dsat_cal.Engine.exe")
 if (-not (Test-Path $adjOut)) {
     Write-Warning "Calibration bench output folder not found: $adjOut"
 }

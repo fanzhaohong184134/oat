@@ -5,7 +5,7 @@ using System.IO;
 using System.Threading;
 using System.Windows.Forms;
 using dsat.Camera;
-using CalibrationVision;
+using dsat_cal.Vision;
 
 namespace dsat_adj
 {

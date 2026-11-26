@@ -3,17 +3,17 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Windows.Forms;
-using CalibrationBench.UI;
-using CalibrationBench.UI.Acquisition;
-using CalibrationBench.UI.Acquisition.Real;
-using CalibrationBench.UI.Acquisition.ZeroA;
+using dsat_cal.UI;
+using dsat_cal.UI.Acquisition;
+using dsat_cal.UI.Acquisition.Real;
+using dsat_cal.UI.Acquisition.ZeroA;
 
 namespace dsat_adj
 {
     /// <summary>
     /// 校准台工作区面板。
     /// 集成 CalibrationBench 的采集编排(0B/0C/0D)与四步解算，并支持
-    /// 「生成设备出厂校准报告」。解算与报告均由 CalibrationEngine.exe 进程执行(仅进程边界)。
+    /// 「生成设备出厂校准报告」。解算与报告均由 dsat_cal.Engine.exe 进程执行(仅进程边界)。
     /// </summary>
     public sealed class CalibrationBenchPanel : UserControl
     {
@@ -109,7 +109,7 @@ namespace dsat_adj
 
             AddLabeled(grpPaths, "设备编号", _deviceId, 12, 22, "AT1");
             AddLabeled(grpPaths, "设备根目录(device_info 上级)", _deviceRoot, 12, 48, "");
-            AddLabeled(grpPaths, "校准引擎(CalibrationEngine.exe)", _enginePath, 12, 74, "");
+            AddLabeled(grpPaths, "校准引擎(dsat_cal.Engine.exe)", _enginePath, 12, 74, "");
             AddLabeled(grpPaths, "配置文件(calibration_config.json)", _configPath, 12, 100, "");
 
             y += 140;
@@ -433,15 +433,15 @@ namespace dsat_adj
         private void AutoDetectPaths()
         {
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-            string eng = Path.Combine(baseDir, "CalibrationEngine.exe");
+            string eng = Path.Combine(baseDir, "dsat_cal.Engine.exe");
             if (!File.Exists(eng))
             {
-                // 引擎可能在仓库根或 CalibrationEngine 输出目录
+                // 引擎可能在仓库根或 dsat_cal.Engine 输出目录
                 string[] candidates =
                 {
-                    Path.Combine(baseDir, "CalibrationEngine.exe"),
-                    Path.Combine(baseDir, "CalibrationEngine", "CalibrationEngine.exe"),
-                    Path.GetFullPath(Path.Combine(baseDir, "..", "..", "CalibrationBench", "CalibrationEngine", "bin", "Release", "CalibrationEngine.exe"))
+                    Path.Combine(baseDir, "dsat_cal.Engine.exe"),
+                    Path.Combine(baseDir, "dsat_cal.Engine", "dsat_cal.Engine.exe"),
+                    Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "dsat_cal", "dsat_cal.Engine", "bin", "Release", "dsat_cal.Engine.exe"))
                 };
                 foreach (var c in candidates) { if (File.Exists(c)) { eng = c; break; } }
             }
@@ -538,7 +538,7 @@ namespace dsat_adj
                         "未从 config 读到相机内参(calibration_config.json 无 Fx>0)。请先完成 Step 0A 内参标定。");
                 }
                 Log(string.Format("数据源=真实：内参取自 config (fx={0:F1}, cx={1:F1})", k.Fx, k.Cx), Color.DimGray);
-                Log("相机=WiFi(CameraManager)，IMU=BWT901BLE，PnP=CharucoPnpSolver(CalibrationVision)。", Color.DimGray);
+                Log("相机=WiFi(CameraManager)，IMU=BWT901BLE，PnP=CharucoPnpSolver(dsat_cal.Vision)。", Color.DimGray);
                 // T1/T15：真实源必须用界面录入的台基准量 α_board(不能传模拟真值，否则 offset_pnp 真值整体旋转偏差)
                 return new RealSceneCapture(
                     new WifiCameraSource(s.CameraIp, s.CameraSaveDir),
@@ -555,7 +555,7 @@ namespace dsat_adj
             if (_dataSource.SelectedIndex == 1)
             {
                 Log("旋转台串口 " + _stagePort.Text + "(可用实现)。", Color.DimGray);
-                return new CalibrationBench.UI.Acquisition.Real.RealRotaryStage(_stagePort.Text);
+                return new dsat_cal.UI.Acquisition.Real.RealRotaryStage(_stagePort.Text);
             }
             return (IRotaryStage)scene;
         }
@@ -957,7 +957,7 @@ namespace dsat_adj
             {
                 try
                 {
-                    using (var st = new CalibrationBench.UI.Acquisition.Real.RealRotaryStage(_stagePort.Text))
+                    using (var st = new dsat_cal.UI.Acquisition.Real.RealRotaryStage(_stagePort.Text))
                         Log("✔ 旋转台串口 " + _stagePort.Text + " 打开成功，STAT=" + st.IsSettled(), Color.Green);
                 }
                 catch (Exception ex) { Log("✖ 旋转台 " + _stagePort.Text + "：" + ex.Message, Color.Firebrick); }
@@ -985,7 +985,7 @@ namespace dsat_adj
         /// <summary>约束指标（§6.2）：标定开始前录入判据阈值，落盘 calibration_thresholds.json。</summary>
         private void RunThresholds()
         {
-            using (var f = new CalibrationBench.UI.Wizards.ThresholdsForm(_configPath.Text))
+            using (var f = new dsat_cal.UI.Wizards.ThresholdsForm(_configPath.Text))
             {
                 f.ShowDialog(this);
             }

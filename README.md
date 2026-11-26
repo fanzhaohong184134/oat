@@ -49,7 +49,7 @@ build_installer.bat
 - `camera/`：相机采样与预览相关能力
 - `Sampling/`：IMU 采样记录与日志
 - `installer/`：安装包脚本与 Inno Setup 配置
-- `CalibrationBench/`：独立出厂校准工装（无界面引擎 + WinForms 界面，与 dsat 主程序解耦）
+- `src/dsat_cal/`：独立出厂校准工装（无界面引擎 + WinForms 界面，与 dsat 主程序解耦）
 
 ## 文档
 
@@ -67,9 +67,9 @@ build_installer.bat
 - 校准台出厂检定与周期复检作业指导书：`校准台出厂检定与周期复检作业指导书.md`
 - 被校设备出厂校准报告模板：`被校设备出厂校准报告模板.md`
 - 现场架站与测量作业指导书（SOP）：`现场架站与测量作业指导书.md`
-- 出厂校准工装程序：`CalibrationBench/README.md`
-- 工装使用说明（三种操作模式）：`CalibrationBench/使用说明.md`
-- 工装数据字典与接口：`CalibrationBench/数据字典与接口说明.md`
+- 出厂校准工装程序：`src/dsat_cal/README.md`
+- 工装使用说明（三种操作模式）：`src/dsat_cal/使用说明.md`
+- 工装数据字典与接口：`src/dsat_cal/数据字典与接口说明.md`
 
 ## 说明
 

@@ -20,7 +20,7 @@ This folder contains the installer packaging pipeline for `dsat`.
 | Component | Content | Default |
 |---|---|---|
 | 数字对中调节仪主机软件 | `dsat.exe` + 标定子工具 + 运行时目录 | always installed |
-| 数字对中调节仪校准台 | `dsat_adj.exe` + `CalibrationEngine.exe` + 开始菜单快捷方式 | **unchecked (opt-in)** |
+| 数字对中调节仪校准台 | `dsat_adj.exe` + `dsat_cal.Engine.exe` + 开始菜单快捷方式 | **unchecked (opt-in)** |
 
 The calibration bench is an opt-in checkbox on the installer's component selection page.
 It is off by default, so a standard installation only deploys the field measurement software.
