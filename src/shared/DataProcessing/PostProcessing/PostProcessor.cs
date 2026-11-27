@@ -1,4 +1,5 @@
 using System;
+using System.Drawing;
 using System.IO;
 using System.Linq;
 using dsat.DataProcessing.Calibration;
@@ -21,21 +22,43 @@ namespace dsat.DataProcessing.PostProcessing
             if (config == null)
                 throw new ArgumentNullException("config");
 
-            var imuData = CsvParser.ParseImuCsv(imuCsvPath);
-            if (imuData.Count == 0)
-                throw new InvalidOperationException("No valid IMU samples parsed from: " + imuCsvPath);
+            // 前置校验：内参/高度缺失直接失败，避免"静默零偏移"的假结论。
+            OffsetCalculator.EnsureSolvable(config);
 
-            var cameraFrames = CsvParser.ParseCameraCsv(cameraCsvPath);
+            var imuStats = new CsvParseStats();
+            var imuData = CsvParser.ParseImuCsv(imuCsvPath, imuStats);
+            if (imuData.Count == 0)
+                throw new InvalidOperationException("No valid IMU samples parsed from: " + imuCsvPath
+                    + "\n(" + imuStats + ")");
+
+            var camStats = new CsvParseStats();
+            var cameraFrames = CsvParser.ParseCameraCsv(cameraCsvPath, camStats);
             if (cameraFrames.Count == 0)
-                throw new InvalidOperationException("No valid camera frames parsed from: " + cameraCsvPath);
+                throw new InvalidOperationException("No valid camera frames parsed from: " + cameraCsvPath
+                    + "\n(" + camStats + ")");
 
             var synced = TimeSync.Synchronize(imuData, cameraFrames);
 
             var stable = StabilityFilter.Filter(synced, config.GThreshold, config.OmegaThreshold, config.MinStableFrames);
             if (stable.Count == 0)
-                throw new InvalidOperationException("No stable frames found after filtering.");
+                throw new InvalidOperationException(
+                    "No stable frames found after filtering. 请确认采集期间设备静止、且 IMU 与相机 CSV 时间重叠。");
+
+            // Step 4：逐帧检测靶标中心 → 去畸变。检测失败的帧不参与解算。
+            DetectTargets(stable, config);
+            int usable = stable.Count(f => f.TargetUsable);
+            if (usable == 0)
+                throw new InvalidOperationException(
+                    "所有稳定帧均未检测到有效靶标中心，无法解算偏移。请确认图像中存在清晰可见的圆形靶标。");
 
             var report = ProcessingReport.Generate(stable, config);
+            report.TargetUsableFrames = usable;
+            report.TargetDetectFailedFrames = stable.Count - usable;
+            report.TargetUsableFound = usable > 0;
+            report.ImuParsedSamples = imuData.Count;
+            report.CameraParsedFrames = cameraFrames.Count;
+            report.ImuParseWarnings = imuStats.SkippedBadColumnCount + imuStats.SkippedBadTimestamp + imuStats.NumericFieldFailures;
+            report.CameraParseWarnings = camStats.SkippedBadColumnCount + camStats.SkippedBadTimestamp + camStats.NumericFieldFailures;
 
             string cameraCsvDir = Path.GetDirectoryName(Path.GetFullPath(cameraCsvPath));
             string outDir = Path.Combine(cameraCsvDir, "north_annotated");
@@ -64,6 +87,45 @@ namespace dsat.DataProcessing.PostProcessing
 
             return report;
         }
+
+        /// <summary>
+        /// 对每个稳定帧做靶标检测 + 去畸变，结果写回 SyncedFrame。
+        /// </summary>
+        private static void DetectTargets(System.Collections.Generic.List<SyncedFrame> frames, CalibrationConfig config)
+        {
+            foreach (var frame in frames)
+            {
+                frame.TargetUsable = false;
+                if (frame.Camera == null || string.IsNullOrWhiteSpace(frame.Camera.FilePath)
+                    || !File.Exists(frame.Camera.FilePath))
+                    continue;
+
+                try
+                {
+                    using (var bmp = new Bitmap(frame.Camera.FilePath))
+                    {
+                        TargetDetectionResult det = TargetDetector.Detect(bmp);
+                        frame.TargetDetected = det.Detected;
+                        frame.TargetScore = det.Score;
+                        if (!det.Detected)
+                            continue;
+
+                        frame.TargetURaw = det.U;
+                        frame.TargetVRaw = det.V;
+                        frame.TargetRadiusRaw = det.Radius;
+
+                        double uc, vc;
+                        DistortionCorrector.Undistort(config, det.U, det.V, out uc, out vc);
+                        frame.TargetU = uc;
+                        frame.TargetV = vc;
+                        frame.TargetUsable = true;
+                    }
+                }
+                catch
+                {
+                    frame.TargetUsable = false;
+                }
+            }
+        }
     }
 }
-

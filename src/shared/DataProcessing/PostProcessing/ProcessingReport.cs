@@ -17,6 +17,13 @@ namespace dsat.DataProcessing.PostProcessing
         public double Azimuth { get; set; }
         public int TotalFrames { get; set; }
         public int ValidFrames { get; set; }
+        public int TargetUsableFrames { get; set; }
+        public int TargetDetectFailedFrames { get; set; }
+        public bool TargetUsableFound { get; set; }
+        public int ImuParsedSamples { get; set; }
+        public int CameraParsedFrames { get; set; }
+        public int ImuParseWarnings { get; set; }
+        public int CameraParseWarnings { get; set; }
         public int AnnotatedImageCount { get; set; }
         public int AnnotatedImageFailedCount { get; set; }
         public int CircleDetectedCount { get; set; }
@@ -37,14 +44,29 @@ namespace dsat.DataProcessing.PostProcessing
 
             foreach (var frame in stableFrames)
             {
+                // 仅使用检出靶标且去畸变成功的帧解算偏移。
+                if (!frame.TargetUsable || frame.InterpolatedImu == null)
+                    continue;
+
                 double dE, dN;
-                OffsetCalculator.Calculate(frame, config, out dE, out dN);
+                try
+                {
+                    OffsetCalculator.Calculate(frame, config, out dE, out dN);
+                }
+                catch (OffsetCalculationException)
+                {
+                    throw;
+                }
+
                 if (IsFinite(dE) && IsFinite(dN))
                 {
                     rawE.Add(dE);
                     rawN.Add(dN);
                 }
             }
+
+            if (rawE.Count == 0)
+                throw new InvalidOperationException("没有可用于解算偏移的有效帧(靶标检测/同步均失败)。");
 
             var maskE = MadOutlierMask(rawE);
             var maskN = MadOutlierMask(rawN);
@@ -61,20 +83,24 @@ namespace dsat.DataProcessing.PostProcessing
                 }
             }
 
+            // 离群剔除极端情况下会把所有帧剔掉：回退使用未剔除数据，避免输出全 0。
+            if (filtE.Count == 0)
+            {
+                filtE.AddRange(rawE);
+                filtN.AddRange(rawN);
+            }
+
             report.PerFrameDeltaE = filtE;
             report.PerFrameDeltaN = filtN;
             report.ValidFrames = filtE.Count;
 
-            if (filtE.Count > 0)
-            {
-                report.DeltaE = Mean(filtE);
-                report.DeltaN = Mean(filtN);
-                report.SigmaE = Std(filtE, report.DeltaE);
-                report.SigmaN = Std(filtN, report.DeltaN);
-                report.DeltaH = Math.Sqrt(report.DeltaE * report.DeltaE + report.DeltaN * report.DeltaN);
-                report.Azimuth = Math.Atan2(report.DeltaE, report.DeltaN) * 180.0 / Math.PI;
-                if (report.Azimuth < 0) report.Azimuth += 360.0;
-            }
+            report.DeltaE = Mean(filtE);
+            report.DeltaN = Mean(filtN);
+            report.SigmaE = Std(filtE, report.DeltaE);
+            report.SigmaN = Std(filtN, report.DeltaN);
+            report.DeltaH = Math.Sqrt(report.DeltaE * report.DeltaE + report.DeltaN * report.DeltaN);
+            report.Azimuth = Math.Atan2(report.DeltaE, report.DeltaN) * 180.0 / Math.PI;
+            if (report.Azimuth < 0) report.Azimuth += 360.0;
 
             return report;
         }
@@ -86,6 +112,10 @@ namespace dsat.DataProcessing.PostProcessing
             sb.AppendLine("========== Processing Report ==========");
             sb.AppendLine(string.Format(ci, "Total Frames:  {0}", TotalFrames));
             sb.AppendLine(string.Format(ci, "Valid Frames:  {0}", ValidFrames));
+            sb.AppendLine(string.Format(ci, "Target Frames: {0} usable / {1} detect-failed", TargetUsableFrames, TargetDetectFailedFrames));
+            if (ImuParsedSamples > 0 || CameraParsedFrames > 0)
+                sb.AppendLine(string.Format(ci, "Parsed:        IMU {0} (warn {1}) / Camera {2} (warn {3})",
+                    ImuParsedSamples, ImuParseWarnings, CameraParsedFrames, CameraParseWarnings));
             sb.AppendLine(string.Format(ci, "Delta E:       {0:F4} mm", DeltaE));
             sb.AppendLine(string.Format(ci, "Delta N:       {0:F4} mm", DeltaN));
             sb.AppendLine(string.Format(ci, "Sigma E:       {0:F4} mm", SigmaE));
@@ -160,15 +190,17 @@ namespace dsat.DataProcessing.PostProcessing
             return sum / values.Count;
         }
 
+        /// <summary>样本标准差(贝塞尔校正，÷N−1)；n&lt;2 时返回 0。</summary>
         private static double Std(List<double> values, double mean)
         {
+            if (values.Count < 2) return 0.0;
             double sum = 0;
             foreach (var v in values)
             {
                 double d = v - mean;
                 sum += d * d;
             }
-            return Math.Sqrt(sum / values.Count);
+            return Math.Sqrt(sum / (values.Count - 1));
         }
 
         private static bool IsFinite(double value)
@@ -177,4 +209,3 @@ namespace dsat.DataProcessing.PostProcessing
         }
     }
 }
-

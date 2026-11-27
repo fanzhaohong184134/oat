@@ -46,8 +46,15 @@ namespace dsat.DataProcessing.Calibration
 
         public static CalibrationConfig Load(string filePath)
         {
+            // 先读字节并剥离 UTF-8 BOM：DataContractJsonSerializer 遇到 BOM 会报
+            // "遇到意外字符 'ï'"，而用户从 Excel/记事本另存的文件常带 BOM。
+            byte[] raw = File.ReadAllBytes(filePath);
+            int offset = 0;
+            if (raw.Length >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF)
+                offset = 3;
+
             var serializer = new DataContractJsonSerializer(typeof(CalibrationConfig));
-            using (var stream = File.OpenRead(filePath))
+            using (var stream = new MemoryStream(raw, offset, raw.Length - offset))
             {
                 return (CalibrationConfig)serializer.ReadObject(stream);
             }

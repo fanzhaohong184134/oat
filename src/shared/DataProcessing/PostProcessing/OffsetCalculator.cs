@@ -3,24 +3,65 @@ using dsat.DataProcessing.Calibration;
 
 namespace dsat.DataProcessing.PostProcessing
 {
+    /// <summary>
+    /// 配置/数据不足以完成偏移解算时抛出，供 UI 明确提示而不是静默输出 0。
+    /// </summary>
+    public class OffsetCalculationException : Exception
+    {
+        public OffsetCalculationException(string message) : base(message) { }
+    }
+
     public static class OffsetCalculator
     {
         private const double MinFocalAbs = 1e-9;
+
+        /// <summary>
+        /// 校验运行前配置是否足以解算偏移（内参 + 高度）。不满足则抛异常，避免"静默零偏移"。
+        /// </summary>
+        public static void EnsureSolvable(CalibrationConfig config)
+        {
+            if (config == null)
+                throw new OffsetCalculationException("校准配置为空，无法解算偏移。");
+
+            if (!DistortionCorrector.HasUsableIntrinsics(config))
+                throw new OffsetCalculationException(
+                    "相机内参缺失(Fx/Fy 为 0)，无法解算偏移。请先在『导入出厂校准』中导入完成 0A 的 calibration_config.json。");
+
+            if (!(Math.Abs(config.HeightH) > 0))
+                throw new OffsetCalculationException(
+                    "相机高度 H 未录入(H=0)，偏移结果将恒为 0。请在『导入出厂校准 / 现场参数』中测量并录入 H。");
+        }
 
         /// <summary>
         /// 相机系 → ENU 的水平变换。
         /// 坐标约定: heading = 相机 X_cam(图像右)相对真北的方位角;
         /// X_cam 在 ENU = (sin h, cos h, 0), Y_cam = (cos h, −sin h, 0)。
         /// 故 E = dx·sin h + dy·cos h, N = dx·cos h − dy·sin h。
-        /// (与 CalibrationEngine.Steps.ComputeSysOffset 保持一致。)
+        /// (与 dsat_cal.Engine.Steps.ComputeSysOffset 保持一致。)
         /// </summary>
         public static void Calculate(SyncedFrame frame, CalibrationConfig config, out double deltaE, out double deltaN)
         {
-            Calculate(frame, config, config.Cx, config.Cy, out deltaE, out deltaN);
+            if (frame == null) throw new ArgumentNullException("frame");
+            EnsureSolvable(config);
+
+            // 靶标中心（去畸变后理想像素）。检测失败/不可用时不得参与解算。
+            if (!frame.TargetUsable)
+                throw new OffsetCalculationException("该帧未检测到有效靶标中心，不能参与偏移解算。");
+
+            Calculate(frame, config, frame.TargetU, frame.TargetV, out deltaE, out deltaN);
         }
 
-        public static void Calculate(SyncedFrame frame, CalibrationConfig config, double u, double v, out double deltaE, out double deltaN)
+        /// <summary>
+        /// 指定靶标像素坐标解算（坐标应已去畸变）。
+        /// </summary>
+        public static void Calculate(SyncedFrame frame, CalibrationConfig config, double u, double v,
+            out double deltaE, out double deltaN)
         {
+            if (frame == null) throw new ArgumentNullException("frame");
+            EnsureSolvable(config);
+            if (frame.InterpolatedImu == null)
+                throw new OffsetCalculationException("该帧缺少同步的 IMU 数据，不能参与偏移解算。");
+
             double fx = SafeFocal(config.Fx);
             double fy = SafeFocal(config.Fy);
             double cx = Safe(config.Cx);
@@ -33,7 +74,7 @@ namespace dsat.DataProcessing.PostProcessing
             double dy = (inputV - cy) / fy * H;
 
             // 倾角修正: pitch 与图像右方(X_cam)对应 → 用 IMU AngleY; roll 与图像下方(Y_cam)对应 → 用 IMU AngleX。
-            // 约定与 CalibrationEngine.Steps.ComputeSysOffset 一致。
+            // 约定与 dsat_cal.Engine.Steps.ComputeSysOffset 一致。
             double pitchDeg = Safe(frame.InterpolatedImu.AngleY) + Safe(config.DeltaPitch);
             double rollDeg = Safe(frame.InterpolatedImu.AngleX) + Safe(config.DeltaRoll);
             double pitchRad = pitchDeg * Math.PI / 180.0;
@@ -64,4 +105,3 @@ namespace dsat.DataProcessing.PostProcessing
         }
     }
 }
-

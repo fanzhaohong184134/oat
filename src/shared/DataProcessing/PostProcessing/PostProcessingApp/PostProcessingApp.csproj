@@ -48,6 +48,8 @@
     <Compile Include="..\TimeSync.cs" Link="TimeSync.cs" />
     <Compile Include="..\StabilityFilter.cs" Link="StabilityFilter.cs" />
     <Compile Include="..\OffsetCalculator.cs" Link="OffsetCalculator.cs" />
+    <Compile Include="..\DistortionCorrector.cs" Link="DistortionCorrector.cs" />
+    <Compile Include="..\TargetDetector.cs" Link="TargetDetector.cs" />
     <Compile Include="..\ProcessingReport.cs" Link="ProcessingReport.cs" />
     <Compile Include="..\NorthDirectionImageAnnotator.cs" Link="NorthDirectionImageAnnotator.cs" />
     <Compile Include="..\PostProcessor.cs" Link="PostProcessor.cs" />

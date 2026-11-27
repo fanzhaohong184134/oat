@@ -649,6 +649,10 @@ namespace dsat.Camera
 
             try
             {
+                // 文件创建事件时刻即采集时刻：先取时间戳，再等写入完成，
+                // 避免 Thread.Sleep 把采集时刻整体后移、破坏与 IMU 的时间对齐。
+                DateTime captureTime = DateTime.Now;
+
                 // 等待文件写入完成
                 System.Threading.Thread.Sleep(200);
 
@@ -669,14 +673,13 @@ namespace dsat.Camera
                     fileSize = fi.Length;
                 }
 
-                DateTime now = DateTime.Now;
                 _captureCount++;
 
                 CameraLogRecord record = new CameraLogRecord
                 {
                     CaptureNo = _captureCount,
-                    Timestamp = now,
-                    ElapsedMs = (now - _captureStartTime).TotalMilliseconds,
+                    Timestamp = captureTime,
+                    ElapsedMs = (captureTime - _captureStartTime).TotalMilliseconds,
                     FileName = fileName,
                     FilePath = e.FullPath,
                     FileSize = fileSize,

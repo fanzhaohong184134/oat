@@ -61,6 +61,7 @@ namespace dsat
         private Button _cameraAlertClearButton;
         private Button _sensorAlertClearButton;
         private Button importCalibButton;
+        private Button syncSamplingButton;
         private Button _cameraParamSettingsButton;
         private CheckBox _circleCenterOverlayCheckBox;
         private CheckBox _metadataOnlyCheckBox;
@@ -85,6 +86,30 @@ namespace dsat
         /// Found device
         /// </summary>
         private Dictionary<string, Bwt901ble> FoundDeviceDict = new Dictionary<string, Bwt901ble>();
+
+        /// <summary>
+        /// FoundDeviceDict 的访问锁：蓝牙回调线程会 Add，UI/刷新线程会遍历与 Clear，
+        /// 必须串行化，否则并发读写 Dictionary 可能抛异常或损坏内部结构。
+        /// </summary>
+        private readonly object _foundDeviceLock = new object();
+
+        /// <summary>线程安全地取当前已发现设备快照（供 UI/刷新线程遍历）。</summary>
+        private List<KeyValuePair<string, Bwt901ble>> SnapshotDevices()
+        {
+            lock (_foundDeviceLock)
+            {
+                return new List<KeyValuePair<string, Bwt901ble>>(FoundDeviceDict);
+            }
+        }
+
+        /// <summary>线程安全地取设备数量。</summary>
+        private int DeviceCount()
+        {
+            lock (_foundDeviceLock)
+            {
+                return FoundDeviceDict.Count;
+            }
+        }
 
         /// <summary>
         /// 控制自动刷新数据线程是否工作
@@ -158,6 +183,9 @@ namespace dsat
         public Form1()
         {
             InitializeComponent();
+            // 同步采样按钮在 BuildSamplingGridLayout 中被使用，须在此之前创建。
+            syncSamplingButton = new Button { Text = "同步采样(IMU+相机)" };
+            syncSamplingButton.Click += syncSamplingButton_Click;
         }
 
         /// <summary>
@@ -472,7 +500,7 @@ namespace dsat
                 Name = "samplingGridLayout",
                 Dock = DockStyle.Fill,
                 ColumnCount = 2,
-                RowCount = 3,
+                RowCount = 4,
                 Margin = new Padding(0),
                 Padding = new Padding(6, 2, 6, 4)
             };
@@ -480,6 +508,7 @@ namespace dsat
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, Dpi(32)));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, Dpi(30)));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, Dpi(22)));
             grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
@@ -493,17 +522,24 @@ namespace dsat
             cameraSamplingButton.Margin = new Padding(4, 2, 0, 2);
             grid.Controls.Add(cameraSamplingButton, 1, 0);
 
+            StyleActionButton(syncSamplingButton, false);
+            syncSamplingButton.Dock = DockStyle.Fill;
+            syncSamplingButton.Margin = new Padding(0, 2, 0, 2);
+            syncSamplingButton.Text = "同步采样(IMU+相机)";
+            grid.Controls.Add(syncSamplingButton, 0, 1);
+            grid.SetColumnSpan(syncSamplingButton, 2);
+
             logStatusLabel.AutoSize = false;
             logStatusLabel.TextAlign = ContentAlignment.MiddleLeft;
             logStatusLabel.Dock = DockStyle.Fill;
             logStatusLabel.Margin = new Padding(0, 2, 4, 0);
-            grid.Controls.Add(logStatusLabel, 0, 1);
+            grid.Controls.Add(logStatusLabel, 0, 2);
 
             logCountLabel.AutoSize = false;
             logCountLabel.TextAlign = ContentAlignment.MiddleRight;
             logCountLabel.Dock = DockStyle.Fill;
             logCountLabel.Margin = new Padding(4, 2, 0, 0);
-            grid.Controls.Add(logCountLabel, 1, 1);
+            grid.Controls.Add(logCountLabel, 1, 2);
         }
 
         private void BuildSettingsGridLayout()
@@ -1124,12 +1160,14 @@ namespace dsat
 
             // 关闭蓝牙连接
             // Close Bluetooth connection
-            for (int i = 0; i < FoundDeviceDict.Count; i++)
+            foreach (var keyValue in SnapshotDevices())
             {
-                var keyValue = FoundDeviceDict.ElementAt(i);
                 keyValue.Value.Close();
             }
-            FoundDeviceDict.Clear();
+            lock (_foundDeviceLock)
+            {
+                FoundDeviceDict.Clear();
+            }
             WitBluetoothManager.OnDeviceFound -= this.WitBluetoothManager_OnDeviceFound;
             WitBluetoothManager.StopScan();
             WitBluetoothManager.Dispose();
@@ -1157,7 +1195,10 @@ namespace dsat
                 _bluetoothFilterName = filterName;
 
                 // 清除找到的设备
-                FoundDeviceDict.Clear();
+                lock (_foundDeviceLock)
+                {
+                    FoundDeviceDict.Clear();
+                }
                 _deviceMacMap.Clear();
                 System.Threading.Interlocked.Exchange(ref _recordCount, 0);
 
@@ -1175,7 +1216,7 @@ namespace dsat
                 timer.Interval = 5000;
                 timer.Tick += (s, ev) =>
                 {
-                    if (FoundDeviceDict.Count > 0)
+                    if (DeviceCount() > 0)
                     {
                         _isSensorConnected = true;
                         sensorConnectButton.Text = "断开";
@@ -1197,13 +1238,14 @@ namespace dsat
             else
             {
                 // ── 断开流程 ──
-                for (int i = 0; i < FoundDeviceDict.Count; i++)
+                foreach (var keyValue in SnapshotDevices())
                 {
-                    var keyValue = FoundDeviceDict.ElementAt(i);
-                    Bwt901ble bWT901BLE = keyValue.Value;
-                    bWT901BLE.Close();
+                    keyValue.Value.Close();
                 }
-                FoundDeviceDict.Clear();
+                lock (_foundDeviceLock)
+                {
+                    FoundDeviceDict.Clear();
+                }
                 _deviceMacMap.Clear();
 
                 WitBluetoothManager.StopScan();
@@ -1226,13 +1268,21 @@ namespace dsat
             // Name filtering (using keyword from input box)
             if (deviceName != null && deviceName.Contains(_bluetoothFilterName))
             {
-                if (!FoundDeviceDict.ContainsKey(mac))
+                Bwt901ble bWT901BLE = null;
+                lock (_foundDeviceLock)
                 {
-                    Bwt901ble bWT901BLE = new Bwt901ble(mac,deviceName);
-                    FoundDeviceDict.Add(mac, bWT901BLE);
-                    // 记录MAC地址映射
-                    _deviceMacMap[bWT901BLE.GetDeviceName()] = mac;
-                    // 打开这个设备
+                    if (!FoundDeviceDict.ContainsKey(mac))
+                    {
+                        bWT901BLE = new Bwt901ble(mac, deviceName);
+                        FoundDeviceDict.Add(mac, bWT901BLE);
+                        // 记录MAC地址映射
+                        _deviceMacMap[bWT901BLE.GetDeviceName()] = mac;
+                    }
+                }
+
+                if (bWT901BLE != null)
+                {
+                    // 打开这个设备（在锁外执行，避免阻塞蓝牙回调）
                     // Open this device
                     bWT901BLE.Open();
                     bWT901BLE.OnRecord += BWT901BLE_OnRecord;
@@ -1390,9 +1440,8 @@ namespace dsat
             string reg03Value = "";
             // 读取所有连接的蓝牙设备的03寄存器
             // Read the 03 register of all connected Bluetooth devices
-            for (int i = 0; i < FoundDeviceDict.Count; i++)
+            foreach (var keyValue in SnapshotDevices())
             {
-                var keyValue = FoundDeviceDict.ElementAt(i);
                 Bwt901ble bWT901BLE = keyValue.Value;
 
                 if (bWT901BLE.IsOpen() == false)
@@ -1461,9 +1510,8 @@ namespace dsat
 
             byte regValue = FindClosestReturnRate(hzValue);
 
-            for (int i = 0; i < FoundDeviceDict.Count; i++)
+            foreach (var keyValue in SnapshotDevices())
             {
-                var keyValue = FoundDeviceDict.ElementAt(i);
                 Bwt901ble bWT901BLE = keyValue.Value;
                 if (bWT901BLE.IsOpen() == false) return;
                 try
@@ -1496,9 +1544,8 @@ namespace dsat
 
             byte regValue = FindClosestBandWidth(hzValue);
 
-            for (int i = 0; i < FoundDeviceDict.Count; i++)
+            foreach (var keyValue in SnapshotDevices())
             {
-                var keyValue = FoundDeviceDict.ElementAt(i);
                 Bwt901ble bWT901BLE = keyValue.Value;
                 if (bWT901BLE.IsOpen() == false) return;
                 try
@@ -1584,59 +1631,73 @@ namespace dsat
         {
             if (!_isImuSampling)
             {
-                // 开始IMU采样
-                try
+                if (StartImuSampling())
                 {
-                    _samplingLogger = new SamplingLogger();
-                    string logDir = Path.Combine(GetRuntimeDataRoot(), "IMU_sample", "record");
-
-                    string deviceInfo = "BWT901BLE";
-                    if (FoundDeviceDict.Count > 0)
-                    {
-                        var firstDevice = FoundDeviceDict.ElementAt(0).Value;
-                        deviceInfo = firstDevice.GetDeviceName();
-                    }
-
-                    _samplingLogger.StartRecording(logDir, deviceInfo);
-                    _isLogging = true;
-                    _isImuSampling = true;
-
-                    imuSamplingButton.BackColor = ThemeButtonActive;
-                    imuSamplingButton.Text = "IMU采样中...";
-                }
-                catch (Exception ex)
-                {
-                    MessageBox.Show("开始IMU采样失败: " + ex.Message, "错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    ApplySamplingButtonStates();
                 }
             }
             else
             {
-                // 停止IMU采样
-                try
+                string savedPath;
+                int count;
+                if (StopImuSampling(out savedPath, out count))
                 {
-                    if (_samplingLogger != null)
+                    if (savedPath != null)
                     {
-                        string savedPath = _samplingLogger.StopRecording();
-                        if (savedPath != null)
-                        {
-                            int count = _samplingLogger.SampleCount;
-                            MessageBox.Show(
-                                string.Format("IMU采样记录已保存!\n\n共记录 {0} 条数据\n保存路径:\n{1}", count, savedPath),
-                                "记录完成",
-                                MessageBoxButtons.OK,
-                                MessageBoxIcon.Information);
-                        }
+                        MessageBox.Show(
+                            string.Format("IMU采样记录已保存!\n\n共记录 {0} 条数据\n保存路径:\n{1}", count, savedPath),
+                            "记录完成", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     }
-                    _isLogging = false;
-                    _isImuSampling = false;
+                    ApplySamplingButtonStates();
+                }
+            }
+        }
 
-                    imuSamplingButton.BackColor = ThemeButton;
-                    imuSamplingButton.Text = "IMU采样";
-                }
-                catch (Exception ex)
+        /// <summary>开始 IMU 采样；成功返回 true。</summary>
+        private bool StartImuSampling()
+        {
+            try
+            {
+                _samplingLogger = new SamplingLogger();
+                string logDir = Path.Combine(GetRuntimeDataRoot(), "IMU_sample", "record");
+
+                string deviceInfo = "BWT901BLE";
+                var devices = SnapshotDevices();
+                if (devices.Count > 0)
+                    deviceInfo = devices[0].Value.GetDeviceName();
+
+                _samplingLogger.StartRecording(logDir, deviceInfo);
+                _isLogging = true;
+                _isImuSampling = true;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("开始IMU采样失败: " + ex.Message, "错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return false;
+            }
+        }
+
+        /// <summary>停止 IMU 采样；成功返回 true，并输出保存路径与记录条数。</summary>
+        private bool StopImuSampling(out string savedPath, out int count)
+        {
+            savedPath = null;
+            count = 0;
+            try
+            {
+                if (_samplingLogger != null)
                 {
-                    MessageBox.Show("停止IMU采样失败: " + ex.Message, "错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    count = _samplingLogger.SampleCount;
+                    savedPath = _samplingLogger.StopRecording();
                 }
+                _isLogging = false;
+                _isImuSampling = false;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("停止IMU采样失败: " + ex.Message, "错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return false;
             }
         }
 
@@ -1649,52 +1710,113 @@ namespace dsat
         {
             if (!_isCameraSampling)
             {
-                // 读取UI设置
-                string ip = cameraIpTextBox.Text.Trim();
-                string saveDir = saveDirectoryTextBox.Text.Trim();
-                string baseName = baseFileNameTextBox.Text.Trim();
-                string intervalStr = captureIntervalTextBox.Text.Trim();
-
-                if (string.IsNullOrEmpty(ip))
+                if (StartCameraSampling())
                 {
-                    MessageBox.Show("请先设置相机IP地址", "提示", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    return;
+                    ApplySamplingButtonStates();
                 }
-
-                if (string.IsNullOrEmpty(saveDir))
-                {
-                    MessageBox.Show("请设置保存目录", "提示", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    return;
-                }
-
-                if (!int.TryParse(intervalStr, out int interval) || interval <= 0)
-                {
-                    MessageBox.Show("请输入有效的拍照间隔（正整数，单位秒）", "提示", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    return;
-                }
-
-                // 配置相机管理器
-                _cameraManager.CameraIp = ip;
-                _cameraManager.SaveDirectory = saveDir;
-                _cameraManager.BaseFileName = string.IsNullOrEmpty(baseName) ? "photo" : baseName;
-                _cameraManager.Interval = interval;
-
-                // 开始拍照
-                _cameraManager.StartCapture();
-                _isCameraSampling = true;
-
-                cameraSamplingButton.BackColor = ThemeButtonActive;
-                cameraSamplingButton.Text = "相机采样中...";
             }
             else
             {
-                // 停止拍照
-                _cameraManager.StopCapture();
-                _isCameraSampling = false;
-
-                cameraSamplingButton.BackColor = ThemeButton;
-                cameraSamplingButton.Text = "相机采样";
+                StopCameraSampling();
+                ApplySamplingButtonStates();
             }
+        }
+
+        /// <summary>开始相机采样；参数校验失败返回 false。</summary>
+        private bool StartCameraSampling()
+        {
+            // 读取UI设置
+            string ip = cameraIpTextBox.Text.Trim();
+            string saveDir = saveDirectoryTextBox.Text.Trim();
+            string baseName = baseFileNameTextBox.Text.Trim();
+            string intervalStr = captureIntervalTextBox.Text.Trim();
+
+            if (string.IsNullOrEmpty(ip))
+            {
+                MessageBox.Show("请先设置相机IP地址", "提示", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return false;
+            }
+
+            if (string.IsNullOrEmpty(saveDir))
+            {
+                MessageBox.Show("请设置保存目录", "提示", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return false;
+            }
+
+            if (!int.TryParse(intervalStr, out int interval) || interval <= 0)
+            {
+                MessageBox.Show("请输入有效的拍照间隔（正整数，单位秒）", "提示", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return false;
+            }
+
+            // 配置相机管理器
+            _cameraManager.CameraIp = ip;
+            _cameraManager.SaveDirectory = saveDir;
+            _cameraManager.BaseFileName = string.IsNullOrEmpty(baseName) ? "photo" : baseName;
+            _cameraManager.Interval = interval;
+
+            // 开始拍照
+            _cameraManager.StartCapture();
+            _isCameraSampling = true;
+            return true;
+        }
+
+        /// <summary>停止相机采样。</summary>
+        private void StopCameraSampling()
+        {
+            _cameraManager.StopCapture();
+            _isCameraSampling = false;
+        }
+
+        /// <summary>
+        /// IMU + 相机同步采样（切换按钮）：两侧同时开始/停止，
+        /// 保证两份 CSV 的采集时间区间一致(避免后处理时间不重叠)。
+        /// </summary>
+        private void syncSamplingButton_Click(object sender, EventArgs e)
+        {
+            bool anyRunning = _isImuSampling || _isCameraSampling;
+            if (!anyRunning)
+            {
+                // 先起相机(子进程启动稍慢)，再起 IMU，缩短两者起点差。
+                bool camOk = StartCameraSampling();
+                bool imuOk = StartImuSampling();
+
+                if (!camOk && !imuOk)
+                {
+                    MessageBox.Show("同步采样启动失败：请检查相机IP/保存目录/拍照间隔。",
+                        "同步采样", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
+                if (!camOk) MessageBox.Show("相机采样未能启动(IMU 已开始)，请检查相机参数。",
+                    "同步采样", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                if (!imuOk) MessageBox.Show("IMU 采样未能启动(相机 已开始)，请检查传感器连接。",
+                    "同步采样", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+
+                ApplySamplingButtonStates();
+            }
+            else
+            {
+                string savedPath;
+                int count;
+                if (_isImuSampling) StopImuSampling(out savedPath, out count);
+                if (_isCameraSampling) StopCameraSampling();
+                ApplySamplingButtonStates();
+
+                MessageBox.Show("同步采样已停止。两侧记录时间区间一致，可用于后处理。",
+                    "同步采样", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+        }
+
+        /// <summary>刷新三个采样按钮的文字与配色以匹配当前状态。</summary>
+        private void ApplySamplingButtonStates()
+        {
+            imuSamplingButton.BackColor = _isImuSampling ? ThemeButtonActive : ThemeButton;
+            imuSamplingButton.Text = _isImuSampling ? "IMU采样中..." : "IMU采样";
+            cameraSamplingButton.BackColor = _isCameraSampling ? ThemeButtonActive : ThemeButton;
+            cameraSamplingButton.Text = _isCameraSampling ? "相机采样中..." : "相机采样";
+            syncSamplingButton.BackColor = (_isImuSampling || _isCameraSampling) ? ThemeButtonActive : ThemeButton;
+            syncSamplingButton.Text = (_isImuSampling || _isCameraSampling) ? "停止同步采样" : "同步采样(IMU+相机)";
         }
 
         /// <summary>
@@ -2142,9 +2264,10 @@ namespace dsat
 
                     // 刷新所有连接设备的数据
                     long currentRecordCount = System.Threading.Interlocked.Read(ref _recordCount);
-                    for (int i = 0; i < FoundDeviceDict.Count; i++)
+                    var devices = SnapshotDevices();
+                    for (int i = 0; i < devices.Count; i++)
                     {
-                        var keyValue = FoundDeviceDict.ElementAt(i);
+                        var keyValue = devices[i];
                         Bwt901ble bWT901BLE = keyValue.Value;
                         if (bWT901BLE.IsOpen())
                         {
@@ -2165,7 +2288,7 @@ namespace dsat
                     }
 
                     // 如果没有找到任何设备，显示提示
-                    if (FoundDeviceDict.Count == 0 && _isSensorConnected)
+                    if (DeviceCount() == 0 && _isSensorConnected)
                     {
                         DeviceData = "正在搜索传感器...\n";
                     }
@@ -2257,23 +2380,17 @@ namespace dsat
                 return;
             }
 
-            // 加载或创建默认校准配置
+            // 加载并校验校准配置（内参/高度缺失直接阻断，避免静默输出零偏移）。
             string configPath = (_calibrationPathService ?? new CalibrationPathService(AppDomain.CurrentDomain.BaseDirectory)).ConfigPath;
             CalibrationConfig config;
-            if (File.Exists(configPath))
+            try
             {
-                try { config = CalibrationConfig.Load(configPath); }
-                catch (Exception ex)
-                {
-                    MessageBox.Show("加载校准配置失败: " + ex.Message, "错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    return;
-                }
+                config = MeasurementRunner.LoadAndValidateConfig(configPath);
             }
-            else
+            catch (IncompleteConfigurationException ex)
             {
-                MessageBox.Show("未找到 calibration_config.json，将使用默认参数。\n请先运行相机标定和仪器标定。",
-                    "提示", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                config = new CalibrationConfig();
+                MessageBox.Show(ex.Message, "校准配置不完整", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
             }
 
             processButton.Enabled = false;
@@ -2283,20 +2400,16 @@ namespace dsat
 
             try
             {
-                var processor = new PostProcessor();
                 bool drawCircleOutline = _circleCenterOverlayCheckBox == null || _circleCenterOverlayCheckBox.Checked;
                 bool metadataOnly = _metadataOnlyCheckBox != null && _metadataOnlyCheckBox.Checked;
-                ProcessingReport report = await Task.Run(() => processor.Run(imuCsv, cameraCsv, config, drawCircleOutline, metadataOnly));
+                var result = await Task.Run(() => MeasurementRunner.Run(imuCsv, cameraCsv, config, drawCircleOutline, metadataOnly));
+                ProcessingReport report = result.Report;
+                string reportPath = result.ReportPath;
 
                 // 显示核心报告
                 reportLabel.Text = string.Format("ΔE={0:+0.00;-0.00}mm ΔN={1:+0.00;-0.00}mm\n偏移={2:F2}mm 方位={3:F1}° 有效帧={4}/{5}",
                     report.DeltaE, report.DeltaN, report.DeltaH, report.Azimuth, report.ValidFrames, report.TotalFrames);
                 reportLabel.ForeColor = Color.DarkGreen;
-
-                // 保存报告
-                string reportDir = Path.GetDirectoryName(imuCsv);
-                string reportPath = Path.Combine(reportDir, "correction_report_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".txt");
-                report.SaveToFile(reportPath);
 
                 bool magneticOnlyMode = Math.Abs(config.PsiOffset) < 1e-6;
                 string magneticOnlyTip = magneticOnlyMode

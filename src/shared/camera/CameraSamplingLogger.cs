@@ -91,9 +91,12 @@ namespace dsat.Camera
                     return;
                 }
 
-                record.CaptureNo = _sampleNo;
-                record.Timestamp = DateTime.Now;
-                record.ElapsedMs = _stopwatch.Elapsed.TotalMilliseconds;
+                // 调用方(采集侧)已记录文件落盘时刻的时间戳；仅在未设置时补填，
+                // 避免日志写入时刻覆盖真实采集时刻、破坏与 IMU 的时间对齐。
+                if (record.Timestamp == default(DateTime))
+                    record.Timestamp = DateTime.Now;
+                if (record.ElapsedMs <= 0)
+                    record.ElapsedMs = (record.Timestamp - _startTime).TotalMilliseconds;
 
                 _writer.WriteLine(record.ToCsvLine());
                 _sampleNo++;

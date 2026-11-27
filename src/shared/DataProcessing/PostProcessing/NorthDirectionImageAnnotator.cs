@@ -4,7 +4,6 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Globalization;
 using System.IO;
-using System.Runtime.Serialization;
 using System.Text;
 using System.Collections.Generic;
 using dsat.DataProcessing.Calibration;
@@ -21,8 +20,6 @@ namespace dsat.DataProcessing.PostProcessing
 
     public static class NorthDirectionImageAnnotator
     {
-        private const int ExifUserCommentTag = 0x9286;
-
         public static NorthDirectionImageAnnotatorResult AnnotateFrames(
             System.Collections.Generic.IEnumerable<SyncedFrame> frames,
             CalibrationConfig config,
@@ -74,16 +71,10 @@ namespace dsat.DataProcessing.PostProcessing
 
                         PointF origin;
                         float detectedRadius;
-                        bool circleDetected = TryDetectCircleCenter(original, out origin, out detectedRadius);
-                        if (!circleDetected)
-                        {
-                            origin = new PointF(canvas.Width / 2f, canvas.Height / 2f);
-                            detectedRadius = Math.Max(18f, Math.Min(canvas.Width, canvas.Height) * 0.05f);
-                        }
+                        bool circleDetected = ResolveTargetOrigin(frame, original, out origin, out detectedRadius);
 
                         // 真北在图像中的方位角(自图像右轴 X_cam 逆时针为正, 图像上方为正)
                         //   heading = AngleZ + D + ψ_offset  (与 OffsetCalculator 同一约定)
-                        //   相机 X 轴指向真北时真北在图像右方 ⇒ 角度 = heading
                         double northDeg = NormalizeDegrees(frame.InterpolatedImu.AngleZ + config.MagneticDeclination + config.PsiOffset);
                         if (!metadataOnlyMode)
                         {
@@ -91,6 +82,7 @@ namespace dsat.DataProcessing.PostProcessing
                         }
 
                         string outputPath = GetOutputPath(outputDirectory, frame.Camera.FileName, result.SuccessCount);
+                        // 单次编码：编码为 JPEG 字节，手工插入 EXIF，再落盘。
                         SaveJpegWithNorthMetadata(canvas, outputPath, northDeg, origin, circleDetected, metadataOnlyMode);
                         result.SuccessCount++;
 
@@ -123,6 +115,23 @@ namespace dsat.DataProcessing.PostProcessing
             return result;
         }
 
+        /// <summary>
+        /// 取得靶标原点：优先用已解算帧里的去畸变靶心；否则回退图像中心（仅用于标注）。
+        /// </summary>
+        private static bool ResolveTargetOrigin(SyncedFrame frame, Bitmap original, out PointF origin, out float radius)
+        {
+            if (frame.TargetDetected)
+            {
+                origin = new PointF((float)frame.TargetURaw, (float)frame.TargetVRaw);
+                radius = (float)frame.TargetRadiusRaw;
+                return true;
+            }
+
+            origin = new PointF(original.Width / 2f, original.Height / 2f);
+            radius = Math.Max(18f, Math.Min(original.Width, original.Height) * 0.05f);
+            return false;
+        }
+
         private static void DrawNorthArrow(Graphics g, int width, int height, double northDeg, PointF origin, float detectedRadius, bool circleDetected, bool drawDetectedCircleOutline)
         {
             float cx = origin.X;
@@ -144,7 +153,7 @@ namespace dsat.DataProcessing.PostProcessing
                 g.DrawEllipse(ring, cx - 6f, cy - 6f, 12f, 12f);
                 if (circleDetected && drawDetectedCircleOutline)
                 {
-                    float rr = Math.Max(10f, Math.Min(40f, detectedRadius));
+                    float rr = Math.Max(10f, Math.Min(400f, detectedRadius));
                     using (var cp = new Pen(Color.FromArgb(180, 255, 208, 0), 2f))
                     {
                         g.DrawEllipse(cp, cx - rr, cy - rr, rr * 2f, rr * 2f);
@@ -187,89 +196,135 @@ namespace dsat.DataProcessing.PostProcessing
             }
         }
 
-        private static void SaveJpegWithNorthMetadata(Bitmap bitmap, string outputPath, double northDeg, PointF origin, bool circleDetected, bool metadataOnlyMode)
+        /// <summary>
+        /// 单次 JPEG 编码：把画布编码为 JPEG 字节 → 手工插入 EXIF APP1(UserComment) 段 → 落盘。
+        /// 说明：GDI+ 的 SetPropertyItem 只有在源图已含 EXIF APP1 段时才会真正写入，
+        /// 对纯编码产生的 JPEG 会被静默丢弃，因此这里直接构造最小 EXIF 段插入。
+        /// </summary>
+        private static void SaveJpegWithNorthMetadata(Bitmap canvas, string outputPath,
+            double northDeg, PointF origin, bool circleDetected, bool metadataOnlyMode)
         {
-            var codec = GetJpegCodec();
-            if (codec != null)
-            {
-                try
-                {
-                    var quality = new EncoderParameters(1);
-                    quality.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 92L);
-                    bitmap.Save(outputPath, codec, quality);
-                }
-                catch
-                {
-                    bitmap.Save(outputPath, ImageFormat.Jpeg);
-                }
-            }
-            else
-            {
-                bitmap.Save(outputPath, ImageFormat.Jpeg);
-            }
-
-            // Best-effort EXIF write with no interruption to processing.
-            TryWriteExifUserComment(outputPath, northDeg, origin, circleDetected, metadataOnlyMode);
+            byte[] jpeg = EncodeJpeg(canvas);
+            byte[] withExif = TryInsertExifUserComment(jpeg, northDeg, origin, circleDetected, metadataOnlyMode);
+            File.WriteAllBytes(outputPath, withExif ?? jpeg);
         }
 
-        private static void TryWriteExifUserComment(string outputPath, double northDeg, PointF origin, bool circleDetected, bool metadataOnlyMode)
+        private static byte[] EncodeJpeg(Bitmap bitmap)
         {
-            string payload = string.Format(CultureInfo.InvariantCulture,
-                "NorthDirectionDeg={0:F3};OriginX={1:F1};OriginY={2:F1};CircleDetected={3};MetadataOnly={4}",
-                northDeg,
-                origin.X,
-                origin.Y,
-                circleDetected ? "Y" : "N",
-                metadataOnlyMode ? "Y" : "N");
-            byte[] exif = System.Text.Encoding.ASCII.GetBytes("ASCII\0\0\0" + payload + "\0");
-
-            try
+            var codec = GetJpegCodec();
+            using (var ms = new MemoryStream())
             {
-                using (var image = Image.FromFile(outputPath))
+                if (codec != null)
                 {
-                    PropertyItem template = null;
-                    foreach (var p in image.PropertyItems)
+                    try
                     {
-                        template = p;
-                        break;
+                        using (var quality = new EncoderParameters(1))
+                        {
+                            quality.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 92L);
+                            bitmap.Save(ms, codec, quality);
+                        }
                     }
-                    if (template == null)
-                        return;
-
-                    var item = (PropertyItem)FormatterServices.GetUninitializedObject(typeof(PropertyItem));
-                    item.Id = ExifUserCommentTag;
-                    item.Type = 7;
-                    item.Len = exif.Length;
-                    item.Value = exif;
-
-                    image.SetPropertyItem(item);
-
-                    var codec = GetJpegCodec();
-                    if (codec != null)
+                    catch
                     {
-                        var quality = new EncoderParameters(1);
-                        quality.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 92L);
-                        image.Save(outputPath, codec, quality);
-                    }
-                    else
-                    {
-                        image.Save(outputPath, ImageFormat.Jpeg);
+                        ms.SetLength(0);
+                        bitmap.Save(ms, ImageFormat.Jpeg);
                     }
                 }
+                else
+                {
+                    bitmap.Save(ms, ImageFormat.Jpeg);
+                }
+                return ms.ToArray();
+            }
+        }
+
+        /// <summary>
+        /// 在 JPEG 的 SOI(FF D8) 之后插入一个最小 EXIF APP1 段，仅含 UserComment(0x9286)。
+        /// 任何异常/非法输入会回退返回 null，调用方写原始 JPEG。
+        /// </summary>
+        private static byte[] TryInsertExifUserComment(byte[] jpegBytes,
+            double northDeg, PointF origin, bool circleDetected, bool metadataOnlyMode)
+        {
+            try
+            {
+                if (jpegBytes == null || jpegBytes.Length < 4
+                    || jpegBytes[0] != 0xFF || jpegBytes[1] != 0xD8)
+                    return null;
+
+                string payload = string.Format(CultureInfo.InvariantCulture,
+                    "NorthDirectionDeg={0:F3};OriginX={1:F1};OriginY={2:F1};CircleDetected={3};MetadataOnly={4}",
+                    northDeg, origin.X, origin.Y,
+                    circleDetected ? "Y" : "N",
+                    metadataOnlyMode ? "Y" : "N");
+                // UserComment 规范："ASCII\0\0\0" 字符集前缀 + 正文。
+                byte[] comment = Encoding.ASCII.GetBytes("ASCII\0\0\0" + payload);
+                if (comment.Length > 60000) return null;
+
+                // TIFF header(8) + IFD0(2 count + 12 entry + 4 next) = 26 → UserComment 数据起始偏移。
+                const int tiffHeaderLen = 8;
+                const int ifd0Len = 2 + 12 + 4;
+                int dataOffset = tiffHeaderLen + ifd0Len;
+                int tiffLen = dataOffset + comment.Length;
+
+                // APP1 段：FF E1 + 长度(含长度字段自身, 不含 marker) + "Exif\0\0" + TIFF
+                int app1PayloadLen = 2 + 6 + tiffLen;
+                int app1TotalLen = 2 + app1PayloadLen; // marker(2) + payload
+
+                byte[] exif = new byte[app1TotalLen];
+                int p = 0;
+                exif[p++] = 0xFF; exif[p++] = 0xE1;
+                exif[p++] = (byte)((app1PayloadLen >> 8) & 0xFF);
+                exif[p++] = (byte)(app1PayloadLen & 0xFF);
+                // "Exif\0\0"
+                exif[p++] = (byte)'E'; exif[p++] = (byte)'x'; exif[p++] = (byte)'i'; exif[p++] = (byte)'f';
+                exif[p++] = 0; exif[p++] = 0;
+
+                // TIFF header：小端，magic 42，IFD0 偏移 8
+                exif[p++] = (byte)'I'; exif[p++] = (byte)'I';
+                exif[p++] = 0x2A; exif[p++] = 0x00;
+                exif[p++] = 0x08; exif[p++] = 0x00; exif[p++] = 0x00; exif[p++] = 0x00;
+
+                // IFD0：1 个条目
+                exif[p++] = 0x01; exif[p++] = 0x00;
+                // Tag = 0x9286 (UserComment), Type = 7 (UNDEFINED), Count = comment.Length
+                exif[p++] = 0x86; exif[p++] = 0x92;
+                exif[p++] = 0x07; exif[p++] = 0x00;
+                WriteLeInt(exif, ref p, comment.Length);
+                // ValueOffset 指向 TIFF 起始后的 comment 数据
+                WriteLeInt(exif, ref p, dataOffset);
+                // next IFD = 0
+                WriteLeInt(exif, ref p, 0);
+
+                // UserComment 数据
+                Buffer.BlockCopy(comment, 0, exif, p, comment.Length);
+
+                // 组装：SOI(2) + APP1 + 原 JPEG 剩余部分
+                byte[] output = new byte[2 + exif.Length + (jpegBytes.Length - 2)];
+                output[0] = 0xFF; output[1] = 0xD8;
+                Buffer.BlockCopy(exif, 0, output, 2, exif.Length);
+                Buffer.BlockCopy(jpegBytes, 2, output, 2 + exif.Length, jpegBytes.Length - 2);
+                return output;
             }
             catch
             {
+                return null;
             }
+        }
+
+        private static void WriteLeInt(byte[] buf, ref int p, int value)
+        {
+            buf[p++] = (byte)(value & 0xFF);
+            buf[p++] = (byte)((value >> 8) & 0xFF);
+            buf[p++] = (byte)((value >> 16) & 0xFF);
+            buf[p++] = (byte)((value >> 24) & 0xFF);
         }
 
         private static string GetOutputPath(string outputDir, string originalFileName, int index)
         {
-            string safeName = string.IsNullOrWhiteSpace(originalFileName)
-                ? "frame_" + index.ToString("D4", CultureInfo.InvariantCulture) + ".jpg"
-                : Path.GetFileNameWithoutExtension(originalFileName) + "_north.jpg";
-            if (!safeName.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase))
-                safeName += ".jpg";
-            return Path.Combine(outputDir, safeName);
+            string baseName = string.IsNullOrWhiteSpace(originalFileName)
+                ? "frame_" + index.ToString("D4", CultureInfo.InvariantCulture)
+                : Path.GetFileNameWithoutExtension(originalFileName);
+            return Path.Combine(outputDir, baseName + "_north.jpg");
         }
 
         private static double NormalizeDegrees(double deg)
@@ -284,230 +339,6 @@ namespace dsat.DataProcessing.PostProcessing
             return (value ?? string.Empty).Replace("\"", "\"\"");
         }
 
-        private static bool TryDetectCircleCenter(Bitmap original, out PointF center, out float radius)
-        {
-            center = new PointF(original.Width / 2f, original.Height / 2f);
-            radius = 0f;
-
-            const int detectMaxSide = 960;
-            double scale = 1.0;
-            int w = original.Width;
-            int h = original.Height;
-            if (Math.Max(w, h) > detectMaxSide)
-            {
-                scale = detectMaxSide / (double)Math.Max(w, h);
-                w = Math.Max(64, (int)Math.Round(original.Width * scale));
-                h = Math.Max(64, (int)Math.Round(original.Height * scale));
-            }
-
-            using (var small = new Bitmap(w, h, PixelFormat.Format24bppRgb))
-            using (var g = Graphics.FromImage(small))
-            {
-                g.InterpolationMode = InterpolationMode.HighQualityBilinear;
-                g.DrawImage(original, 0, 0, w, h);
-
-                byte[,] gray = BuildGray(small);
-                int threshold = OtsuThreshold(gray, w, h);
-
-                CircleCandidate best = FindBestCircle(gray, w, h, threshold, true);
-                CircleCandidate alt = FindBestCircle(gray, w, h, threshold, false);
-
-                CircleCandidate winner = PickBetter(best, alt);
-                if (winner == null || winner.Score < 0.52f)
-                    return false;
-
-                float invScale = (float)(1.0 / scale);
-                center = new PointF(winner.CenterX * invScale, winner.CenterY * invScale);
-                radius = winner.Radius * invScale;
-                return true;
-            }
-        }
-
-        private sealed class CircleCandidate
-        {
-            public float CenterX;
-            public float CenterY;
-            public float Radius;
-            public float Score;
-            public int Area;
-        }
-
-        private static CircleCandidate PickBetter(CircleCandidate a, CircleCandidate b)
-        {
-            if (a == null) return b;
-            if (b == null) return a;
-            return a.Score >= b.Score ? a : b;
-        }
-
-        private static CircleCandidate FindBestCircle(byte[,] gray, int w, int h, int threshold, bool darkTarget)
-        {
-            bool[,] mask = new bool[w, h];
-            for (int y = 0; y < h; y++)
-            {
-                for (int x = 0; x < w; x++)
-                {
-                    byte g = gray[x, y];
-                    mask[x, y] = darkTarget ? (g < threshold) : (g > threshold);
-                }
-            }
-
-            bool[,] visited = new bool[w, h];
-            int minArea = Math.Max(120, (w * h) / 1800);
-            int maxArea = (w * h) / 2;
-
-            CircleCandidate best = null;
-            var q = new Queue<Point>();
-            int[] dx = { 1, -1, 0, 0 };
-            int[] dy = { 0, 0, 1, -1 };
-
-            for (int y = 1; y < h - 1; y++)
-            {
-                for (int x = 1; x < w - 1; x++)
-                {
-                    if (visited[x, y] || !mask[x, y]) continue;
-
-                    int area = 0;
-                    long sumX = 0, sumY = 0;
-                    int minX = x, maxX = x, minY = y, maxY = y;
-                    int perimeter = 0;
-
-                    visited[x, y] = true;
-                    q.Enqueue(new Point(x, y));
-
-                    while (q.Count > 0)
-                    {
-                        Point p = q.Dequeue();
-                        area++;
-                        sumX += p.X;
-                        sumY += p.Y;
-                        if (p.X < minX) minX = p.X;
-                        if (p.X > maxX) maxX = p.X;
-                        if (p.Y < minY) minY = p.Y;
-                        if (p.Y > maxY) maxY = p.Y;
-
-                        bool boundary = false;
-                        for (int i = 0; i < 4; i++)
-                        {
-                            int nx = p.X + dx[i];
-                            int ny = p.Y + dy[i];
-                            if (nx < 0 || ny < 0 || nx >= w || ny >= h)
-                            {
-                                boundary = true;
-                                continue;
-                            }
-                            if (!mask[nx, ny])
-                            {
-                                boundary = true;
-                                continue;
-                            }
-                            if (!visited[nx, ny])
-                            {
-                                visited[nx, ny] = true;
-                                q.Enqueue(new Point(nx, ny));
-                            }
-                        }
-                        if (boundary) perimeter++;
-                    }
-
-                    if (area < minArea || area > maxArea || perimeter < 20)
-                        continue;
-
-                    float bw = (maxX - minX + 1);
-                    float bh = (maxY - minY + 1);
-                    if (bw < 8 || bh < 8)
-                        continue;
-
-                    float ratio = bw / bh;
-                    float ratioScore = 1f - Math.Min(1f, Math.Abs(ratio - 1f));
-                    if (ratioScore < 0.72f)
-                        continue;
-
-                    float fill = area / (bw * bh);
-                    float fillScore = 1f - Math.Min(1f, Math.Abs(fill - 0.785f) / 0.5f);
-
-                    float circularity = (float)(4.0 * Math.PI * area / (perimeter * perimeter));
-                    float circScore = Math.Max(0f, Math.Min(1f, circularity));
-
-                    float score = circScore * 0.52f + ratioScore * 0.28f + fillScore * 0.20f;
-                    score += Math.Min(0.2f, area / (float)(w * h));
-
-                    if (best == null || score > best.Score)
-                    {
-                        best = new CircleCandidate
-                        {
-                            CenterX = (float)sumX / area,
-                            CenterY = (float)sumY / area,
-                            Radius = (float)Math.Sqrt(area / Math.PI),
-                            Score = score,
-                            Area = area
-                        };
-                    }
-                }
-            }
-
-            return best;
-        }
-
-        private static byte[,] BuildGray(Bitmap bmp)
-        {
-            int w = bmp.Width;
-            int h = bmp.Height;
-            byte[,] gray = new byte[w, h];
-
-            for (int y = 0; y < h; y++)
-            {
-                for (int x = 0; x < w; x++)
-                {
-                    Color c = bmp.GetPixel(x, y);
-                    gray[x, y] = (byte)((c.R * 299 + c.G * 587 + c.B * 114) / 1000);
-                }
-            }
-            return gray;
-        }
-
-        private static int OtsuThreshold(byte[,] gray, int w, int h)
-        {
-            int[] hist = new int[256];
-            int total = w * h;
-
-            for (int y = 0; y < h; y++)
-            {
-                for (int x = 0; x < w; x++)
-                {
-                    hist[gray[x, y]]++;
-                }
-            }
-
-            double sum = 0;
-            for (int i = 0; i < 256; i++) sum += i * hist[i];
-
-            double sumB = 0;
-            int wB = 0;
-            int wF;
-            double maxVar = 0;
-            int threshold = 127;
-
-            for (int t = 0; t < 256; t++)
-            {
-                wB += hist[t];
-                if (wB == 0) continue;
-                wF = total - wB;
-                if (wF == 0) break;
-
-                sumB += t * hist[t];
-                double mB = sumB / wB;
-                double mF = (sum - sumB) / wF;
-                double varBetween = wB * wF * (mB - mF) * (mB - mF);
-
-                if (varBetween > maxVar)
-                {
-                    maxVar = varBetween;
-                    threshold = t;
-                }
-            }
-            return threshold;
-        }
-
         private static ImageCodecInfo GetJpegCodec()
         {
             foreach (var codec in ImageCodecInfo.GetImageEncoders())
@@ -516,6 +347,5 @@ namespace dsat.DataProcessing.PostProcessing
             }
             return null;
         }
-
     }
 }
