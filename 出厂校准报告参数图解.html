@@ -1434,6 +1434,8 @@ PnP 给的 6 个自由度里有冗余与噪声——比如板的<b>面内转角<
       <path d="M0 1 L14 8 L0 15 z" fill="#b5791f"/></marker>
     <marker id="arrG5" markerUnits="userSpaceOnUse" markerWidth="16" markerHeight="16" refX="13" refY="8" orient="auto">
       <path d="M0 1 L14 8 L0 15 z" fill="#2f7a4f"/></marker>
+    <marker id="arrPsi5" markerUnits="userSpaceOnUse" markerWidth="16" markerHeight="16" refX="13" refY="8" orient="auto">
+      <path d="M0 1 L14 8 L0 15 z" fill="#5b6ee1"/></marker>
   </defs>
 
   <!-- ============ 俯视图 ============ -->
@@ -1482,6 +1484,19 @@ PnP 给的 6 个自由度里有冗余与噪声——比如板的<b>面内转角<
     <rect x="39" y="-100" width="46" height="22" rx="4" fill="#ffffff" stroke="#b5791f" stroke-width="1.2"/>
     <text x="62" y="-84" text-anchor="middle" font-size="13" font-weight="700" fill="#7d5210">θ_img</text>
 
+    <!-- ψ_imu 射线：IMU 真航向 = AngleZ + D（示例 45°） -->
+    <g transform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="-165" stroke="#5b6ee1" stroke-width="3" marker-end="url(#arrPsi5)"/>
+    </g>
+    <text x="118" y="-118" font-size="12.5" font-weight="700" fill="#3b4cc4">ψ_imu = AngleZ + D</text>
+    <text x="118" y="-103" font-size="11" font-weight="700" fill="#3b4cc4">(IMU 真航向，示例 45°)</text>
+
+    <!-- ψ_offset 弧：ψ_imu → 相机 X 轴（h），ψ_offset = h − ψ_imu（示例 5°） -->
+    <path d="M70.7 -70.7 A100 100 0 0 1 76.6 -64.3" fill="none" stroke="#5b6ee1" stroke-width="3.5"
+          marker-start="url(#arrPsi5)" marker-end="url(#arrPsi5)"/>
+    <rect x="50" y="-78" width="52" height="22" rx="4" fill="#ffffff" stroke="#5b6ee1" stroke-width="1.2"/>
+    <text x="76" y="-63" text-anchor="middle" font-size="13" font-weight="700" fill="#3b4cc4">ψ_offset</text>
+
     <!-- 角标点（测量点）+ 靶标板 -->
     <g transform="translate(-118,88)">
       <g transform="rotate(20)">
@@ -1508,19 +1523,23 @@ PnP 给的 6 个自由度里有冗余与噪声——比如板的<b>面内转角<
 
   <!-- ============ 图例 ============ -->
   <g font-family="Microsoft YaHei UI" font-size="11.5" fill="#4a5b6b">
-    <rect x="60" y="440" width="400" height="66" rx="8" fill="#eef1f4" stroke="#c8d2dc"/>
-    <line x1="74" y1="456" x2="104" y2="456" stroke="#c0392b" stroke-width="3.5"/>
-    <text x="112" y="460">相机 X 轴（图像右）— 真方位 h</text>
-    <line x1="74" y1="478" x2="104" y2="478" stroke="#b5791f" stroke-width="3" stroke-dasharray="9 5"/>
-    <text x="112" y="482">板 X_B 轴 — 真方位 α_board</text>
-    <line x1="74" y1="498" x2="104" y2="498" stroke="#2f6f9f" stroke-width="3" stroke-dasharray="9 5"/>
-    <text x="112" y="502">磁北 — 与真北差 D（磁偏角）</text>
-    <line x1="300" y1="456" x2="330" y2="456" stroke="#2f7a4f" stroke-width="3"/>
-    <text x="338" y="460">offset：天底点 → 角标点</text>
-    <line x1="300" y1="478" x2="330" y2="478" stroke="#8f2a1e" stroke-width="2.5"/>
-    <text x="338" y="482">角标点（被测的测量点）</text>
-    <circle cx="315" cy="498" r="7" fill="#6b4d9a"/>
-    <text x="338" y="502">天底点（相机/IMU 铅垂投影）</text>
+    <rect x="60" y="420" width="400" height="96" rx="8" fill="#eef1f4" stroke="#c8d2dc"/>
+    <line x1="74" y1="436" x2="104" y2="436" stroke="#c0392b" stroke-width="3.5"/>
+    <text x="112" y="440">相机 X 轴（图像右）— 真方位 h</text>
+    <line x1="74" y1="458" x2="104" y2="458" stroke="#b5791f" stroke-width="3" stroke-dasharray="9 5"/>
+    <text x="112" y="462">板 X_B 轴 — 真方位 α_board</text>
+    <line x1="74" y1="480" x2="104" y2="480" stroke="#2f6f9f" stroke-width="3" stroke-dasharray="9 5"/>
+    <text x="112" y="484">磁北 — 与真北差 D（磁偏角）</text>
+    <line x1="74" y1="502" x2="104" y2="502" stroke="#5b6ee1" stroke-width="3"/>
+    <text x="112" y="506">ψ_imu — IMU 真航向（AngleZ + D）</text>
+    <line x1="300" y1="436" x2="330" y2="436" stroke="#2f7a4f" stroke-width="3"/>
+    <text x="338" y="440">offset：天底点 → 角标点</text>
+    <line x1="300" y1="458" x2="330" y2="458" stroke="#8f2a1e" stroke-width="2.5"/>
+    <text x="338" y="462">角标点（被测的测量点）</text>
+    <circle cx="315" cy="480" r="7" fill="#6b4d9a"/>
+    <text x="338" y="484">天底点（相机/IMU 铅垂投影）</text>
+    <path d="M300 502 A15 15 0 0 1 330 502" fill="none" stroke="#5b6ee1" stroke-width="2.5"/>
+    <text x="338" y="506">ψ_offset — 相机与 IMU 航向差（h − ψ_imu）</text>
   </g>
 
   <!-- ============ 公式 ============ -->
