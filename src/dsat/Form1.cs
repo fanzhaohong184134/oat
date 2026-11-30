@@ -1669,6 +1669,7 @@ namespace dsat
                 _samplingLogger.StartRecording(logDir, deviceInfo);
                 _isLogging = true;
                 _isImuSampling = true;
+                UpdateSamplingStatusLabels();
                 return true;
             }
             catch (Exception ex)
@@ -1692,6 +1693,7 @@ namespace dsat
                 }
                 _isLogging = false;
                 _isImuSampling = false;
+                UpdateSamplingStatusLabels();
                 return true;
             }
             catch (Exception ex)
@@ -1817,6 +1819,24 @@ namespace dsat
             cameraSamplingButton.Text = _isCameraSampling ? "相机采样中..." : "相机采样";
             syncSamplingButton.BackColor = (_isImuSampling || _isCameraSampling) ? ThemeButtonActive : ThemeButton;
             syncSamplingButton.Text = (_isImuSampling || _isCameraSampling) ? "停止同步采样" : "同步采样(IMU+相机)";
+        }
+
+        /// <summary>更新采样状态标签(状态文字 + 已记录条数)，与采样状态保持同步。</summary>
+        private void UpdateSamplingStatusLabels()
+        {
+            if (logStatusLabel == null || logCountLabel == null) return;
+            if (_isLogging && _samplingLogger != null)
+            {
+                logStatusLabel.Text = "状态: 记录中";
+                logStatusLabel.ForeColor = ThemeWarn;
+                logCountLabel.Text = string.Format("已记录: {0} 条", _samplingLogger.SampleCount);
+            }
+            else
+            {
+                logStatusLabel.Text = "状态: 未记录";
+                logStatusLabel.ForeColor = Color.Black;
+                logCountLabel.Text = "已记录: 0 条";
+            }
         }
 
         /// <summary>
@@ -2308,9 +2328,19 @@ namespace dsat
                         dataRichTextBox.Invoke(new Action(() =>
                         {
                             RenderSensorData(DeviceData);
-                            // 更新日志计数显示
+                        }));
+                    }
+                    catch { }
+
+                    // 采样状态/计数独立刷新：不依赖 dataRichTextBox 的 Invoke，避免被其异常吞掉
+                    try
+                    {
+                        Invoke(new Action(() =>
+                        {
                             if (_isLogging && _samplingLogger != null)
                             {
+                                logStatusLabel.Text = "状态: 记录中";
+                                logStatusLabel.ForeColor = ThemeWarn;
                                 logCountLabel.Text = string.Format("已记录: {0} 条", _samplingLogger.SampleCount);
                             }
                         }));
