@@ -1,9 +1,42 @@
 {
   "DeviceId": "AT1",
   "Samples": [
-    { "ImuAngleXDeg": 0.00, "ImuAngleYDeg": 0.00, "PitchCamDeg": 0.021, "RollCamDeg": -0.015 },
-    { "ImuAngleXDeg": 0.01, "ImuAngleYDeg": -0.01, "PitchCamDeg": 0.028, "RollCamDeg": -0.006 },
-    { "ImuAngleXDeg": -0.01, "ImuAngleYDeg": 0.02, "PitchCamDeg": 0.041, "RollCamDeg": -0.028 }
+    {
+      "ImuAngleXDeg": 0.0,
+      "ImuAngleYDeg": 0.0,
+      "PitchCamDeg": 0.0267,
+      "RollCamDeg": -0.0163
+    },
+    {
+      "ImuAngleXDeg": 0.0,
+      "ImuAngleYDeg": 0.0,
+      "PitchCamDeg": 0.0367,
+      "RollCamDeg": -0.0263
+    },
+    {
+      "ImuAngleXDeg": 0.0,
+      "ImuAngleYDeg": 0.0,
+      "PitchCamDeg": 0.0167,
+      "RollCamDeg": 0.0037
+    },
+    {
+      "ImuAngleXDeg": 0.0,
+      "ImuAngleYDeg": 0.0,
+      "PitchCamDeg": 0.0317,
+      "RollCamDeg": -0.0113
+    },
+    {
+      "ImuAngleXDeg": 0.0,
+      "ImuAngleYDeg": 0.0,
+      "PitchCamDeg": 0.0217,
+      "RollCamDeg": -0.0213
+    },
+    {
+      "ImuAngleXDeg": 0.0,
+      "ImuAngleYDeg": 0.0,
+      "PitchCamDeg": 0.0347,
+      "RollCamDeg": -0.0283
+    }
   ],
   "ToleranceDeg": 0.05
 }

@@ -2,7 +2,7 @@
 ; Build with: ISCC.exe /DSourceDir="..." /DOutDir="..." installer\Setup.iss
 
 #define AppName "dsat"
-#define AppVersion "1.0.0"
+#define AppVersion "1.2.0"
 #define AppPublisher "Wit"
 #define AppExeName "dsat.exe"
 #define CalibExeName "dsat_adj.exe"
