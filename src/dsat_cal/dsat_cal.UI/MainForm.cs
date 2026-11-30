@@ -860,6 +860,8 @@ namespace dsat_cal.UI
                 FramesPerAzimuth = (int)_framesPerAz.Value,
                 SettleSeconds = (double)_settleSec.Value,
                 MountingFrames = (int)_mountingFrames.Value,
+                // 丢帧判据的 RMS 阈值与约束指标同源(§6.2)：此前硬编码 0.5，改阈值后采集端不同步
+                RmsLimitPx = LoadThresholdsSafe().RmsLimitPx,
                 // 0A 板参数(T2)：来自界面，采集前二次确认
                 BoardCellsX = (int)_boardCellsX.Value,
                 BoardCellsY = (int)_boardCellsY.Value,

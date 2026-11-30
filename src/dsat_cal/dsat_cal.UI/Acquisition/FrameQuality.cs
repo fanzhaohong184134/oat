@@ -27,9 +27,13 @@ namespace dsat_cal.UI.Acquisition
                 reason = string.Format("角点数不足：{0} < {1}。", f.PointCount, s.MinPnpPoints);
                 return false;
             }
-            if (f.ReprojRms > s.RmsLimitPx)
+            // 用 !(<=) 而非 >：NaN 与任何阈值比较恒为 false，
+            // 用 > 会让退化帧(RMS 解算不出=NaN)被误判为合格。
+            if (!(f.ReprojRms <= s.RmsLimitPx))
             {
-                reason = string.Format("重投影 RMS 超阈：{0:F3} > {1:F3} px。", f.ReprojRms, s.RmsLimitPx);
+                reason = double.IsNaN(f.ReprojRms)
+                    ? "重投影 RMS 无效(NaN)：解算退化（角点共线/不可解），该帧不可用。"
+                    : string.Format("重投影 RMS 超阈：{0:F3} > {1:F3} px。", f.ReprojRms, s.RmsLimitPx);
                 return false;
             }
             return true;

@@ -35,6 +35,10 @@ namespace dsat_cal.Engine
             {
                 o.Passed = false; o.Message = "内参非法(Fx/Fy/ImageWidth/ImageHeight 必须为正)。"; return o;
             }
+            if (double.IsNaN(inp.ReprojRms))
+            {
+                o.Passed = false; o.Message = "重投影 RMS 无效(NaN)：标定解算退化(角点共线/不可解)。"; o.RmsLimitPx = inp.RmsLimitPx; return o;
+            }
             if (inp.ReprojRms >= 0 && inp.ReprojRms > inp.RmsLimitPx)
             {
                 o.Passed = false; o.Message = string.Format("重投影 RMS {0:F3} px 超阈 {1:F3} px。", inp.ReprojRms, inp.RmsLimitPx); o.RmsLimitPx = inp.RmsLimitPx; return o;
