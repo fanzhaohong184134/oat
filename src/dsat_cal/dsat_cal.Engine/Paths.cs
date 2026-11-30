@@ -35,7 +35,7 @@ namespace dsat_cal.Engine
             Directory.CreateDirectory(outputDir);
             inPath = Path.Combine(inputDir, step + "_input_" + ts + ".json");
             outPath = Path.Combine(outputDir, step + "_output_" + ts + ".json");
-            if (inputJson != null) File.WriteAllText(inPath, inputJson);
+            if (inputJson != null) File.WriteAllText(inPath, Json.Format(inputJson));
             if (outputJson != null) File.WriteAllText(outPath, outputJson);
         }
     }

@@ -31,17 +31,24 @@ namespace dsat_cal.Engine
                     return 1;
                 }
                 // 约束指标（§6.2）：--thresholds 提供则加载(损坏文件报错退出，不允许静默回默认——改阈值=改放行门)；
-                // 未提供用内置默认。
+                // 未提供用内置默认。文件不存在时同样回退默认（尚未录入阈值不等于文件损坏）。
                 if (a.ContainsKey("thresholds"))
                 {
                     var t = CalibrationThresholds.Load(a["thresholds"]);
-                    if (t == null) { Console.Error.WriteLine("阈值文件不存在: " + a["thresholds"]); return 1; }
-                    t.Validate();
-                    Thresholds = t;
-                    Console.WriteLine(string.Format("约束指标: R={0:F1} mm{1}",
-                        t.FinalAccuracyReq_mm,
-                        t.Overridden != null && t.Overridden.Count > 0
-                            ? " (覆盖: " + string.Join(", ", t.Overridden.ToArray()) + ")" : ""));
+                    if (t == null)
+                    {
+                        Thresholds = CalibrationThresholds.Defaults();
+                        Console.WriteLine(string.Format("约束指标: 未找到 {0}，按规范默认值执行(R={1:F1} mm)", a["thresholds"], Thresholds.FinalAccuracyReq_mm));
+                    }
+                    else
+                    {
+                        t.Validate();
+                        Thresholds = t;
+                        Console.WriteLine(string.Format("约束指标: R={0:F1} mm{1}",
+                            t.FinalAccuracyReq_mm,
+                            t.Overridden != null && t.Overridden.Count > 0
+                                ? " (覆盖: " + string.Join(", ", t.Overridden.ToArray()) + ")" : ""));
+                    }
                 }
                 else Thresholds = CalibrationThresholds.Defaults();
 
@@ -98,6 +105,8 @@ namespace dsat_cal.Engine
         {
             var inp = Json.ReadFile<Step0AInput>(inputPath);
             if (deviceId == null) deviceId = inp.DeviceId;
+            // 阈值同源(§6.2)：输入文件缺字段被填 0 时用生效阈值兜底
+            if (inp.RmsLimitPx <= 0) inp.RmsLimitPx = Thresholds.RmsLimitPx;
             var o = Steps.Run0A(inp);
             outputJson = Json.ToJson(o); summary = o.Message;
             if (o.Passed && configPath != null)
@@ -177,10 +186,26 @@ namespace dsat_cal.Engine
                 note = "警告: calibration_config.json 中无 0A/0B/0C 标定成果，0D 仍使用输入文件里的参数(可能为占位值)。";
         }
 
+        /// <summary>
+        /// 0D 判据阈值同源(§6.2)：输入 JSON 里的阈值字段缺失或非正时，用 --thresholds 的生效值兜底。
+        /// <para>原因：DataContractJsonSerializer 反序列化不执行字段初始化器，输入文件缺字段会被填 0，
+        /// 若直接使用会把"未提供阈值"当成"阈值为 0"，导致判据恒失败或参考线显示为 0。</para>
+        /// </summary>
+        private static void ApplyThresholdsTo0D(Step0DInput inp)
+        {
+            if (inp.SigmaRotLimit_mm <= 0) inp.SigmaRotLimit_mm = Thresholds.SigmaRotLimit_mm;
+            if (inp.ClosureLimit_mm <= 0) inp.ClosureLimit_mm = Thresholds.ClosureLimit_mm;
+            if (inp.ClosureMeanLimit_mm <= 0) inp.ClosureMeanLimit_mm = Thresholds.ClosureMeanLimit_mm;
+            if (inp.AbsDevLimit_mm <= 0) inp.AbsDevLimit_mm = Thresholds.AbsDevLimit_mm;
+            if (inp.PredictedErrRef_mm <= 0) inp.PredictedErrRef_mm = Thresholds.PredictedErrRef_mm;
+        }
+
         private static bool Do0B(string inputPath, out string outputJson, out string summary, string configPath, ref string deviceId)
         {
             var inp = Json.ReadFile<Step0BInput>(inputPath);
             if (deviceId == null) deviceId = inp.DeviceId;
+            // 阈值同源(§6.2)：输入文件缺字段被填 0 时用生效阈值兜底
+            if (inp.ToleranceDeg <= 0) inp.ToleranceDeg = Thresholds.ToleranceDegB;
             var o = Steps.Run0B(inp);
             outputJson = Json.ToJson(o); summary = o.Message;
             if (o.Passed && configPath != null)
@@ -192,6 +217,9 @@ namespace dsat_cal.Engine
         {
             var inp = Json.ReadFile<Step0CInput>(inputPath);
             if (deviceId == null) deviceId = inp.DeviceId;
+            // 阈值同源(§6.2)：输入文件缺字段被填 0 时用生效阈值兜底
+            if (inp.ToleranceDeg <= 0) inp.ToleranceDeg = Thresholds.ToleranceDegC;
+            if (inp.AzimuthCountMin <= 0) inp.AzimuthCountMin = Thresholds.AzimuthCountMin;
             var o = Steps.Run0C(inp);
             outputJson = Json.ToJson(o); summary = o.Message;
             if (o.Passed && configPath != null)
@@ -214,6 +242,7 @@ namespace dsat_cal.Engine
             // 标定参数以 config 为准：0D 输入文件里带的可能是采集时刻的旧值/占位值，
             // 必须用 0A/0B/0C 已写入 calibration_config.json 的成果覆盖后再解算。
             ApplyConfigTo0D(inp, configPath, out string cfgNote);
+            ApplyThresholdsTo0D(inp);
             effectiveInputJson = Json.ToJson(inp);
 
             var o = Steps.Run0D(inp);

@@ -50,6 +50,13 @@ namespace dsat_cal.UI.Acquisition
         /// <summary>最近一次加载失败的原因(损坏与不存在可区分)；null=无错误。</summary>
         public static string LastError { get; private set; }
 
+        /// <summary>读取 config 的标定进度标志(0A/0B/0C 是否完成)；文件不存在/损坏返回全 false。供界面流程总览状态灯使用。</summary>
+        public static bool[] LoadProgressFlags(string configPath)
+        {
+            var c = ReadConfig(configPath);
+            return new[] { c != null && c.HasIntrinsics, c != null && c.HasMounting, c != null && c.HasHeading };
+        }
+
         /// <summary>约束指标文件路径(与 config 同级)；UI/采集编排统一从这里读阈值。</summary>
         public static string ThresholdsPathFor(string configPath)
         {

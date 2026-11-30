@@ -67,7 +67,13 @@ namespace dsat_cal.UI.Acquisition
         /// <summary>基础校验（放宽二次确认前的轻量检查）。</summary>
         public string Summary()
         {
-            return string.Format("R={0:F1}mm | 0A RMS≤{1:F2}px | 0B≤{2:F2}° | 0C≤{3:F2}°/≥{4}方位 | 0D σ≤{5:F2}/闭合≤{6:F2}/{7:F2}/真值≤{8:F2}mm | 参考线{9:F1}mm",
+            // 分行显示：单行过长在窄栏里会挤在一起不可读
+            return string.Format(
+                "最终精度要求 R = {0:F1} mm\r\n" +
+                "0A  RMS ≤ {1:F2} px　　0B  偏差 ≤ {2:F2}°\r\n" +
+                "0C  残差 ≤ {3:F2}°，方位数 ≥ {4}\r\n" +
+                "0D  σ_rot ≤ {5:F2} mm，闭合 ≤ {6:F2}/{7:F2} mm\r\n" +
+                "     外部真值偏差 ≤ {8:F2} mm（参考线 {9:F1} mm）",
                 FinalAccuracyReq_mm, RmsLimitPx, ToleranceDegB, ToleranceDegC, AzimuthCountMin,
                 SigmaRotLimit_mm, ClosureLimit_mm, ClosureMeanLimit_mm, AbsDevLimit_mm, PredictedErrRef_mm);
         }
