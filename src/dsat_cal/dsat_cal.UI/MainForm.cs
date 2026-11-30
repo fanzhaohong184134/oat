@@ -44,16 +44,41 @@ namespace dsat_cal.UI
         private Acquisition.ZeroA.IntrinsicsCalibration _calib0A;
         private readonly Label _calibN = new Label();
 
+        // ── 统一界面：两栏布局 ──
+        private readonly Panel _leftPanel = new Panel();          // 第一栏：输入信息(滚动)
+        private readonly Panel _rightPanel = new Panel();         // 第二栏：分步计算
+        private readonly Panel _stepStrip = new Panel();          // 流程总览 0A→0B→0C→0D
+        private readonly Panel[] _stepLights = new Panel[4];      // 各步状态灯
+        private readonly Label[] _stepTitles = new Label[4];      // 各步名称
+        private readonly Panel _stepHost = new Panel();           // 直接操作：四步操作面板容器
+        private readonly Panel[] _stepPanels = new Panel[4];      // 0A/0B/0C/0D 操作面板
+        private readonly Label[] _stepResults = new Label[4];     // 各步结果摘要
+        private readonly Panel _wizardHost = new Panel();         // 向导引导：四向导按钮容器
+        private readonly RadioButton _modeDirect = new RadioButton();
+        private readonly RadioButton _modeWizard = new RadioButton();
+        private int _curStep = 0;                                  // 当前选中步骤(0=0A..3=0D)
+        private readonly TextBox[] _stepInputs = new TextBox[4];   // 各步输入JSON文本框
+        private readonly TextBox[] _stepOutputs = new TextBox[4];  // 各步输出JSON文本框
+        private readonly TextBox _thrSummary = new TextBox();      // 约束指标摘要(左栏G7，多行可读)
+        private readonly TextBox _wizThrSummary = new TextBox();   // 约束指标摘要(向导引导首行，多行可读)
+
         public MainForm()
         {
             Text = "数字对中仪 出厂校准工装 V1.0";
-            Width = 940; Height = 1010;
+            Width = 1180;
+            // 高度按屏幕工作区自适应：左栏内容超出时靠左栏滚动，不撑破窗口
+            Height = Math.Min(1310, Screen.PrimaryScreen.WorkingArea.Height);
             StartPosition = FormStartPosition.CenterScreen;
             Font = new Font("Microsoft YaHei UI", 9f);
             BuildUi();
             AutoDetectPaths();
             Acquisition.ConfigLoader.ConfigPath = _configPath.Text;
-            _configPath.TextChanged += (s, e) => Acquisition.ConfigLoader.ConfigPath = _configPath.Text;
+            _configPath.TextChanged += (s, e) =>
+            {
+                Acquisition.ConfigLoader.ConfigPath = _configPath.Text;
+                RefreshStepLights();
+            };
+            RefreshStepLights();
         }
 
         // ---- T5 向导入口 ----
@@ -123,6 +148,7 @@ namespace dsat_cal.UI
             using (var f = new Wizards.ThresholdsForm(_configPath.Text))
             {
                 f.ShowDialog(this);
+                RefreshThresholdSummary();
                 Log("约束指标：" + LoadThresholdsSafe().Summary(), Color.DimGray);
             }
         }
@@ -150,200 +176,608 @@ namespace dsat_cal.UI
 
         private void BuildUi()
         {
-            int y = 12;
-            AddLabeled("设备编号", _deviceId, 12, ref y, "AT1");
-            _deviceId.Text = "AT1";
+            // 底部：状态条 + 全宽日志
+            _status.Text = "就绪"; _status.ForeColor = Color.DimGray;
+            _log.ReadOnly = true; _log.BackColor = Color.White; _log.Font = new Font("Consolas", 9f);
 
-            AddLabeled("设备根目录(device_info 上级)", _deviceRoot, 12, ref y, "");
-            AddBrowseFolder(_deviceRoot, 12, y - 30);
+            // 两栏：左输入信息(滚动) / 右分步计算
+            _leftPanel.AutoScroll = true;
 
-            AddLabeled("校准引擎(dsat_cal.Engine.exe)", _enginePath, 12, ref y, "");
-            AddBrowseFile(_enginePath, 12, y - 30, "可执行程序|*.exe");
+            BuildLeftColumn();
+            BuildRightColumn();
 
-            AddLabeled("配置文件(calibration_config.json)", _configPath, 12, ref y, "");
-            AddBrowseFile(_configPath, 12, y - 30, "JSON|*.json");
+            Controls.Add(_leftPanel);
+            Controls.Add(_rightPanel);
+            Controls.Add(_status);
+            Controls.Add(_log);
+        }
 
-            var grp = new GroupBox { Text = "校准步骤(选择输入 JSON 并执行)", Left = 12, Top = y + 4, Width = 900, Height = 96 };
-            AddStepButton(grp, "Step 0A 相机内参", "0A", 16);
-            AddStepButton(grp, "Step 0B 安装角", "0B", 236);
-            AddStepButton(grp, "Step 0C 航向", "0C", 456);
-            AddStepButton(grp, "Step 0D 综合验证", "0D", 676);
-            var bOpenReport = new Button { Text = "打开最新报告", Left = 676, Top = 58, Width = 200, Height = 26 };
-            bOpenReport.Click += (s, e) => OpenLatestReport();
-            grp.Controls.Add(bOpenReport);
-            var tip = new Label { Left = 16, Top = 58, Width = 650, Height = 30,
-                Text = "手动模式：选择输入 JSON 执行。0A/0B/0C 合格后写入 calibration_config.json；0D 生成放行结果并自动产出报告。" };
-            grp.Controls.Add(tip);
-            Controls.Add(grp);
+        /// <summary>
+        /// 按窗口真实客户区重排三区(左栏 / 右栏 / 底部日志)。
+        /// <para>必须等句柄创建后才有真实 ClientSize：构造函数里 ClientSize 仍是默认 200x100，
+        /// 直接拿来算布局会把左栏压成几十像素高，内容被裁掉。</para>
+        /// </summary>
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+            ApplyLayout();
+        }
 
-            var acq = new GroupBox { Text = "采集编排(数据源可切换：模拟 / 真实驱动)", Left = 12, Top = y + 108, Width = 900, Height = 140 };
-            AddNumericF(acq, "方位间隔°", _azStep, 45, 5, 90, 16, 26, 0);
-            AddNumericF(acq, "方位数", _azCount, 8, 3, 24, 176, 26, 0);
-            AddNumericF(acq, "每方位帧数", _framesPerAz, 25, 1, 200, 316, 26, 0);
-            AddNumericF(acq, "稳定秒", _settleSec, 1, 0, 60, 496, 26, 0);
-            AddNumericF(acq, "0B静止帧数", _mountingFrames, 20, 5, 200, 616, 26, 0);
-            // 台基准量(T1)：真实数据源下 0C/0D 必填，采集前二次确认
-            AddNumericF(acq, "α板方位°", _alphaBoard, 0, 0, 360, 16, 60, 1);
-            AddNumericF(acq, "磁偏角D°", _declination, 0, -30, 30, 176, 60, 1);
-            var lbBench = new Label { Left = 296, Top = 63, Width = 480, Height = 18,
-                Text = "↑ 真实数据源必填：α按台基准证书(0~360)，D东偏为正；采集前将二次确认" };
-            lbBench.ForeColor = Color.DimGray;
-            acq.Controls.Add(lbBench);
-            var bMount = new Button { Text = "采集 0B(静止)", Left = 636, Top = 22, Width = 120, Height = 28 };
-            bMount.Click += (s, e) => RunAcquireMounting();
-            var bRot = new Button { Text = "采集 0C/0D(多方位)", Left = 766, Top = 22, Width = 130, Height = 28 };
-            bRot.Click += (s, e) => RunAcquireRotation();
-            acq.Controls.Add(bMount); acq.Controls.Add(bRot);
-            var lbSrc = new Label { Left = 16, Top = 62, Width = 52, Text = "数据源" };
-            _dataSource.Left = 68; _dataSource.Top = 59; _dataSource.Width = 130;
+        protected override void OnResize(EventArgs e)
+        {
+            base.OnResize(e);
+            if (IsHandleCreated) ApplyLayout();
+        }
+
+        /// <summary>按当前客户区尺寸重排两栏与日志区高度。</summary>
+        private void ApplyLayout()
+        {
+            const int leftW = 519, rightX = 525, rightW = 650;
+            int clientW = ClientSize.Width;
+            int clientH = ClientSize.Height;
+
+            // 底部日志区：固定占用底部(最少 120px，最多 220px)；其余全给上面两栏
+            // 左栏 7 个分组约需 800px 高，日志区不宜挤占过多，否则左栏要靠滚动才能看全
+            int logHeight = Math.Max(120, Math.Min(220, clientH / 7));
+            int logTop = clientH - logHeight;
+            int upperH = Math.Max(300, logTop - 26);
+
+            _status.Bounds = new Rectangle(0, logTop - 24, clientW, 22);
+            _log.Bounds = new Rectangle(0, logTop, clientW, logHeight);
+
+            _leftPanel.Bounds = new Rectangle(0, 0, leftW, upperH);
+            _rightPanel.Bounds = new Rectangle(rightX, 0, Math.Max(400, clientW - rightX), upperH);
+
+            LayoutRightColumn();
+        }
+
+        /// <summary>重排右栏内容区高度(直接操作 / 向导引导两种模式各自的内容区起点不同)。</summary>
+        private void LayoutRightColumn()
+        {
+            if (_stepHost == null || _wizardHost == null) return;
+            bool direct = _stepHost.Visible;
+            int hostTop = direct ? 88 : 34;
+            int hostH = Math.Max(400, _rightPanel.Height - hostTop);
+            _stepHost.Bounds = new Rectangle(0, hostTop, _rightPanel.Width, hostH);
+            _wizardHost.Bounds = new Rectangle(0, hostTop, _rightPanel.Width, hostH);
+            foreach (var sp in _stepPanels)
+            {
+                if (sp != null) sp.Bounds = new Rectangle(0, 0, _rightPanel.Width, hostH);
+            }
+        }
+
+        // ── 第一栏：用户输入信息(7 分组) ──
+        private void BuildLeftColumn()
+        {
+            const int x = 6, w = 500;
+            int y = 8;
+
+            // G1 设备与路径
+            var g1 = new GroupBox { Text = "设备与路径", Left = x, Top = y, Width = w, Height = 138 };
+            int yy = 22;
+            AddLabeled(g1, "设备编号", _deviceId, 12, ref yy, "AT1");
+            AddLabeled(g1, "设备根目录", _deviceRoot, 12, ref yy, "");
+            AddBrowseFolder(g1, _deviceRoot);
+            AddLabeled(g1, "校准引擎", _enginePath, 12, ref yy, "");
+            AddBrowseFile(g1, _enginePath, "可执行程序|*.exe");
+            AddLabeled(g1, "配置文件", _configPath, 12, ref yy, "");
+            AddBrowseFile(g1, _configPath, "JSON|*.json");
+            _leftPanel.Controls.Add(g1);
+            y += g1.Height + 4;
+
+            // G2 数据源与硬件
+            var g2 = new GroupBox { Text = "数据源与硬件", Left = x, Top = y, Width = w, Height = 106 };
+            LayoutTextField(g2, "数据源", _dataSource, 12, 20, 130);
             _dataSource.DropDownStyle = ComboBoxStyle.DropDownList;
             _dataSource.Items.AddRange(new object[] { "模拟(无硬件)", "真实(硬件驱动)" });
             _dataSource.SelectedIndex = 0;
-            var lbPort = new Label { Left = 210, Top = 62, Width = 84, Text = "旋转台串口" };
-            _stagePort.Left = 296; _stagePort.Top = 59; _stagePort.Width = 80; _stagePort.Text = "COM3";
-            var lbIp = new Label { Left = 392, Top = 62, Width = 60, Text = "相机IP" };
-            _cameraIp.Left = 456; _cameraIp.Top = 59; _cameraIp.Width = 100; _cameraIp.Text = "192.168.0.38";
-            var lbImu = new Label { Left = 566, Top = 62, Width = 70, Text = "IMU名称" };
-            _imuName.Left = 640; _imuName.Top = 59; _imuName.Width = 120; _imuName.Text = "WT901BLE68";
-            var bSelfTest = new Button { Text = "连接自检", Left = 782, Top = 58, Width = 110, Height = 26 };
+            LayoutTextField(g2, "旋转台串口", _stagePort, 232, 20, 80);
+            _stagePort.Text = "COM3";
+            LayoutTextField(g2, "相机IP", _cameraIp, 12, 48, 110);
+            _cameraIp.Text = "192.168.0.38";
+            LayoutTextField(g2, "IMU名称", _imuName, 232, 48, 100);
+            _imuName.Text = "WT901BLE68";
+            var bSelfTest = new Button { Text = "连接自检", Left = 390, Top = 46, Width = 90, Height = 26 };
             bSelfTest.Click += (s, e) => RunSelfTest();
-            acq.Controls.Add(lbSrc); acq.Controls.Add(_dataSource);
-            acq.Controls.Add(lbPort); acq.Controls.Add(_stagePort);
-            acq.Controls.Add(lbIp); acq.Controls.Add(_cameraIp);
-            acq.Controls.Add(lbImu); acq.Controls.Add(_imuName);
-            acq.Controls.Add(bSelfTest);
-            Controls.Add(acq);
+            var tip2 = new Label { Left = 12, Top = 78, Width = w - 24, Height = 24,
+                Text = "0A 自动标定需『真实(硬件驱动)』数据源；模拟源用于流程演练。" };
+            tip2.ForeColor = Color.DimGray;
+            g2.Controls.Add(bSelfTest); g2.Controls.Add(tip2);
+            _leftPanel.Controls.Add(g2);
+            y += g2.Height + 4;
 
-            var man = new GroupBox { Text = "手动挪位采样(无旋转台：人工转/挪到各位置逐站触发)", Left = 12, Top = y + 216, Width = 900, Height = 92 };
-            var lbMa = new Label { Left = 16, Top = 28, Width = 64, Text = "名义方位°" };
-            _manualAz.Left = 84; _manualAz.Top = 25; _manualAz.Width = 60; _manualAz.Minimum = 0; _manualAz.Maximum = 360; _manualAz.Value = 0;
-            var bStation = new Button { Text = "采集本站(0C/0D)", Left = 156, Top = 22, Width = 130, Height = 28 };
-            bStation.Click += (s, e) => ManualStation();
-            var bManMount = new Button { Text = "追加0B(静止)", Left = 292, Top = 22, Width = 110, Height = 28 };
-            bManMount.Click += (s, e) => ManualMounting();
-            var bGenCD = new Button { Text = "生成0C/0D", Left = 408, Top = 22, Width = 100, Height = 28 };
-            bGenCD.Click += (s, e) => ManualSaveRotation();
-            var bGenB = new Button { Text = "生成0B", Left = 514, Top = 22, Width = 80, Height = 28 };
-            bGenB.Click += (s, e) => ManualSaveMounting();
-            var bReset = new Button { Text = "重置会话", Left = 600, Top = 22, Width = 90, Height = 28 };
-            bReset.Click += (s, e) => ManualReset();
-            man.Controls.Add(lbMa); man.Controls.Add(_manualAz);
-            man.Controls.Add(bStation); man.Controls.Add(bManMount);
-            man.Controls.Add(bGenCD); man.Controls.Add(bGenB); man.Controls.Add(bReset);
-            var mtip = new Label { Left = 16, Top = 58, Width = 870, Height = 26,
-                Text = "每采一站站数+1(每站取『每方位帧数』帧)；转到下一方位改『名义方位』再采；采够后生成 JSON，用上方步骤按钮执行。" };
-            man.Controls.Add(mtip);
-            Controls.Add(man);
+            // G3 采集编排
+            var g3 = new GroupBox { Text = "采集编排", Left = x, Top = y, Width = w, Height = 128 };
+            // 列宽 160：每行放 2~3 个字段(标签+框约 100px)，行高 26 避免上下行压叠
+            LayoutFields(g3, 20, 12, w - 24, 160, 26,
+                new object[] { "方位间隔°", _azStep, 45m, 5m, 90m, 0 },
+                new object[] { "方位数", _azCount, 8m, 3m, 24m, 0 },
+                new object[] { "每方位帧数", _framesPerAz, 25m, 1m, 200m, 0 },
+                new object[] { "稳定秒", _settleSec, 1m, 0m, 60m, 0 },
+                new object[] { "0B静止帧数", _mountingFrames, 20m, 5m, 200m, 0 });
+            var bMount = new Button { Text = "采集 0B(静止)", Left = 12, Top = 74, Width = 120, Height = 26 };
+            bMount.Click += (s, e) => RunAcquireMounting();
+            var bRot = new Button { Text = "采集 0C/0D(多方位)", Left = 142, Top = 74, Width = 140, Height = 26 };
+            bRot.Click += (s, e) => RunAcquireRotation();
+            // 提示行独占一行(排在按钮下方)，避免与按钮压叠
+            var tip3 = new Label { Left = 12, Top = 104, Width = w - 24, Height = 20,
+                Text = "方位间隔/方位数决定 0C/0D 采样网格；每方位帧数用于去噪平均。" };
+            tip3.ForeColor = Color.DimGray;
+            g3.Controls.Add(bMount); g3.Controls.Add(bRot); g3.Controls.Add(tip3);
+            _leftPanel.Controls.Add(g3);
+            y += g3.Height + 4;
 
-            var zeroA = new GroupBox { Text = "Step 0A 相机内参自动标定(棋盘格，本进程内 Zhang 标定，无需外部 Python)", Left = 12, Top = y + 316, Width = 900, Height = 92 };
-            // 板参数(T2)：必须与实物一致，采集前二次确认
-            AddNumericF(zeroA, "板列数", _boardCellsX, 10, 2, 30, 430, 22, 0);
-            AddNumericF(zeroA, "板行数", _boardCellsY, 7, 2, 30, 560, 22, 0);
-            AddNumericF(zeroA, "格距mm", _boardSquareMm, 20.0m, 1m, 100m, 690, 22, 1);
-            AddNumericF(zeroA, "目标张数", _intrinsicsImages, 15, 8, 60, 430, 52, 0);
-            var bCalibStart = new Button { Text = "开始 0A 标定", Left = 16, Top = 22, Width = 120, Height = 28 };
-            bCalibStart.Click += (s, e) => Calib0AStart();
-            var bCalibOne = new Button { Text = "采集一张", Left = 146, Top = 22, Width = 90, Height = 28 };
-            bCalibOne.Click += (s, e) => Calib0ACaptureOne();
-            var bCalibRun = new Button { Text = "执行标定并写 0A_input", Left = 246, Top = 22, Width = 170, Height = 28 };
-            bCalibRun.Click += (s, e) => Calib0ARun();
-            var lbCalibN = _calibN;
-            lbCalibN.Left = 560; lbCalibN.Top = 55; lbCalibN.Width = 180; lbCalibN.Text = "已采集 0 张";
-            zeroA.Controls.Add(bCalibStart); zeroA.Controls.Add(bCalibOne);
-            zeroA.Controls.Add(bCalibRun); zeroA.Controls.Add(lbCalibN);
-            var ctip = new Label { Left = 16, Top = 58, Width = 400, Height = 26,
-                Text = "板参数须与实物一致(录错内参全错)；开始采集前会弹确认。" };
-            zeroA.Controls.Add(ctip);
-            Controls.Add(zeroA);
+            // G4 台基准量(T1)
+            var g4 = new GroupBox { Text = "台基准量(真实数据源必填)", Left = x, Top = y, Width = w, Height = 74 };
+            LayoutFields(g4, 20, 12, w - 24, 200, 26,
+                new object[] { "α板方位°", _alphaBoard, 0m, 0m, 360m, 1 },
+                new object[] { "磁偏角D°", _declination, 0m, -30m, 30m, 1 });
+            var tip4 = new Label { Left = 12, Top = 50, Width = w - 24, Height = 20,
+                Text = "α 按台基准证书(0~360°)，D 东偏为正；采集前二次确认。" };
+            tip4.ForeColor = Color.DimGray;
+            g4.Controls.Add(tip4);
+            _leftPanel.Controls.Add(g4);
+            y += g4.Height + 4;
 
-            // 向导入口(T5)：分步引导 0A/0B/0C/0D(前置检查→交互录入→采集→确认写 config)
-            var wzd = new GroupBox { Text = "分步向导(推荐：前置检查→交互录入→采集→结果确认→写 config)", Left = 12, Top = y + 412, Width = 900, Height = 60 };
-            var bW0A = new Button { Text = "向导 0A", Left = 16, Top = 20, Width = 110, Height = 28 };
-            var bW0B = new Button { Text = "向导 0B", Left = 136, Top = 20, Width = 110, Height = 28 };
-            var bW0C = new Button { Text = "向导 0C", Left = 256, Top = 20, Width = 110, Height = 28 };
-            var bW0D = new Button { Text = "向导 0D", Left = 376, Top = 20, Width = 110, Height = 28 };
-            var bSup = new Button { Text = "报告补充信息…", Left = 496, Top = 20, Width = 130, Height = 28 };
-            var bThr = new Button { Text = "约束指标…", Left = 636, Top = 20, Width = 110, Height = 28 };
+            // G5 0A 靶标板参数(T2)
+            var g5 = new GroupBox { Text = "0A 靶标板参数(须与实物一致)", Left = x, Top = y, Width = w, Height = 102 };
+            LayoutFields(g5, 20, 12, w - 24, 160, 26,
+                new object[] { "板列数", _boardCellsX, 10m, 2m, 30m, 0 },
+                new object[] { "板行数", _boardCellsY, 7m, 2m, 30m, 0 },
+                new object[] { "格距mm", _boardSquareMm, 20.0m, 1m, 100m, 1 },
+                new object[] { "目标张数", _intrinsicsImages, 15m, 8m, 60m, 0 });
+            // 提示行单独占一行(排在字段行之下)，避免与第 4 个数值框压叠
+            var tip5 = new Label { Left = 12, Top = 78, Width = w - 24, Height = 20,
+                Text = "录错板参数则内参全错；0A 采集在右栏『0A』面板。" };
+            tip5.ForeColor = Color.DimGray;
+            g5.Controls.Add(tip5);
+            _leftPanel.Controls.Add(g5);
+            y += g5.Height + 4;
+
+            // G6 采集元数据
+            var g6 = new GroupBox { Text = "采集元数据(固化进 0D 输入，留痕不参与解算)", Left = x, Top = y, Width = w, Height = 96 };
+            // 标签宽度按实际字体测量后紧贴输入框，杜绝右侧输入框压住标题尾部
+            LayoutTextField(g6, "相机序列号", _metaCamera, 12, 18, 140);
+            LayoutTextField(g6, "镜头型号", _metaLens, 250, 18, 150);
+            LayoutTextField(g6, "板编号", _metaBoard, 12, 46, 140);
+            LayoutTextField(g6, "操作员", _metaOperator, 250, 46, 150);
+            LayoutTextField(g6, "H实测mm", _metaH, 12, 72, 66);
+            _metaH.Minimum = 0; _metaH.Maximum = 10000; _metaH.DecimalPlaces = 1; _metaH.Value = 0;
+            LayoutTextField(g6, "温度°C", _metaTemp, 180, 72, 66);
+            _metaTemp.Minimum = -50; _metaTemp.Maximum = 60; _metaTemp.DecimalPlaces = 1;
+            LayoutTextField(g6, "湿度%", _metaHum, 348, 72, 66);
+            _metaHum.Minimum = 0; _metaHum.Maximum = 100; _metaHum.DecimalPlaces = 1;
+            _leftPanel.Controls.Add(g6);
+            y += g6.Height + 4;
+
+            // G7 约束指标
+            var g7 = new GroupBox { Text = "约束指标(标定放行判据)", Left = x, Top = y, Width = w, Height = 138 };
+            // 摘要共 5 行(每行约 16px)，高度取 88px 避免末行被裁切
+            _thrSummary.Left = 12; _thrSummary.Top = 18; _thrSummary.Width = w - 24; _thrSummary.Height = 88;
+            _thrSummary.Multiline = true; _thrSummary.ReadOnly = true;
+            _thrSummary.WordWrap = true;
+            _thrSummary.BorderStyle = BorderStyle.FixedSingle; _thrSummary.BackColor = Color.White;
+            _thrSummary.ScrollBars = ScrollBars.None;   // 内容已按行排好，无需滚动
+            var bThr = new Button { Text = "约束指标…", Left = 12, Top = 110, Width = 110, Height = 24 };
+            bThr.Click += (s, e) => RunThresholds();
+            var bSup = new Button { Text = "报告补充信息…", Left = 132, Top = 110, Width = 120, Height = 24 };
+            bSup.Click += (s, e) => RunSupplement();
+            var bOpen = new Button { Text = "打开最新报告", Left = 262, Top = 110, Width = 120, Height = 24 };
+            bOpen.Click += (s, e) => OpenLatestReport();
+            g7.Controls.Add(_thrSummary); g7.Controls.Add(bThr); g7.Controls.Add(bSup); g7.Controls.Add(bOpen);
+            _leftPanel.Controls.Add(g7);
+
+            RefreshThresholdSummary();
+        }
+
+        // ── 第二栏：模式切换(第一排) + 步骤卡(第二排) + 内容区(第三排) ──
+        private void BuildRightColumn()
+        {
+            // 第一排：模式切换(直接操作 / 向导引导，互斥选框)
+            var modeBar = new Panel { Left = 0, Top = 0, Width = 650, Height = 30 };
+            _modeDirect.Text = "直接操作"; _modeDirect.Left = 8; _modeDirect.Top = 4; _modeDirect.Width = 90; _modeDirect.Checked = true;
+            _modeWizard.Text = "向导引导"; _modeWizard.Left = 100; _modeWizard.Top = 4; _modeWizard.Width = 90;
+            _modeDirect.CheckedChanged += (s, e) => { if (_modeDirect.Checked) ShowMode(true); };
+            _modeWizard.CheckedChanged += (s, e) => { if (_modeWizard.Checked) ShowMode(false); };
+            modeBar.Controls.Add(_modeDirect); modeBar.Controls.Add(_modeWizard);
+            _rightPanel.Controls.Add(modeBar);
+
+            // 第二排：流程总览 0A→0B→0C→0D 步骤卡(仅『直接操作』模式可见——向导逐窗引导，无需手动切步)
+            BuildStepStrip();
+
+            // 第三排：内容区(直接操作四步面板 / 向导引导面板)
+            for (int i = 0; i < 4; i++)
+            {
+                BuildStepPanel(i);
+                _stepPanels[i].Visible = (i == 0);
+                _stepHost.Controls.Add(_stepPanels[i]);
+            }
+            _rightPanel.Controls.Add(_stepHost);
+
+            _wizardHost.Visible = false;
+            BuildWizardHost();
+            _rightPanel.Controls.Add(_wizardHost);
+
+            ShowMode(true);
+        }
+
+        /// <summary>载入模拟样例输入(无实物演练用)：从程序目录 samples 下找 0X_input.json。</summary>
+        private void LoadSample(string step, int idx)
+        {
+            try
+            {
+                string file = Path.Combine(SamplesDir(), step + "_input.json");
+                if (!File.Exists(file))
+                {
+                    SetStatus("未找到模拟样例", Color.DarkOrange);
+                    Log("未找到模拟样例：" + file + "（样例随安装包分发于程序目录 samples\\）", Color.DarkOrange);
+                    return;
+                }
+                _stepInputs[idx].Text = file;
+                _stepOutputs[idx].Text = "";
+                _stepResults[idx].Text = "已载入样例"; _stepResults[idx].ForeColor = Color.DimGray;
+                SetStatus(step + " 已载入模拟样例", Color.Green);
+                Log("✔ 已载入模拟样例：" + file, Color.Green);
+                Log("  点『执行 " + step + "』即可用该输入跑通本步(无需实物)。", Color.DimGray);
+            }
+            catch (Exception ex) { SetStatus("载入样例异常: " + ex.Message, Color.Firebrick); Log("异常: " + ex.Message, Color.Firebrick); }
+        }
+
+        /// <summary>模拟样例目录：程序目录下 samples\（随安装包分发）。</summary>
+        private static string SamplesDir()
+        {
+            return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "samples");
+        }
+
+        /// <summary>流程总览：0A→0B→0C→0D 状态灯，点击切换当前步骤。</summary>
+        private void BuildStepStrip()
+        {
+            _stepStrip.Bounds = new Rectangle(0, 34, 650, 48);
+            var names = new[] { "0A 相机内参", "0B 安装角", "0C 航向", "0D 综合验证" };
+            int cw = 152;
+            for (int i = 0; i < 4; i++)
+            {
+                int idx = i;
+                // 点击事件必须同时绑到卡片与卡片内的子控件：WinForms 中点击子控件不会冒泡到父容器，
+                // 只绑 card 会导致点到状态灯/文字时无响应。
+                EventHandler onClick = (s, e) => SelectStep(idx);
+
+                var card = new Panel { Left = 4 + i * (cw + 4), Top = 4, Width = cw, Height = 40,
+                    BackColor = Color.White, BorderStyle = BorderStyle.FixedSingle, Cursor = Cursors.Hand };
+                _stepLights[i] = new Panel { Left = 8, Top = 13, Width = 14, Height = 14,
+                    BackColor = Color.DimGray, BorderStyle = BorderStyle.FixedSingle, Cursor = Cursors.Hand };
+                _stepTitles[i] = new Label { Left = 28, Top = 11, Width = cw - 34, Height = 20, Text = names[i],
+                    Cursor = Cursors.Hand };
+                card.Controls.Add(_stepLights[i]);
+                card.Controls.Add(_stepTitles[i]);
+                card.Click += onClick;
+                _stepLights[i].Click += onClick;
+                _stepTitles[i].Click += onClick;
+                _stepStrip.Controls.Add(card);
+            }
+            _rightPanel.Controls.Add(_stepStrip);
+        }
+
+        /// <summary>单步操作面板：采集(生成输入JSON) → 执行(引擎) → 结果。</summary>
+        private void BuildStepPanel(int i)
+        {
+            string step = new[] { "0A", "0B", "0C", "0D" }[i];
+            string title = new[] { "Step 0A 相机内参", "Step 0B 安装角", "Step 0C 航向", "Step 0D 综合验证" }[i];
+            var p = new Panel { Width = 650, Height = 786 };
+            _stepPanels[i] = p;
+
+            var g = new GroupBox { Text = title, Left = 0, Top = 0, Width = 650, Height = 786 };
+
+            // 采集区
+            var acq = new GroupBox { Text = "采集(生成输入 JSON)", Left = 12, Top = 28, Width = 626, Height = 150 };
+            if (i == 0)
+            {
+                var bStart = new Button { Text = "开始 0A 标定", Left = 16, Top = 24, Width = 120, Height = 28 };
+                bStart.Click += (s, e) => Calib0AStart();
+                var bOne = new Button { Text = "采集一张", Left = 146, Top = 24, Width = 90, Height = 28 };
+                bOne.Click += (s, e) => Calib0ACaptureOne();
+                var bCalibRun = new Button { Text = "执行标定并写 0A_input", Left = 246, Top = 24, Width = 170, Height = 28 };
+                bCalibRun.Click += (s, e) => Calib0ARun();
+                _calibN.Left = 426; _calibN.Top = 28; _calibN.Width = 190; _calibN.Text = "已采集 0 张";
+                var tip = new Label { Left = 16, Top = 66, Width = 590, Height = 70,
+                    Text = "棋盘格多姿态逐张采集(本进程内 Zhang 标定)；板参数见左栏 G5。\r\n采集够后点『执行标定并写 0A_input』生成输入 JSON，再点下方『执行 0A』写入 config。" };
+                tip.ForeColor = Color.DimGray;
+                acq.Controls.Add(bStart); acq.Controls.Add(bOne);
+                acq.Controls.Add(bCalibRun); acq.Controls.Add(_calibN); acq.Controls.Add(tip);
+            }
+            else if (i == 1)
+            {
+                var bMount = new Button { Text = "采集 0B(静止)", Left = 16, Top = 24, Width = 130, Height = 28 };
+                bMount.Click += (s, e) => RunAcquireMounting();
+                var bMan = new Button { Text = "追加0B(静止)", Left = 156, Top = 24, Width = 110, Height = 28 };
+                bMan.Click += (s, e) => ManualMounting();
+                var bGen = new Button { Text = "生成0B", Left = 276, Top = 24, Width = 90, Height = 28 };
+                bGen.Click += (s, e) => ManualSaveMounting();
+                var tip = new Label { Left = 16, Top = 66, Width = 590, Height = 70,
+                    Text = "旋转台静止多帧采集(自动)，或无旋转台时人工固定位置逐次追加(手动)。\r\n生成 0B 输入 JSON 后点下方『执行 0B』解算安装角并写入 config。" };
+                tip.ForeColor = Color.DimGray;
+                acq.Controls.Add(bMount); acq.Controls.Add(bMan); acq.Controls.Add(bGen); acq.Controls.Add(tip);
+            }
+            else if (i == 2)
+            {
+                var bRot = new Button { Text = "采集 0C/0D(多方位)", Left = 16, Top = 24, Width = 150, Height = 28 };
+                bRot.Click += (s, e) => RunAcquireRotation();
+                var lbAz = new Label { Left = 176, Top = 28, Width = 70, Text = "名义方位°" };
+                _manualAz.Left = 250; _manualAz.Top = 24; _manualAz.Width = 60;
+                _manualAz.Minimum = 0; _manualAz.Maximum = 360; _manualAz.Value = 0;
+                var bStation = new Button { Text = "采集本站", Left = 318, Top = 24, Width = 90, Height = 28 };
+                bStation.Click += (s, e) => ManualStation();
+                var bGen = new Button { Text = "生成0C/0D", Left = 416, Top = 24, Width = 100, Height = 28 };
+                bGen.Click += (s, e) => ManualSaveRotation();
+                var bReset = new Button { Text = "重置会话", Left = 526, Top = 24, Width = 90, Height = 28 };
+                bReset.Click += (s, e) => ManualReset();
+                var tip = new Label { Left = 16, Top = 66, Width = 590, Height = 70,
+                    Text = "自动：旋转台按左栏 G3 网格 step-and-stare；手动：人工转/挪到各位置，改『名义方位』逐站采集。\r\n生成 0C 输入 JSON 后点下方『执行 0C』解算航向偏置并写入 config。" };
+                tip.ForeColor = Color.DimGray;
+                acq.Controls.Add(bRot); acq.Controls.Add(lbAz); acq.Controls.Add(_manualAz);
+                acq.Controls.Add(bStation); acq.Controls.Add(bGen); acq.Controls.Add(bReset); acq.Controls.Add(tip);
+            }
+            else
+            {
+                var bOpen = new Button { Text = "打开最新报告", Left = 16, Top = 24, Width = 130, Height = 28 };
+                bOpen.Click += (s, e) => OpenLatestReport();
+                var tip = new Label { Left = 16, Top = 66, Width = 590, Height = 70,
+                    Text = "0D 无独立采集：复用 0C 同批多方位数据做综合验证。\r\n确认 0A/0B/0C 已写入 config 后，选择 0D 输入 JSON 执行，生成放行结果与出厂报告。" };
+                tip.ForeColor = Color.DimGray;
+                acq.Controls.Add(bOpen); acq.Controls.Add(tip);
+            }
+
+            // 执行区
+            var run = new GroupBox { Text = "执行(引擎 " + step + ")", Left = 12, Top = 186, Width = 626, Height = 200 };
+            var lbIn = new Label { Left = 12, Top = 32, Width = 84, Text = "输入JSON" };
+            _stepInputs[i] = new TextBox { Left = 100, Top = 30, Width = 440, Height = 24 };
+            var bPick = new Button { Text = "浏览…", Left = 548, Top = 28, Width = 60, Height = 26 };
+            bPick.Click += (s, e) =>
+            {
+                using (var d = new OpenFileDialog { Filter = "JSON|*.json", Title = "选择 " + step + " 输入 JSON" })
+                {
+                    if (d.ShowDialog() == DialogResult.OK) _stepInputs[i].Text = d.FileName;
+                }
+            };
+            var bSim = new Button { Text = "载入模拟样例", Left = 100, Top = 96, Width = 110, Height = 26 };
+            bSim.Click += (s, e) => LoadSample(step, i);
+            var bRun = new Button { Text = "执行 " + step, Left = 220, Top = 62, Width = 110, Height = 28 };
+            bRun.Click += (s, e) => RunStep(step, _stepInputs[i].Text.Trim());
+            _stepResults[i] = new Label { Left = 340, Top = 66, Width = 280, Height = 22, Text = "待执行" };
+            _stepResults[i].ForeColor = Color.DimGray;
+            var lbOut = new Label { Left = 12, Top = 132, Width = 84, Text = "输出JSON" };
+            _stepOutputs[i] = new TextBox { Left = 100, Top = 130, Width = 508, Height = 24, ReadOnly = true };
+            var tipRun = new Label { Left = 12, Top = 166, Width = 600, Height = 30,
+                Text = "0A/0B/0C 合格后写入 calibration_config.json；0D 生成放行结果并自动产出报告。" };
+            tipRun.ForeColor = Color.DimGray;
+            run.Controls.Add(lbIn); run.Controls.Add(_stepInputs[i]); run.Controls.Add(bPick);
+            run.Controls.Add(bSim);
+            run.Controls.Add(bRun); run.Controls.Add(_stepResults[i]);
+            run.Controls.Add(lbOut); run.Controls.Add(_stepOutputs[i]);
+            run.Controls.Add(tipRun);
+
+            g.Controls.Add(acq); g.Controls.Add(run);
+            p.Controls.Add(g);
+        }
+
+        /// <summary>向导引导面板：四步向导 + 报告补充 + 约束指标。</summary>
+        private void BuildWizardHost()
+        {
+            // 第 1 行：约束指标(放行门，必须在标定前定稿，单独列出并置顶)
+            var gThr = new GroupBox { Text = "① 约束指标(放行判据，标定前须定稿)", Left = 12, Top = 8, Width = 626, Height = 136 };
+            // 摘要 5 行 + 录入状态 1 行 ≈ 100px，高度取 104px 避免末行被裁切
+            _wizThrSummary.Left = 14; _wizThrSummary.Top = 22; _wizThrSummary.Width = 430; _wizThrSummary.Height = 104;
+            _wizThrSummary.Multiline = true; _wizThrSummary.ReadOnly = true; _wizThrSummary.WordWrap = true;
+            _wizThrSummary.BorderStyle = BorderStyle.FixedSingle; _wizThrSummary.BackColor = Color.White;
+            _wizThrSummary.ScrollBars = ScrollBars.None;
+            var bThr = new Button { Text = "录入/修改约束指标…", Left = 452, Top = 22, Width = 158, Height = 28 };
+            bThr.Click += (s, e) => { RunThresholds(); RefreshWizardThresholdSummary(); };
+            var lbThrNote = new Label { Left = 452, Top = 56, Width = 160, Height = 48, ForeColor = Color.DimGray,
+                Text = "未录入时按规范默认值(R=1mm)执行。" };
+            gThr.Controls.Add(_wizThrSummary); gThr.Controls.Add(bThr); gThr.Controls.Add(lbThrNote);
+            _wizardHost.Controls.Add(gThr);
+
+            // 第 2 行：四个步骤向导
+            var gSteps = new GroupBox { Text = "② 分步向导(前置检查→交互录入→采集→结果确认→写 config)", Left = 12, Top = 152, Width = 626, Height = 130 };
+            var bW0A = new Button { Text = "向导 0A 相机内参", Left = 16, Top = 26, Width = 140, Height = 32 };
+            var bW0B = new Button { Text = "向导 0B 安装角", Left = 166, Top = 26, Width = 140, Height = 32 };
+            var bW0C = new Button { Text = "向导 0C 航向", Left = 316, Top = 26, Width = 140, Height = 32 };
+            var bW0D = new Button { Text = "向导 0D 综合验证", Left = 466, Top = 26, Width = 146, Height = 32 };
+            var bSup = new Button { Text = "报告补充信息…", Left = 16, Top = 68, Width = 140, Height = 30 };
+            var bOpen = new Button { Text = "打开最新报告", Left = 166, Top = 68, Width = 140, Height = 30 };
+            var bSimAll = new Button { Text = "载入模拟样例(无实物演练)", Left = 316, Top = 68, Width = 200, Height = 30 };
             bW0A.Click += (s, e) => RunWizard0A();
             bW0B.Click += (s, e) => RunWizard0B();
             bW0C.Click += (s, e) => RunWizard0C();
             bW0D.Click += (s, e) => RunWizard0D();
             bSup.Click += (s, e) => RunSupplement();
-            bThr.Click += (s, e) => RunThresholds();
-            wzd.Controls.AddRange(new Control[] { bW0A, bW0B, bW0C, bW0D, bSup, bThr });
-            Controls.Add(wzd);
+            bOpen.Click += (s, e) => OpenLatestReport();
+            bSimAll.Click += (s, e) =>
+            {
+                ShowMode(true);
+                LoadSample("0A", 0); LoadSample("0B", 1); LoadSample("0C", 2); LoadSample("0D", 3);
+                Log("→ 切到『直接操作』，按 0A→0B→0C→0D 依次点『执行 0X』即可完成全流程模拟校准。", Color.Green);
+            };
+            gSteps.Controls.AddRange(new Control[] { bW0A, bW0B, bW0C, bW0D, bSup, bOpen, bSimAll });
 
-            var meta = new GroupBox { Text = "采集元数据(固化进 0D 输入，留痕不参与解算)", Left = 12, Top = y + 476, Width = 900, Height = 78 };
-            var lbCam = new Label { Left = 16, Top = 22, Width = 64, Text = "相机序列号" };
-            _metaCamera.Left = 84; _metaCamera.Top = 19; _metaCamera.Width = 120;
-            var lbLens = new Label { Left = 216, Top = 22, Width = 56, Text = "镜头型号" };
-            _metaLens.Left = 276; _metaLens.Top = 19; _metaLens.Width = 110;
-            var lbBoard = new Label { Left = 400, Top = 22, Width = 56, Text = "板编号" };
-            _metaBoard.Left = 460; _metaBoard.Top = 19; _metaBoard.Width = 110;
-            var lbOper = new Label { Left = 588, Top = 22, Width = 56, Text = "操作员" };
-            _metaOperator.Left = 648; _metaOperator.Top = 19; _metaOperator.Width = 130;
-            var lbH = new Label { Left = 16, Top = 52, Width = 64, Text = "H实测mm" };
-            _metaH.Left = 84; _metaH.Top = 49; _metaH.Width = 70; _metaH.Minimum = 0; _metaH.Maximum = 10000; _metaH.DecimalPlaces = 1; _metaH.Value = 0;
-            var lbTemp = new Label { Left = 170, Top = 52, Width = 56, Text = "温度°C" };
-            _metaTemp.Left = 230; _metaTemp.Top = 49; _metaTemp.Width = 70; _metaTemp.Minimum = -50; _metaTemp.Maximum = 60; _metaTemp.DecimalPlaces = 1;
-            var lbHum = new Label { Left = 320, Top = 52, Width = 56, Text = "湿度%" };
-            _metaHum.Left = 380; _metaHum.Top = 49; _metaHum.Width = 70; _metaHum.Minimum = 0; _metaHum.Maximum = 100; _metaHum.DecimalPlaces = 1;
-            meta.Controls.Add(lbCam); meta.Controls.Add(_metaCamera);
-            meta.Controls.Add(lbLens); meta.Controls.Add(_metaLens);
-            meta.Controls.Add(lbBoard); meta.Controls.Add(_metaBoard);
-            meta.Controls.Add(lbOper); meta.Controls.Add(_metaOperator);
-            meta.Controls.Add(lbH); meta.Controls.Add(_metaH);
-            meta.Controls.Add(lbTemp); meta.Controls.Add(_metaTemp);
-            meta.Controls.Add(lbHum); meta.Controls.Add(_metaHum);
-            Controls.Add(meta);
+            // 第 3 行：推荐流程说明
+            var gGuide = new GroupBox { Text = "推荐执行顺序", Left = 12, Top = 290, Width = 626, Height = 484 };
+            var tip = new Label { Left = 16, Top = 24, Width = 594, Height = 450,
+                Text = "1. 约束指标：先录入放行判据阈值(标定开始前定稿；未录入按规范默认 R=1mm 执行)。\r\n" +
+                       "2. 向导 0A：板参数录入→逐张采集→Zhang 标定→结果确认→写内参。\r\n" +
+                       "3. 向导 0B：前置检查→静止多帧采集→解算安装角→结果确认→写 config。\r\n" +
+                       "4. 向导 0C：前置检查→多方位采集→解算航向偏置 ψ_offset→结果确认→写 config。\r\n" +
+                       "5. 向导 0D：前置检查→综合验证→放行判定→生成出厂报告。\r\n" +
+                       "6. 报告补充信息：补录证书号/环境/操作员等留痕项(随报告固化)。\r\n\r\n" +
+                       "每一步向导内部完成前置检查、交互录入、采集与结果确认；\r\n" +
+                       "也可用『直接操作』模式手动分步执行(见上方模式切换)。\r\n\r\n" +
+                       "提示：各向导的第 1 步均会显示『当前生效阈值』，\r\n" +
+                       "若与本次要求不符，回到第 ① 行修改后重新开始该步向导。" };
+            tip.ForeColor = Color.DimGray;
+            gGuide.Controls.Add(tip);
+            _wizardHost.Controls.Add(gSteps);
+            _wizardHost.Controls.Add(gGuide);
 
-            _status.Left = 12; _status.Top = y + 560; _status.Width = 900; _status.Height = 22;
-            _status.Text = "就绪"; _status.ForeColor = Color.DimGray;
-            Controls.Add(_status);
-
-            _log.Left = 12; _log.Top = y + 586; _log.Width = 900; _log.Height = 250;
-            _log.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom;
-            _log.ReadOnly = true; _log.BackColor = Color.White; _log.Font = new Font("Consolas", 9f);
-            Controls.Add(_log);
+            RefreshWizardThresholdSummary();
         }
 
-        /// <summary>带小数位参数的数字输入(AddNumeric 的扩展)。</summary>
-        private void AddNumericF(GroupBox g, string cap, NumericUpDown nud, decimal val, decimal min, decimal max, int left, int top, int decimals)
+        /// <summary>刷新向导模式的约束指标摘要，并提示是否尚未录入。</summary>
+        private void RefreshWizardThresholdSummary()
         {
-            var lb = new Label { Left = left, Top = top + 2, Width = 84, Text = cap };
-            nud.Left = left + 86; nud.Top = top; nud.Width = 62;
-            nud.Minimum = min; nud.Maximum = max; nud.Value = val; nud.DecimalPlaces = decimals;
-            g.Controls.Add(lb); g.Controls.Add(nud);
+            if (_wizThrSummary == null) return;
+            try
+            {
+                var t = LoadThresholdsSafe();
+                string path = Acquisition.ConfigLoader.ThresholdsPathFor(_configPath.Text);
+                bool exists = File.Exists(path);
+                _wizThrSummary.Text = t.Summary() + "\r\n" + (exists
+                    ? "✔ 已录入(" + System.IO.Path.GetFileName(path) + ")"
+                    : "⚠ 尚未录入，将按规范默认值执行");
+                _wizThrSummary.ForeColor = exists ? Color.Black : Color.DarkOrange;
+            }
+            catch { _wizThrSummary.Text = "(指标文件异常，请检查)"; _wizThrSummary.ForeColor = Color.Firebrick; }
         }
 
-        private void AddLabeled(string caption, TextBox tb, int x, ref int y, string def)
+        /// <summary>切换直接操作 / 向导引导两种模式。</summary>
+        private void ShowMode(bool direct)
         {
-            var lb = new Label { Left = x, Top = y, Width = 260, Text = caption };
-            Controls.Add(lb);
-            tb.Left = x + 270; tb.Top = y - 3; tb.Width = 560; tb.Text = def;
-            Controls.Add(tb);
-            y += 34;
+            _stepHost.Visible = direct;
+            _wizardHost.Visible = !direct;
+            // 步骤卡仅属『直接操作』：向导逐窗引导，不需手动切步，隐藏避免混淆
+            _stepStrip.Visible = direct;
+            // 内容区按当前模式重新定位：向导模式上移填满步骤卡让出的空间
+            LayoutRightColumn();
+            if (!direct) RefreshWizardThresholdSummary();   // 向导首行展示生效判据与录入状态
         }
 
-        private void AddBrowseFolder(TextBox tb, int x, int top)
+        /// <summary>选中某一步：显示对应操作面板并刷新流程总览高亮。</summary>
+        private void SelectStep(int i)
         {
-            var b = new Button { Left = x + 838, Top = top, Width = 60, Height = 24, Text = "..." };
+            _curStep = i;
+            for (int k = 0; k < 4; k++) _stepPanels[k].Visible = (k == i);
+            for (int k = 0; k < _stepStrip.Controls.Count; k++)
+            {
+                var card = (Panel)_stepStrip.Controls[k];
+                card.BackColor = (k == i) ? Color.LightSteelBlue : Color.White;
+            }
+        }
+
+        /// <summary>刷新流程总览状态灯：0A/0B/0C 读 config 的 Has* 标志，0D 查最新报告。</summary>
+        private void RefreshStepLights()
+        {
+            bool h0a = false, h0b = false, h0c = false;
+            try
+            {
+                var flags = Acquisition.ConfigLoader.LoadProgressFlags(_configPath.Text);
+                h0a = flags[0]; h0b = flags[1]; h0c = flags[2];
+            }
+            catch { /* 状态灯容错：读不到按未完成显示 */ }
+            bool h0d = FindLatestReport() != null;
+
+            bool[] done = { h0a, h0b, h0c, h0d };
+            for (int i = 0; i < 4; i++)
+            {
+                _stepLights[i].BackColor = done[i] ? Color.Green : Color.DimGray;
+                _stepTitles[i].ForeColor = done[i] ? Color.Green : Color.Black;
+            }
+        }
+
+        /// <summary>刷新左栏约束指标摘要。</summary>
+        private void RefreshThresholdSummary()
+        {
+            try { _thrSummary.Text = LoadThresholdsSafe().Summary(); }
+            catch { _thrSummary.Text = "(指标文件异常)"; }
+        }
+
+        /// <summary>查找最新出厂报告路径；无则返回 null。</summary>
+        private string FindLatestReport()
+        {
+            try
+            {
+                string root = string.IsNullOrEmpty(_deviceRoot.Text) ? AppDomain.CurrentDomain.BaseDirectory : _deviceRoot.Text;
+                string baseDir = System.IO.Path.Combine(root, "device_info");
+                string idDir = System.IO.Path.Combine(baseDir, _deviceId.Text ?? "", "factory_verification", "output");
+                var candidates = new System.Collections.Generic.List<string>();
+                if (System.IO.Directory.Exists(idDir))
+                    candidates.AddRange(System.IO.Directory.GetFiles(idDir, "calibration_report_*.md"));
+                if (candidates.Count == 0 && System.IO.Directory.Exists(baseDir))
+                    candidates.AddRange(System.IO.Directory.GetFiles(baseDir, "calibration_report_*.md", System.IO.SearchOption.AllDirectories));
+                if (candidates.Count == 0) return null;
+                string latest = null; DateTime best = DateTime.MinValue;
+                foreach (var f in candidates) { var t = System.IO.File.GetLastWriteTime(f); if (t > best) { best = t; latest = f; } }
+                return latest;
+            }
+            catch { return null; }
+        }
+
+        /// <summary>
+        /// 排布一组"标签+数值框"字段：按列宽自动换行，标签宽度自适应，杜绝相邻字段互相遮挡。
+        /// <para>每项为 object[]{ 标签, NumericUpDown, 值, 最小, 最大, 小数位 }。</para>
+        /// </summary>
+        private void LayoutFields(GroupBox g, int top, int left, int width, int colWidth, int rowHeight, params object[] fields)
+        {
+            int col = 0, row = 0;
+            foreach (var f in fields)
+            {
+                var a = (object[])f;
+                // 标签必须先挂到父容器再测量：未挂父容器的控件测的是系统默认字体(更窄)，
+                // 会把中文标题算窄，导致右侧输入框压住标题尾部(如『方位数』『格距mm』被遮)。
+                var lb = new Label { Text = (string)a[0], AutoSize = true };
+                g.Controls.Add(lb);
+                lb.Font = g.Font;
+                int capW = lb.PreferredWidth;
+
+                int need = capW + 6 + 62;   // 标签 + 间距 + 数值框
+                if (col > 0 && col * colWidth + need > width) { col = 0; row++; }
+
+                int x = left + col * colWidth;
+                int y = top + row * rowHeight;
+                lb.Left = x; lb.Top = y + 3;
+                var nud = (NumericUpDown)a[1];
+                nud.Minimum = (decimal)a[3]; nud.Maximum = (decimal)a[4]; nud.Value = (decimal)a[2];
+                nud.DecimalPlaces = (int)a[5];
+                nud.Left = x + capW + 6; nud.Top = y; nud.Width = 62;
+                g.Controls.Add(nud);
+                col++;
+            }
+        }
+
+        /// <summary>
+        /// 排布"标签+输入框"字段：标签宽度按实际渲染字体测量后紧贴输入框，避免互相遮挡。
+        /// </summary>
+        private static void LayoutTextField(Control parent, string caption, Control input, int left, int top, int inputWidth)
+        {
+            var lb = new Label { Text = caption, AutoSize = true };
+            parent.Controls.Add(lb);
+            lb.Font = parent.Font;   // 先入父容器再测量，宽度才与实际渲染一致
+            lb.Left = left; lb.Top = top + 3;
+            parent.Controls.Add(input);
+            input.Left = left + lb.PreferredWidth + 6;
+            input.Top = top;
+            input.Width = inputWidth;
+        }
+
+        private void AddLabeled(Control parent, string caption, TextBox tb, int x, ref int y, string def)
+        {
+            // 标签宽度按实际字体测量，避免右侧输入框压住标题尾部
+            LayoutTextField(parent, caption, tb, x, y - 3, 250);
+            tb.Text = def;
+            y += 28;
+        }
+
+        private void AddBrowseFolder(Control parent, TextBox tb)
+        {
+            // 按钮紧贴输入框右侧并与输入框对齐，避免留空或压叠
+            var b = new Button { Left = tb.Left + tb.Width + 6, Top = tb.Top - 2, Width = 60, Height = 26, Text = "..." };
             b.Click += (s, e) => { using (var d = new FolderBrowserDialog()) { if (d.ShowDialog() == DialogResult.OK) { tb.Text = d.SelectedPath; AutoConfigFromRoot(); } } };
-            Controls.Add(b);
+            parent.Controls.Add(b);
         }
 
-        private void AddBrowseFile(TextBox tb, int x, int top, string filter)
+        private void AddBrowseFile(Control parent, TextBox tb, string filter)
         {
-            var b = new Button { Left = x + 838, Top = top, Width = 60, Height = 24, Text = "..." };
+            var b = new Button { Left = tb.Left + tb.Width + 6, Top = tb.Top - 2, Width = 60, Height = 26, Text = "..." };
             b.Click += (s, e) => { using (var d = new OpenFileDialog { Filter = filter }) { if (d.ShowDialog() == DialogResult.OK) tb.Text = d.FileName; } };
-            Controls.Add(b);
-        }
-
-        private void AddStepButton(GroupBox grp, string text, string step, int left)
-        {
-            var b = new Button { Text = text, Left = left, Top = 22, Width = 200, Height = 30 };
-            b.Click += (s, e) => RunStep(step);
-            grp.Controls.Add(b);
+            parent.Controls.Add(b);
         }
 
         private void AutoDetectPaths()
@@ -361,44 +795,59 @@ namespace dsat_cal.UI
                 _configPath.Text = Path.Combine(_deviceRoot.Text, "calibration_config.json");
         }
 
-        private void RunStep(string step)
+        private void RunStep(string step, string inputPath)
         {
             try
             {
-                using (var d = new OpenFileDialog { Filter = "JSON|*.json", Title = "选择 " + step + " 输入 JSON" })
+                if (string.IsNullOrWhiteSpace(inputPath))
                 {
-                    if (d.ShowDialog() != DialogResult.OK) return;
-                    string input = d.FileName;
-                    string outDir = Path.Combine(Path.GetDirectoryName(input), "output");
-                    Directory.CreateDirectory(outDir);
-                    string output = Path.Combine(outDir, step + "_output.json");
-
-                    var runner = MakeRunner();
-                    Log("▶ 执行 " + step + " ...", Color.Black);
-                    var r = runner.Run(step, input, output, _configPath.Text, _deviceRoot.Text, _deviceId.Text);
-
-                    if (!string.IsNullOrWhiteSpace(r.StdOut)) Log(r.StdOut.TrimEnd(), Color.Black);
-                    if (!string.IsNullOrWhiteSpace(r.StdErr)) Log(r.StdErr.TrimEnd(), Color.Firebrick);
-
-                    if (r.ExitCode == 0) { SetStatus(step + " 合格", Color.Green); Log("✔ 合格，输出: " + output, Color.Green); }
-                    else if (r.ExitCode == 2) { SetStatus(step + " 未通过判据", Color.DarkOrange); Log("✖ 未通过判据，输出: " + output, Color.DarkOrange); }
-                    else { SetStatus(step + " 执行错误", Color.Firebrick); Log("✖ 执行错误(退出码 " + r.ExitCode + ")", Color.Firebrick); }
-                    Log("", Color.Black);
+                    using (var d = new OpenFileDialog { Filter = "JSON|*.json", Title = "选择 " + step + " 输入 JSON" })
+                    {
+                        if (d.ShowDialog() != DialogResult.OK) return;
+                        inputPath = d.FileName;
+                    }
                 }
+                string input = inputPath;
+                string outDir = Path.Combine(Path.GetDirectoryName(input), "output");
+                Directory.CreateDirectory(outDir);
+                string output = Path.Combine(outDir, step + "_output.json");
+
+                var runner = MakeRunner();
+                Log("▶ 执行 " + step + " ...", Color.Black);
+                var r = runner.Run(step, input, output, _configPath.Text, _deviceRoot.Text, _deviceId.Text);
+
+                if (!string.IsNullOrWhiteSpace(r.StdOut)) Log(r.StdOut.TrimEnd(), Color.Black);
+                if (!string.IsNullOrWhiteSpace(r.StdErr)) Log(r.StdErr.TrimEnd(), Color.Firebrick);
+
+                int idx = step == "0A" ? 0 : step == "0B" ? 1 : step == "0C" ? 2 : 3;
+                _stepOutputs[idx].Text = output;
+
+                if (r.ExitCode == 0)
+                {
+                    SetStatus(step + " 合格", Color.Green);
+                    Log("✔ 合格，输出: " + output, Color.Green);
+                    _stepResults[idx].Text = "✔ 合格"; _stepResults[idx].ForeColor = Color.Green;
+                }
+                else if (r.ExitCode == 2)
+                {
+                    SetStatus(step + " 未通过判据", Color.DarkOrange);
+                    Log("✖ 未通过判据，输出: " + output, Color.DarkOrange);
+                    _stepResults[idx].Text = "✖ 未通过判据"; _stepResults[idx].ForeColor = Color.DarkOrange;
+                }
+                else
+                {
+                    SetStatus(step + " 执行错误", Color.Firebrick);
+                    Log("✖ 执行错误(退出码 " + r.ExitCode + ")", Color.Firebrick);
+                    _stepResults[idx].Text = "✖ 执行错误"; _stepResults[idx].ForeColor = Color.Firebrick;
+                }
+                Log("", Color.Black);
+                RefreshStepLights();
             }
             catch (Exception ex)
             {
                 SetStatus("异常: " + ex.Message, Color.Firebrick);
                 Log("异常: " + ex.Message, Color.Firebrick);
             }
-        }
-
-        private void AddNumeric(GroupBox g, string cap, NumericUpDown nud, decimal val, decimal min, decimal max, int left, int top)
-        {
-            var lb = new Label { Left = left, Top = top + 2, Width = 64, Text = cap };
-            nud.Left = left + 66; nud.Top = top; nud.Width = 56;
-            nud.Minimum = min; nud.Maximum = max; nud.Value = val; nud.DecimalPlaces = 0;
-            g.Controls.Add(lb); g.Controls.Add(nud);
         }
 
         private Acquisition.AcquisitionSettings BuildSettings()
@@ -658,25 +1107,13 @@ namespace dsat_cal.UI
         {
             try
             {
-                string root = string.IsNullOrEmpty(_deviceRoot.Text) ? AppDomain.CurrentDomain.BaseDirectory : _deviceRoot.Text;
-                string baseDir = System.IO.Path.Combine(root, "device_info");
-                string id = _deviceId.Text;
-                var candidates = new System.Collections.Generic.List<string>();
-                string idDir = System.IO.Path.Combine(baseDir, id ?? "", "factory_verification", "output");
-                if (System.IO.Directory.Exists(idDir))
-                    candidates.AddRange(System.IO.Directory.GetFiles(idDir, "calibration_report_*.md"));
-                // 兜底：device_info 下所有设备
-                if (candidates.Count == 0 && System.IO.Directory.Exists(baseDir))
-                    candidates.AddRange(System.IO.Directory.GetFiles(baseDir, "calibration_report_*.md", System.IO.SearchOption.AllDirectories));
-
-                if (candidates.Count == 0)
+                string latest = FindLatestReport();
+                if (latest == null)
                 {
                     SetStatus("未找到报告", Color.DarkOrange);
-                    Log("未找到出厂报告(先执行 Step 0D 生成)。查找目录: " + idDir, Color.DarkOrange);
+                    Log("未找到出厂报告(先执行 Step 0D 生成)。", Color.DarkOrange);
                     return;
                 }
-                string latest = null; DateTime best = DateTime.MinValue;
-                foreach (var f in candidates) { var t = System.IO.File.GetLastWriteTime(f); if (t > best) { best = t; latest = f; } }
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(latest) { UseShellExecute = true });
                 SetStatus("已打开最新报告", Color.Green);
                 Log("✔ 打开报告: " + latest, Color.Green);
