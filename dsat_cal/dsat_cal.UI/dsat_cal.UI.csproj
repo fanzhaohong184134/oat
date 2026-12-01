@@ -76,7 +76,7 @@
     <Compile Include="Wizards\ThresholdsForm.cs" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\dsat_cal.Shared\dsat_cal.Shared.csproj">
+    <ProjectReference Include="..\..\src\shared\dsat_cal.Shared\dsat_cal.Shared.csproj">
       <Project>{D1E2F3A4-5B6C-4D7E-9F0A-1B2C3D4E5F60}</Project>
       <Name>dsat_cal.Shared</Name>
     </ProjectReference>

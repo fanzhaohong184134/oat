@@ -14,7 +14,7 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MountingCalibrationApp", "s
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PostProcessingApp", "src\shared\DataProcessing\PostProcessing\PostProcessingApp\PostProcessingApp.csproj", "{A1B2C3D4-1111-2222-3333-666677778888}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "dsat_cal.Shared", "dsat_cal\dsat_cal.Shared\dsat_cal.Shared.csproj", "{D1E2F3A4-5B6C-4D7E-9F0A-1B2C3D4E5F60}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "dsat_cal.Shared", "src\shared\dsat_cal.Shared\dsat_cal.Shared.csproj", "{D1E2F3A4-5B6C-4D7E-9F0A-1B2C3D4E5F60}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "dsat_adj", "dsat\dsat_adj.csproj", "{A9B8C7D6-5E4F-4A3B-8C2D-1E0F9A8B7C65}"
 EndProject
