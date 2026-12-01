@@ -61,7 +61,7 @@ namespace dsat.CalibrationPanels
             AddStep(new WizardStep
             {
                 Title = "准备工作",
-                Instruction = "请确认相机已通过USB/网络连接。\n准备好 9×6 棋盘格标定板（格子边长已知），从不同角度和距离拍摄至少 15 张标定图像。",
+                Instruction = "请确认相机已通过USB/网络连接。\n准备好 ChArUco 标定板（14×9 方格，方格 20mm，marker 15mm），从不同角度和距离拍摄至少 15 张标定图像。",
                 Content = panel,
                 OnEnter = () =>
                 {
