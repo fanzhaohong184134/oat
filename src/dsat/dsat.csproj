@@ -131,7 +131,7 @@
     <None Include="..\shared\camera\src\demo_jpeg.c" />
     <None Include="..\shared\camera\src\demo_h264.c" />
     <None Include="..\shared\camera\src\demo_yuv.c" />
-    <None Include="..\shared\camera\src\deno_control.c" />
+    <None Include="..\shared\camera\src\demo_control.c" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

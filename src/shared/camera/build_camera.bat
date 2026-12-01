@@ -111,9 +111,9 @@ if errorlevel 1 (
 
 REM 编译 demo_control.exe（相机参数设置工具）
 if exist "%OUTPUT_DIR%\demo_control.exe" goto :skip_control
-if not exist "%SRC_DIR%\deno_control.c" goto :skip_control
+if not exist "%SRC_DIR%\demo_control.c" goto :skip_control
 echo [build_camera] Compiling demo_control.exe ...
-cl.exe %CL_FLAGS% /I"%INCLUDE_DIR%" "%SRC_DIR%\deno_control.c" /link /LIBPATH:"%LIB_DIR%" %LINK_LIBS% /OUT:"%OUTPUT_DIR%\demo_control.exe"
+cl.exe %CL_FLAGS% /I"%INCLUDE_DIR%" "%SRC_DIR%\demo_control.c" /link /LIBPATH:"%LIB_DIR%" %LINK_LIBS% /OUT:"%OUTPUT_DIR%\demo_control.exe"
 if errorlevel 1 (
     echo [build_camera] demo_control.exe compile failed.
 ) else (
@@ -124,6 +124,6 @@ if errorlevel 1 (
 REM 清理obj
 if exist "%SRC_DIR%\demo_jpeg_app.obj" del /q "%SRC_DIR%\demo_jpeg_app.obj"
 if exist "%SRC_DIR%\demo_h264_app.obj" del /q "%SRC_DIR%\demo_h264_app.obj"
-if exist "%SRC_DIR%\deno_control.obj" del /q "%SRC_DIR%\deno_control.obj"
+if exist "%SRC_DIR%\demo_control.obj" del /q "%SRC_DIR%\demo_control.obj"
 
 exit /b 0
