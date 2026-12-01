@@ -5,7 +5,7 @@ namespace dsat_cal.UI.Acquisition.Real
     /// <summary>
     /// 真机接线示例：把 WiFi 相机 + BWT901BLE IMU + PnP + 旋转台 组装成采集编排。
     /// 相机与 IMU 均复用 dsat.Shared 已跑通的实现(CameraManager / Bwt901ble)，
-    /// PnP 用 <see cref="CharucoPnpSolver"/>(ChArUco：OpenCvSharp 检 marker + dsat_cal.Vision 装配内角点，
+    /// PnP 用 <see cref="CharucoPnpSolver"/>(ChArUco：OpenCvSharp 检 marker + dsat_cal.Shared.Vision 装配内角点，
     /// 带重投影 RMS)；旋转台为串口可用实现。需要换相机/IMU SDK 时，用 Delegating* 注入即可，其余零改动。
     /// </summary>
     public static class RealWiringSample
@@ -19,7 +19,7 @@ namespace dsat_cal.UI.Acquisition.Real
             // 2) IMU：BWT901BLE 蓝牙
             var imu = new BleImuSource(settings.ImuNameFilter);
 
-            // 3) PnP：ChArUco 检测 + PnP(dsat_cal.Vision)。按物理靶标板设置方格数/格距/marker 尺寸
+            // 3) PnP：ChArUco 检测 + PnP(dsat_cal.Shared.Vision)。按物理靶标板设置方格数/格距/marker 尺寸
             var pnp = new CharucoPnpSolver(
                 settings.BoardCellsX, settings.BoardCellsY, settings.BoardSquareMm, settings.BoardMarkerMm);
 

@@ -7,7 +7,7 @@ using System.Windows.Forms;
 using dsat.DataProcessing.Calibration;
 using dsat_cal.UI.Acquisition;
 using dsat_cal.UI.Acquisition.ZeroA;
-using dsat_cal.Vision;
+using dsat_cal.Shared.Vision;
 
 namespace dsat_adj
 {

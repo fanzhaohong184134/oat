@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using dsat_cal.UI.Acquisition.Real;
-using dsat_cal.Vision;
+using dsat_cal.Shared.Vision;
 
 namespace dsat_cal.UI.Acquisition.ZeroA
 {

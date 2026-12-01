@@ -53,11 +53,12 @@ Name: "{app}\camera_captures\preview_stream"
 
 [Files]
 ; 主程序与子工具（校准台文件由下方单独控制，默认不安装）
-Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "dsat_adj.exe,dsat_adj.exe.config,dsat_cal.Engine.exe"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "dsat_adj.exe,dsat_adj.exe.config,dsat_cal.Engine.exe,dsat_cal.Shared.dll"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; 校准台程序：仅当勾选 calibbench 任务时安装
 Source: "{#SourceDir}\dsat_adj.exe"; DestDir: "{app}"; Flags: ignoreversion; Check: BenchSelected
 Source: "{#SourceDir}\dsat_adj.exe.config"; DestDir: "{app}"; Flags: ignoreversion; Check: BenchSelected
 Source: "{#SourceDir}\dsat_cal.Engine.exe"; DestDir: "{app}"; Flags: ignoreversion; Check: BenchSelected
+Source: "{#SourceDir}\dsat_cal.Shared.dll"; DestDir: "{app}"; Flags: ignoreversion; Check: BenchSelected
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExeName}"

@@ -7,7 +7,7 @@ using System.Text;
 using System.Windows.Forms;
 using dsat_cal.UI.Acquisition;
 using dsat_cal.UI.Acquisition.ZeroA;
-using dsat_cal.Vision;
+using dsat_cal.Shared.Vision;
 
 namespace dsat_cal.UI.Wizards
 {

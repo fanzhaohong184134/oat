@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace dsat_cal.Vision
+namespace dsat_cal.Shared.Vision
 {
     /// <summary>棋盘格角点检测结果。</summary>
     public sealed class ChessboardDetection

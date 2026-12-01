@@ -1,5 +1,5 @@
 using System;
-using dsat_cal.Vision;
+using dsat_cal.Shared.Vision;
 
 namespace dsat_cal.Vision.Regression
 {

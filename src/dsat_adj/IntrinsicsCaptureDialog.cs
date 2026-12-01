@@ -5,7 +5,7 @@ using System.IO;
 using System.Threading;
 using System.Windows.Forms;
 using dsat.Camera;
-using dsat_cal.Vision;
+using dsat_cal.Shared.Vision;
 
 namespace dsat_adj
 {

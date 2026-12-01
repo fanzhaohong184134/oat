@@ -2,23 +2,22 @@
 <Project ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props" Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
   <PropertyGroup>
-    <Configuration Condition=" '$(Configuration)' == '' ">Debug</Configuration>
+    <Configuration Condition=" '$(Configuration)' == '' ">Release</Configuration>
     <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
-    <ProjectGuid>{A7B8C9D0-4E5F-4A6B-8C9D-3E4F5A6B7C80}</ProjectGuid>
+    <ProjectGuid>{D1E2F3A4-5B6C-4D7E-9F0A-1B2C3D4E5F60}</ProjectGuid>
     <OutputType>Library</OutputType>
-    <RootNamespace>dsat_cal.Vision</RootNamespace>
-    <AssemblyName>dsat_cal.Vision</AssemblyName>
-    <TargetFrameworkVersion>v4.6.1</TargetFrameworkVersion>
-    <LangVersion>8.0</LangVersion>
+    <RootNamespace>dsat_cal.Shared</RootNamespace>
+    <AssemblyName>dsat_cal.Shared</AssemblyName>
+    <TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion>
     <FileAlignment>512</FileAlignment>
     <Deterministic>true</Deterministic>
+    <LangVersion>7.3</LangVersion>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
     <DebugSymbols>true</DebugSymbols>
     <DebugType>full</DebugType>
     <Optimize>false</Optimize>
     <OutputPath>bin\Debug\</OutputPath>
-    <IntermediateOutputPath>obj\Debug\</IntermediateOutputPath>
     <DefineConstants>DEBUG;TRACE</DefineConstants>
     <ErrorReport>prompt</ErrorReport>
     <WarningLevel>4</WarningLevel>
@@ -27,7 +26,6 @@
     <DebugType>pdbonly</DebugType>
     <Optimize>true</Optimize>
     <OutputPath>bin\Release\</OutputPath>
-    <IntermediateOutputPath>obj\Release\</IntermediateOutputPath>
     <DefineConstants>TRACE</DefineConstants>
     <ErrorReport>prompt</ErrorReport>
     <WarningLevel>4</WarningLevel>
@@ -35,19 +33,27 @@
   <ItemGroup>
     <Reference Include="System" />
     <Reference Include="System.Core" />
+    <Reference Include="System.Runtime.Serialization" />
+    <Reference Include="System.Xml" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="OpenCvSharp4" Version="4.10.0.20240616" />
     <PackageReference Include="OpenCvSharp4.runtime.win" Version="4.10.0.20240616" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="CameraModel.cs" />
-    <Compile Include="CharucoBoard.cs" />
-    <Compile Include="OpenCvCharucoDetector.cs" />
-    <Compile Include="ChessboardDetector.cs" />
-    <Compile Include="Linalg.cs" />
-    <Compile Include="PnpSolver.cs" />
-    <Compile Include="ZhangCalibrator.cs" />
+    <Compile Include="Vision\CameraModel.cs" />
+    <Compile Include="Vision\CharucoBoard.cs" />
+    <Compile Include="Vision\OpenCvCharucoDetector.cs" />
+    <Compile Include="Vision\ChessboardDetector.cs" />
+    <Compile Include="Vision\Linalg.cs" />
+    <Compile Include="Vision\PnpSolver.cs" />
+    <Compile Include="Vision\ZhangCalibrator.cs" />
+    <Compile Include="Engine\Json.cs" />
+    <Compile Include="Engine\Models.cs" />
+    <Compile Include="Engine\Paths.cs" />
+    <Compile Include="Engine\ReportWriter.cs" />
+    <Compile Include="Engine\Steps.cs" />
+    <Compile Include="Engine\Thresholds.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
