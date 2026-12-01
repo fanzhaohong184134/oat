@@ -15,7 +15,6 @@
     <LangVersion>8.0</LangVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
-    <TargetFrameworkProfile />
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Debug|AnyCPU' ">
     <PlatformTarget>AnyCPU</PlatformTarget>
@@ -64,7 +63,7 @@
   </ItemGroup>
   <ItemGroup>
     <!-- 本工程自有文件 -->
-    <Compile Include="Program.cs" />
+    <Compile Include="Program_adj.cs" />
     <Compile Include="AdjMainForm.cs" />
     <Compile Include="CalibrationBenchPanel.cs" />
     <!-- 校准台采集编排(链接 CalibrationBench 源码) -->
@@ -104,6 +103,7 @@
       <Name>dsat_cal.Shared</Name>
     </ProjectReference>
   </ItemGroup>
+  
   <!-- 复制校准引擎到输出目录：校准台工作区通过进程调用 dsat_cal.Engine.exe -->
   <Target Name="CopyCalibrationEngine" AfterTargets="Build">
     <Copy SourceFiles="..\dsat_cal\dsat_cal.Engine\bin\$(Configuration)\dsat_cal.Engine.exe" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="Exists('..\dsat_cal\dsat_cal.Engine\bin\$(Configuration)\dsat_cal.Engine.exe')" />

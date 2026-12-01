@@ -114,10 +114,10 @@ namespace dsat_cal.UI.Acquisition.Real
             return raw;
         }
 
-        // 界面侧 CameraIntrinsics → dsat_cal.Vision.CameraIntrinsics（两处同名，逐字段拷贝）
-        private static dsat_cal.Vision.CameraIntrinsics ToVisionIntrinsics(CameraIntrinsics k)
+        // 界面侧 CameraIntrinsics → dsat_cal.Shared.Vision.CameraIntrinsics（两处同名，逐字段拷贝）
+        private static dsat_cal.Shared.Vision.CameraIntrinsics ToVisionIntrinsics(CameraIntrinsics k)
         {
-            return new dsat_cal.Vision.CameraIntrinsics
+            return new dsat_cal.Shared.Vision.CameraIntrinsics
             {
                 Fx = k.Fx, Fy = k.Fy, Cx = k.Cx, Cy = k.Cy,
                 K1 = k.K1, K2 = k.K2, P1 = k.P1, P2 = k.P2,

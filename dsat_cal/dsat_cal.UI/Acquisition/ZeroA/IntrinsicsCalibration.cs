@@ -138,8 +138,8 @@ namespace dsat_cal.UI.Acquisition.ZeroA
             return path;
         }
 
-        // dsat_cal.Vision.CameraIntrinsics → 界面侧契约（两处同名，逐字段拷贝）
-        private static CameraIntrinsics ToContract(dsat_cal.Vision.CameraIntrinsics k)
+        // dsat_cal.Shared.Vision.CameraIntrinsics → 界面侧契约（两处同名，逐字段拷贝）
+        private static CameraIntrinsics ToContract(dsat_cal.Shared.Vision.CameraIntrinsics k)
         {
             return new CameraIntrinsics
             {

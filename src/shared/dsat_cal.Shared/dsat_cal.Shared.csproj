@@ -8,7 +8,7 @@
     <OutputType>Library</OutputType>
     <RootNamespace>dsat_cal.Shared</RootNamespace>
     <AssemblyName>dsat_cal.Shared</AssemblyName>
-    <TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion>
+    <TargetFrameworkVersion>v4.6.1</TargetFrameworkVersion>
     <FileAlignment>512</FileAlignment>
     <Deterministic>true</Deterministic>
     <LangVersion>7.3</LangVersion>
@@ -48,6 +48,7 @@
     <Compile Include="Vision\Linalg.cs" />
     <Compile Include="Vision\PnpSolver.cs" />
     <Compile Include="Vision\ZhangCalibrator.cs" />
+    <Compile Include="Engine\Program.cs" />
     <Compile Include="Engine\Json.cs" />
     <Compile Include="Engine\Models.cs" />
     <Compile Include="Engine\Paths.cs" />
