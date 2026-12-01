@@ -16,6 +16,7 @@ namespace dsat_cal.UI.Acquisition
             [DataMember] public double Fx, Fy, Cx, Cy, K1, K2, P1, P2;
             [DataMember] public int ImageWidth, ImageHeight;
             [DataMember] public bool HasIntrinsics, HasMounting, HasHeading;
+            [DataMember] public double DeltaPitch, DeltaRoll, PsiOffset;
 #pragma warning restore 0649
         }
 
@@ -127,6 +128,27 @@ namespace dsat_cal.UI.Acquisition
             }
 
             return missing;
+        }
+
+        /// <summary>加载 config 中的安装角与航向偏置(供 0D 输入预填)；文件不存在/未标定时返回 (0,0,0,false)。</summary>
+        public static void LoadMountingHeading(string configPath, out double deltaPitch, out double deltaRoll, out double psiOffset, out bool hasAll)
+        {
+            deltaPitch = 0; deltaRoll = 0; psiOffset = 0; hasAll = false;
+            try
+            {
+                if (string.IsNullOrEmpty(configPath) || !File.Exists(configPath)) return;
+                using (var fs = File.OpenRead(configPath))
+                {
+                    var ser = new DataContractJsonSerializer(typeof(ConfigMirror));
+                    var c = (ConfigMirror)ser.ReadObject(fs);
+                    if (c != null && c.HasMounting && c.HasHeading)
+                    {
+                        deltaPitch = c.DeltaPitch; deltaRoll = c.DeltaRoll; psiOffset = c.PsiOffset;
+                        hasAll = true;
+                    }
+                }
+            }
+            catch { }
         }
 
         /// <summary>config 路径由主界面注入(供依赖检查读取)。</summary>

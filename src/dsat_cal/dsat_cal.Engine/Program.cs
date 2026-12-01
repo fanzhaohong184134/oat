@@ -133,7 +133,11 @@ namespace dsat_cal.Engine
 
             CalibrationConfig cfg;
             try { cfg = Json.ReadFile<CalibrationConfig>(configPath); }
-            catch { return; }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine("警告: calibration_config.json 解析失败，0D 无法覆盖标定参数，将使用输入文件原值: " + ex.Message);
+                return;
+            }
             if (cfg == null) return;
 
             var parts = new System.Collections.Generic.List<string>();
@@ -430,6 +434,10 @@ namespace dsat_cal.Engine
             sup.ToleranceDegB = Thresholds.ToleranceDegB;
             sup.ToleranceDegC = Thresholds.ToleranceDegC;
             sup.AzimuthCountMin = Thresholds.AzimuthCountMin;
+            sup.SigmaRotLimit_mm = Thresholds.SigmaRotLimit_mm;
+            sup.ClosureLimit_mm = Thresholds.ClosureLimit_mm;
+            sup.ClosureMeanLimit_mm = Thresholds.ClosureMeanLimit_mm;
+            sup.AbsDevLimit_mm = Thresholds.AbsDevLimit_mm;
             sup.FinalAccuracyReq_mm = Thresholds.FinalAccuracyReq_mm;
             sup.Overridden = Thresholds.Overridden;
             if (d0d != null && d0d.PerAzimuth != null) sup.AzimuthCount = d0d.PerAzimuth.Count;
@@ -448,7 +456,7 @@ namespace dsat_cal.Engine
                     if (o.RmsLimitPx > 0) sup.RmsLimitPx = o.RmsLimitPx;   // 归档回显优先于兜底
                 }
             }
-            catch { }
+            catch (Exception ex) { Console.Error.WriteLine("读取 0A 归档失败: " + ex.Message); }
 
             // 0B：各次最大偏差
             try
@@ -461,7 +469,7 @@ namespace dsat_cal.Engine
                     if (o.ToleranceDeg > 0) sup.ToleranceDegB = o.ToleranceDeg; // 归档回显优先于兜底
                 }
             }
-            catch { }
+            catch (Exception ex) { Console.Error.WriteLine("读取 0B 归档失败: " + ex.Message); }
 
             // 0C：最大残差
             try
@@ -476,7 +484,7 @@ namespace dsat_cal.Engine
                     if (o.AzimuthCountMin > 0) sup.AzimuthCountMin = o.AzimuthCountMin;
                 }
             }
-            catch { }
+            catch (Exception ex) { Console.Error.WriteLine("读取 0C 归档失败: " + ex.Message); }
 
             // 台基准溯源与作业信息：从 report_supplement.json 读取(可选)
             try
@@ -506,7 +514,7 @@ namespace dsat_cal.Engine
                     }
                 }
             }
-            catch { }
+            catch (Exception ex) { Console.Error.WriteLine("读取 report_supplement.json 失败: " + ex.Message); }
 
             return sup;
         }

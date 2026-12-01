@@ -305,6 +305,12 @@ namespace dsat_cal.Engine.Models
         [DataMember] public double ToleranceDegC = 0.1;
         [DataMember] public int AzimuthCountMin = 8;         // 方位数下限(§6.2，报告 Mark 用)
 
+        // ---- Step 0D 阈值(§6.2：报告判据列显示当次实际值) ----
+        [DataMember] public double SigmaRotLimit_mm = 0.3;
+        [DataMember] public double ClosureLimit_mm = 0.5;
+        [DataMember] public double ClosureMeanLimit_mm = 0.3;
+        [DataMember] public double AbsDevLimit_mm = 1.0;
+
         // ---- 约束指标来源留痕(§6.2.4：报告 §7 阈值来源行) ----
         [DataMember] public double FinalAccuracyReq_mm = 1.0; // 最终精度要求 R(mm)
         [DataMember] public System.Collections.Generic.List<string> Overridden; // 手工覆盖项清单

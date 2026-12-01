@@ -76,11 +76,22 @@ namespace dsat_cal.UI.Acquisition
                 AzimuthCountMin = th != null ? th.AzimuthCountMin : 8,
                 Samples = new List<HeadingSample>()
             };
+            // 0D 标定参数：模拟源用模拟占位；真实源从 config 预填（Has*=true 才取真实值）
+            CameraIntrinsics dk; double dpitch, droll, dpsi; bool hasCal;
+            if (s.SimulationMode)
+            {
+                dk = s.SimIntrinsics(); dpitch = s.SimDeltaPitchDeg; droll = s.SimDeltaRollDeg; dpsi = s.SimPsiOffsetDeg; hasCal = true;
+            }
+            else
+            {
+                dk = ConfigLoader.LoadIntrinsics(ConfigLoader.ConfigPath);
+                ConfigLoader.LoadMountingHeading(ConfigLoader.ConfigPath, out dpitch, out droll, out dpsi, out hasCal);
+            }
             var d = new Step0DInput
             {
-                DeviceId = s.DeviceId, Intrinsics = s.SimIntrinsics(),
-                DeltaPitch = s.SimDeltaPitchDeg, DeltaRoll = s.SimDeltaRollDeg,
-                PsiOffsetDeg = s.SimPsiOffsetDeg,
+                DeviceId = s.DeviceId, Intrinsics = dk,
+                DeltaPitch = dpitch, DeltaRoll = droll,
+                PsiOffsetDeg = dpsi,
                 MagneticDeclinationDeg = c.MagneticDeclinationDeg,
                 AlphaBoardDeg = c.AlphaBoardDeg, Frames = new List<VerifyFrame>(),
                 SigmaRotLimit_mm = th != null ? th.SigmaRotLimit_mm : 0.3,

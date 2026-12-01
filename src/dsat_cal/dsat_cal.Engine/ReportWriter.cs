@@ -166,9 +166,9 @@ namespace dsat_cal.Engine
             if (d != null)
             {
                 // 0D 阈值以本次 0D 输出回显为准(无回显时退 supplement/默认，§6.2)
-                double sigLim = d.SigmaRotLimit_mm > 0 ? d.SigmaRotLimit_mm : (sup == null ? 0.3 : 0.3);
-                double cloLim = d.ClosureLimit_mm > 0 ? d.ClosureLimit_mm : 0.5;
-                double cloMeanLim = d.ClosureMeanLimit_mm > 0 ? d.ClosureMeanLimit_mm : 0.3;
+                double sigLim = d.SigmaRotLimit_mm > 0 ? d.SigmaRotLimit_mm : (sup != null ? sup.SigmaRotLimit_mm : 0.3);
+                double cloLim = d.ClosureLimit_mm > 0 ? d.ClosureLimit_mm : (sup != null ? sup.ClosureLimit_mm : 0.5);
+                double cloMeanLim = d.ClosureMeanLimit_mm > 0 ? d.ClosureMeanLimit_mm : (sup != null ? sup.ClosureMeanLimit_mm : 0.3);
                 double predRef = d.PredictedErrRef_mm > 0 ? d.PredictedErrRef_mm
                     : (sup != null ? sup.FinalAccuracyReq_mm : 1.0);
                 sb.AppendLine(string.Format(ci, "| 旋转一致性 σ_rot | {0:F3} mm | ≤{1:F2} mm | {2} |",
