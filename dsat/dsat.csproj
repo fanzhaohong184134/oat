@@ -53,7 +53,7 @@
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Xml" />
     <Reference Include="Windows">
-      <HintPath>..\shared\_DII\Windows.winmd</HintPath>
+      <HintPath>..\src\shared\_DII\Windows.winmd</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup>
@@ -99,7 +99,7 @@
     <None Include="App.config" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\shared\dsat.Shared.csproj">
+    <ProjectReference Include="..\src\shared\dsat.Shared.csproj">
       <Project>{B2C3D4E5-6F7A-4B8C-9D0E-1F2A3B4C5D67}</Project>
       <Name>dsat.Shared</Name>
     </ProjectReference>
@@ -109,29 +109,29 @@
     <Exec Command="&quot;$(ProjectDir)generate_version.bat&quot;" IgnoreExitCode="true" />
   </Target>
   <Target Name="BuildCameraApp" BeforeTargets="PreBuildEvent">
-    <Exec Command="&quot;$(ProjectDir)..\shared\camera\build_camera.bat&quot;" IgnoreExitCode="true" EchoOff="false" />
+    <Exec Command="&quot;$(ProjectDir)..\src\shared\camera\build_camera.bat&quot;" IgnoreExitCode="true" EchoOff="false" />
   </Target>
   <!-- 复制相机exe和dll到输出目录 (PostBuildEvent) -->
   <Target Name="CopyCameraFiles" AfterTargets="Build">
-    <Copy SourceFiles="$(ProjectDir)..\shared\camera\dlls\x64\Release\demo_jpeg_app.exe" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="Exists('$(ProjectDir)..\shared\camera\dlls\x64\Release\demo_jpeg_app.exe')" />
-    <Copy SourceFiles="$(ProjectDir)..\shared\camera\dlls\x64\Release\demo_h264_app.exe" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="Exists('$(ProjectDir)..\shared\camera\dlls\x64\Release\demo_h264_app.exe')" />
-    <Copy SourceFiles="$(ProjectDir)..\shared\camera\dlls\x64\Release\demo_control.exe" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="Exists('$(ProjectDir)..\shared\camera\dlls\x64\Release\demo_control.exe')" />
-    <Copy SourceFiles="$(ProjectDir)..\shared\camera\dlls\x64\Release\libcurl.dll" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="Exists('$(ProjectDir)..\shared\camera\dlls\x64\Release\libcurl.dll')" />
-    <Copy SourceFiles="$(ProjectDir)..\shared\camera\dlls\x64\Release\websockets.dll" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="Exists('$(ProjectDir)..\shared\camera\dlls\x64\Release\websockets.dll')" />
-    <Copy SourceFiles="$(ProjectDir)..\shared\camera\dlls\x64\Release\ffmpeg.exe" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="Exists('$(ProjectDir)..\shared\camera\dlls\x64\Release\ffmpeg.exe')" />
+    <Copy SourceFiles="$(ProjectDir)..\src\shared\camera\dlls\x64\Release\demo_jpeg_app.exe" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="Exists('$(ProjectDir)..\src\shared\camera\dlls\x64\Release\demo_jpeg_app.exe')" />
+    <Copy SourceFiles="$(ProjectDir)..\src\shared\camera\dlls\x64\Release\demo_h264_app.exe" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="Exists('$(ProjectDir)..\src\shared\camera\dlls\x64\Release\demo_h264_app.exe')" />
+    <Copy SourceFiles="$(ProjectDir)..\src\shared\camera\dlls\x64\Release\demo_control.exe" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="Exists('$(ProjectDir)..\src\shared\camera\dlls\x64\Release\demo_control.exe')" />
+    <Copy SourceFiles="$(ProjectDir)..\src\shared\camera\dlls\x64\Release\libcurl.dll" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="Exists('$(ProjectDir)..\src\shared\camera\dlls\x64\Release\libcurl.dll')" />
+    <Copy SourceFiles="$(ProjectDir)..\src\shared\camera\dlls\x64\Release\websockets.dll" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="Exists('$(ProjectDir)..\src\shared\camera\dlls\x64\Release\websockets.dll')" />
+    <Copy SourceFiles="$(ProjectDir)..\src\shared\camera\dlls\x64\Release\ffmpeg.exe" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="Exists('$(ProjectDir)..\src\shared\camera\dlls\x64\Release\ffmpeg.exe')" />
   </Target>
   <Target Name="CopyCalibrationTools" AfterTargets="Build">
-    <Copy SourceFiles="$(ProjectDir)..\shared\DataProcessing\Calibration\CameraCalibrationApp\bin\$(Configuration)\CameraCalibration.exe" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="Exists('$(ProjectDir)..\shared\DataProcessing\Calibration\CameraCalibrationApp\bin\$(Configuration)\CameraCalibration.exe')" />
-    <Copy SourceFiles="$(ProjectDir)..\shared\DataProcessing\Calibration\InstrumentCalibrationApp\bin\$(Configuration)\InstrumentCalibration.exe" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="Exists('$(ProjectDir)..\shared\DataProcessing\Calibration\InstrumentCalibrationApp\bin\$(Configuration)\InstrumentCalibration.exe')" />
-    <Copy SourceFiles="$(ProjectDir)..\shared\DataProcessing\Calibration\MountingCalibrationApp\bin\$(Configuration)\MountingCalibration.exe" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="Exists('$(ProjectDir)..\shared\DataProcessing\Calibration\MountingCalibrationApp\bin\$(Configuration)\MountingCalibration.exe')" />
+    <Copy SourceFiles="$(ProjectDir)..\src\shared\DataProcessing\Calibration\CameraCalibrationApp\bin\$(Configuration)\CameraCalibration.exe" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="Exists('$(ProjectDir)..\src\shared\DataProcessing\Calibration\CameraCalibrationApp\bin\$(Configuration)\CameraCalibration.exe')" />
+    <Copy SourceFiles="$(ProjectDir)..\src\shared\DataProcessing\Calibration\InstrumentCalibrationApp\bin\$(Configuration)\InstrumentCalibration.exe" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="Exists('$(ProjectDir)..\src\shared\DataProcessing\Calibration\InstrumentCalibrationApp\bin\$(Configuration)\InstrumentCalibration.exe')" />
+    <Copy SourceFiles="$(ProjectDir)..\src\shared\DataProcessing\Calibration\MountingCalibrationApp\bin\$(Configuration)\MountingCalibration.exe" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="Exists('$(ProjectDir)..\src\shared\DataProcessing\Calibration\MountingCalibrationApp\bin\$(Configuration)\MountingCalibration.exe')" />
   </Target>
   <ItemGroup>
-    <None Include="..\shared\camera\build_camera.bat" />
-    <None Include="..\shared\camera\src\demo_jpeg_app.c" />
-    <None Include="..\shared\camera\src\demo_jpeg.c" />
-    <None Include="..\shared\camera\src\demo_h264.c" />
-    <None Include="..\shared\camera\src\demo_yuv.c" />
-    <None Include="..\shared\camera\src\demo_control.c" />
+    <None Include="..\src\shared\camera\build_camera.bat" />
+    <None Include="..\src\shared\camera\src\demo_jpeg_app.c" />
+    <None Include="..\src\shared\camera\src\demo_jpeg.c" />
+    <None Include="..\src\shared\camera\src\demo_h264.c" />
+    <None Include="..\src\shared\camera\src\demo_yuv.c" />
+    <None Include="..\src\shared\camera\src\demo_control.c" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

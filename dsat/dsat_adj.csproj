@@ -55,7 +55,7 @@
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Xml" />
     <Reference Include="Windows">
-      <HintPath>..\shared\_DII\Windows.winmd</HintPath>
+      <HintPath>..\src\shared\_DII\Windows.winmd</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup>
@@ -95,7 +95,7 @@
     <None Include="App.config" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\shared\dsat.Shared.csproj">
+    <ProjectReference Include="..\src\shared\dsat.Shared.csproj">
       <Project>{B2C3D4E5-6F7A-4B8C-9D0E-1F2A3B4C5D67}</Project>
       <Name>dsat.Shared</Name>
     </ProjectReference>
