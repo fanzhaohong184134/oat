@@ -225,7 +225,7 @@ namespace dsat
             this.sensorLabel.Text = "传感器";
 
             // ── sensorStatusLight ──
-            this.sensorStatusLight.BackColor = System.Drawing.Color.Gray;
+            this.sensorStatusLight.BackColor = System.Drawing.Color.Red;
             this.sensorStatusLight.Location = new System.Drawing.Point(75, 20);
             this.sensorStatusLight.Name = "sensorStatusLight";
             this.sensorStatusLight.Size = new System.Drawing.Size(16, 16);
@@ -258,7 +258,7 @@ namespace dsat
             this.cameraLabel.Text = "相机";
 
             // ── cameraStatusLight ──
-            this.cameraStatusLight.BackColor = System.Drawing.Color.Gray;
+            this.cameraStatusLight.BackColor = System.Drawing.Color.Red;
             this.cameraStatusLight.Location = new System.Drawing.Point(75, 70);
             this.cameraStatusLight.Name = "cameraStatusLight";
             this.cameraStatusLight.Size = new System.Drawing.Size(16, 16);

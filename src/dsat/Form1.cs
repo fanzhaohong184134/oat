@@ -163,6 +163,7 @@ namespace dsat
         /// 传感器是否已连接
         /// </summary>
         private bool _isSensorConnected = false;
+        private bool _isCameraConnected = false;
 
         /// <summary>
         /// OnRecord回调计数（用于诊断数据推送是否正常）
@@ -1227,7 +1228,7 @@ namespace dsat
                     {
                         sensorConnectButton.Text = "连接";
                         sensorConnectButton.Enabled = true;
-                        sensorStatusLight.BackColor = Color.Gray;
+                        sensorStatusLight.BackColor = Color.Red;
                         MessageBox.Show("未搜索到设备，请检查蓝牙是否开启", "提示", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     }
                     timer.Stop();
@@ -1252,7 +1253,7 @@ namespace dsat
 
                 _isSensorConnected = false;
                 sensorConnectButton.Text = "连接";
-                sensorStatusLight.BackColor = Color.Gray;
+                sensorStatusLight.BackColor = Color.Red;
             }
         }
 
@@ -1585,40 +1586,48 @@ namespace dsat
         /// <param name="e"></param>
         private async void cameraConnectButton_Click(object sender, EventArgs e)
         {
-            string ip = cameraIpTextBox.Text.Trim();
-            if (string.IsNullOrEmpty(ip))
+            if (!_isCameraConnected)
             {
-                MessageBox.Show("请输入相机IP地址", "提示", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
-            }
-
-            _cameraManager.CameraIp = ip;
-            cameraConnectButton.Enabled = false;
-            cameraConnectButton.Text = "连接中...";
-
-            try
-            {
-                bool result = await Task.Run(() => _cameraManager.TestConnection());
-
-                if (result)
+                string ip = cameraIpTextBox.Text.Trim();
+                if (string.IsNullOrEmpty(ip))
                 {
-                    cameraStatusLight.BackColor = Color.Green;
+                    MessageBox.Show("请输入相机IP地址", "提示", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
                 }
-                else
+
+                _cameraManager.CameraIp = ip;
+                cameraConnectButton.Enabled = false;
+                cameraConnectButton.Text = "连接中...";
+                cameraStatusLight.BackColor = Color.Yellow;
+
+                try
                 {
-                    cameraStatusLight.BackColor = Color.Gray;
-                    MessageBox.Show("连接相机失败，请检查IP地址和网络", "连接失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    bool result = await Task.Run(() => _cameraManager.TestConnection());
+
+                    if (result)
+                    {
+                        _isCameraConnected = true;
+                        cameraConnectButton.Text = "断开";
+                        cameraConnectButton.Enabled = true;
+                        cameraStatusLight.BackColor = Color.Green;
+                    }
+                    else
+                    {
+                        cameraStatusLight.BackColor = Color.Red;
+                        MessageBox.Show("连接相机失败，请检查IP地址和网络", "连接失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    cameraStatusLight.BackColor = Color.Red;
+                    MessageBox.Show("连接相机异常: " + ex.Message, "连接失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
             }
-            catch (Exception ex)
+            else
             {
-                cameraStatusLight.BackColor = Color.Gray;
-                MessageBox.Show("连接相机异常: " + ex.Message, "连接失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
-            finally
-            {
-                cameraConnectButton.Enabled = true;
+                _isCameraConnected = false;
                 cameraConnectButton.Text = "连接";
+                cameraStatusLight.BackColor = Color.Red;
             }
         }
 
@@ -2318,7 +2327,7 @@ namespace dsat
                     {
                         sensorStatusLight.Invoke(new Action(() =>
                         {
-                            sensorStatusLight.BackColor = hasOpenDevice ? Color.Green : (_isSensorConnected ? Color.Yellow : Color.Gray);
+                            sensorStatusLight.BackColor = hasOpenDevice ? Color.Green : (_isSensorConnected ? Color.Yellow : Color.Red);
                         }));
                     }
                     catch { }

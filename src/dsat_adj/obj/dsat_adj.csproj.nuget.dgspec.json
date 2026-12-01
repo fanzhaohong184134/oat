@@ -1,0 +1,102 @@
+{
+  "format": 1,
+  "restore": {
+    "d:\\1_git\\oat\\src\\dsat_adj\\dsat_adj.csproj": {}
+  },
+  "projects": {
+    "d:\\1_git\\oat\\src\\dsat_adj\\dsat_adj.csproj": {
+      "version": "1.0.0",
+      "restore": {
+        "projectUniqueName": "d:\\1_git\\oat\\src\\dsat_adj\\dsat_adj.csproj",
+        "projectName": "dsat_adj",
+        "projectPath": "d:\\1_git\\oat\\src\\dsat_adj\\dsat_adj.csproj",
+        "packagesPath": "C:\\Users\\star\\.nuget\\packages\\",
+        "outputPath": "d:\\1_git\\oat\\src\\dsat_adj\\obj\\",
+        "projectStyle": "PackageReference",
+        "skipContentFileWrite": true,
+        "fallbackFolders": [
+          "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
+        ],
+        "configFilePaths": [
+          "C:\\Users\\star\\AppData\\Roaming\\NuGet\\NuGet.Config",
+          "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.FallbackLocation.config",
+          "C:\\Program Files (x86)\\NuGet\\Config\\Microsoft.VisualStudio.Offline.config"
+        ],
+        "originalTargetFrameworks": [
+          "net461"
+        ],
+        "sources": {
+          "C:\\Program Files (x86)\\Microsoft SDKs\\NuGetPackages\\": {},
+          "https://api.nuget.org/v3/index.json": {}
+        },
+        "frameworks": {
+          "net461": {
+            "projectReferences": {
+              "d:\\1_git\\oat\\src\\dsat_cal\\dsat_cal.Vision\\dsat_cal.Vision.csproj": {
+                "projectPath": "d:\\1_git\\oat\\src\\dsat_cal\\dsat_cal.Vision\\dsat_cal.Vision.csproj"
+              },
+              "d:\\1_git\\oat\\src\\shared\\dsat.Shared.csproj": {
+                "projectPath": "d:\\1_git\\oat\\src\\shared\\dsat.Shared.csproj"
+              }
+            }
+          }
+        }
+      },
+      "frameworks": {
+        "net461": {
+          "dependencies": {
+            "OpenCvSharp4": {
+              "target": "Package",
+              "version": "[4.10.0.20240616, )"
+            },
+            "OpenCvSharp4.runtime.win": {
+              "target": "Package",
+              "version": "[4.10.0.20240616, )"
+            }
+          }
+        }
+      },
+      "runtimes": {
+        "win": {
+          "#import": []
+        },
+        "win-x64": {
+          "#import": []
+        },
+        "win-x86": {
+          "#import": []
+        }
+      }
+    },
+    "d:\\1_git\\oat\\src\\dsat_cal\\dsat_cal.Vision\\dsat_cal.Vision.csproj": {
+      "restore": {
+        "projectUniqueName": "d:\\1_git\\oat\\src\\dsat_cal\\dsat_cal.Vision\\dsat_cal.Vision.csproj",
+        "projectName": "dsat_cal.Vision",
+        "projectPath": "d:\\1_git\\oat\\src\\dsat_cal\\dsat_cal.Vision\\dsat_cal.Vision.csproj",
+        "frameworks": {
+          "net461": {
+            "projectReferences": {}
+          }
+        }
+      },
+      "frameworks": {
+        "net461": {}
+      }
+    },
+    "d:\\1_git\\oat\\src\\shared\\dsat.Shared.csproj": {
+      "restore": {
+        "projectUniqueName": "d:\\1_git\\oat\\src\\shared\\dsat.Shared.csproj",
+        "projectName": "dsat.Shared",
+        "projectPath": "d:\\1_git\\oat\\src\\shared\\dsat.Shared.csproj",
+        "frameworks": {
+          "net461": {
+            "projectReferences": {}
+          }
+        }
+      },
+      "frameworks": {
+        "net461": {}
+      }
+    }
+  }
+}

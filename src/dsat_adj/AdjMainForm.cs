@@ -40,6 +40,8 @@ namespace dsat_adj
 
         private bool _isSensorConnected;
         private bool _isCameraConnected;
+        private bool _isSensorConnecting;
+        private bool _isCameraConnecting;
         private bool _isMagCalibrating;
         private string _bluetoothFilterName = "WT901BLE68";
         private long _recordCount;
@@ -95,6 +97,9 @@ namespace dsat_adj
         {
             string ver = "V1.0";
             Text = "数字对中调节仪校准台 " + ver;
+
+            sensorStatusLight.BackColor = Color.Red;
+            cameraStatusLight.BackColor = Color.Red;
 
             _refreshTimer = new System.Windows.Forms.Timer { Interval = 200 };
             _refreshTimer.Tick += RefreshTimer_Tick;
@@ -477,7 +482,7 @@ namespace dsat_adj
 
         private void SensorConnectButton_Click(object sender, EventArgs e)
         {
-            if (!_isSensorConnected)
+            if (!_isSensorConnected && !_isSensorConnecting)
             {
                 string filterName = sensorNameTextBox.Text.Trim();
                 if (string.IsNullOrEmpty(filterName))
@@ -491,8 +496,9 @@ namespace dsat_adj
                 _deviceMacMap.Clear();
                 System.Threading.Interlocked.Exchange(ref _recordCount, 0);
 
+                _isSensorConnecting = true;
                 sensorConnectButton.Enabled = false;
-                sensorConnectButton.Text = "搜索中...";
+                sensorConnectButton.Text = "连接中";
                 sensorStatusLight.BackColor = Color.Yellow;
 
                 _bluetoothManager.OnDeviceFound -= BluetoothManager_OnDeviceFound;
@@ -502,26 +508,37 @@ namespace dsat_adj
                 System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer { Interval = 5000 };
                 timer.Tick += (s, ev) =>
                 {
+                    timer.Stop();
+                    timer.Dispose();
+                    _isSensorConnecting = false;
+
                     if (_foundDevices.Count > 0)
                     {
                         _isSensorConnected = true;
-                        sensorConnectButton.Text = "断开";
-                        sensorConnectButton.Enabled = true;
+                        sensorConnectButton.Text = "已连接";
+                        sensorConnectButton.Enabled = false;
                         sensorStatusLight.BackColor = Color.Green;
+                        System.Windows.Forms.Timer t = new System.Windows.Forms.Timer { Interval = 800 };
+                        t.Tick += (ts, te) =>
+                        {
+                            t.Stop();
+                            t.Dispose();
+                            sensorConnectButton.Text = "断开";
+                            sensorConnectButton.Enabled = true;
+                        };
+                        t.Start();
                     }
                     else
                     {
                         sensorConnectButton.Text = "连接";
                         sensorConnectButton.Enabled = true;
-                        sensorStatusLight.BackColor = Color.Gray;
+                        sensorStatusLight.BackColor = Color.Red;
                         MessageBox.Show("未搜索到设备，请检查蓝牙是否开启", "提示", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     }
-                    timer.Stop();
-                    timer.Dispose();
                 };
                 timer.Start();
             }
-            else
+            else if (_isSensorConnected)
             {
                 for (int i = 0; i < _foundDevices.Count; i++)
                 {
@@ -534,7 +551,8 @@ namespace dsat_adj
 
                 _isSensorConnected = false;
                 sensorConnectButton.Text = "连接";
-                sensorStatusLight.BackColor = Color.Gray;
+                sensorConnectButton.Enabled = true;
+                sensorStatusLight.BackColor = Color.Red;
             }
         }
 
@@ -568,6 +586,16 @@ namespace dsat_adj
 
         private async void CameraConnectButton_Click(object sender, EventArgs e)
         {
+            if (_isCameraConnected)
+            {
+                _isCameraConnected = false;
+                cameraConnectButton.Text = "连接";
+                cameraConnectButton.Enabled = true;
+                cameraStatusLight.BackColor = Color.Red;
+                return;
+            }
+            if (_isCameraConnecting) return;
+
             string ip = cameraIpTextBox.Text.Trim();
             if (string.IsNullOrEmpty(ip))
             {
@@ -576,27 +604,48 @@ namespace dsat_adj
             }
 
             _cameraManager.CameraIp = ip;
+            _isCameraConnecting = true;
             cameraConnectButton.Enabled = false;
-            cameraConnectButton.Text = "连接中...";
+            cameraConnectButton.Text = "连接中";
+            cameraStatusLight.BackColor = Color.Yellow;
 
             try
             {
                 bool result = await System.Threading.Tasks.Task.Run(() => _cameraManager.TestConnection());
-                _isCameraConnected = result;
-                cameraStatusLight.BackColor = result ? Color.Green : Color.Gray;
-                if (!result)
+                _isCameraConnecting = false;
+
+                if (result)
+                {
+                    _isCameraConnected = true;
+                    cameraStatusLight.BackColor = Color.Green;
+                    cameraConnectButton.Text = "已连接";
+                    cameraConnectButton.Enabled = false;
+                    System.Windows.Forms.Timer t = new System.Windows.Forms.Timer { Interval = 800 };
+                    t.Tick += (ts, te) =>
+                    {
+                        t.Stop();
+                        t.Dispose();
+                        cameraConnectButton.Text = "断开";
+                        cameraConnectButton.Enabled = true;
+                    };
+                    t.Start();
+                }
+                else
+                {
+                    cameraConnectButton.Text = "连接";
+                    cameraConnectButton.Enabled = true;
+                    cameraStatusLight.BackColor = Color.Red;
                     MessageBox.Show("连接相机失败，请检查IP地址和网络", "连接失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
             }
             catch (Exception ex)
             {
+                _isCameraConnecting = false;
                 _isCameraConnected = false;
-                cameraStatusLight.BackColor = Color.Gray;
-                MessageBox.Show("连接相机异常: " + ex.Message, "连接失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }
-            finally
-            {
-                cameraConnectButton.Enabled = true;
                 cameraConnectButton.Text = "连接";
+                cameraConnectButton.Enabled = true;
+                cameraStatusLight.BackColor = Color.Red;
+                MessageBox.Show("连接相机异常: " + ex.Message, "连接失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
@@ -634,7 +683,7 @@ namespace dsat_adj
 
             try
             {
-                sensorStatusLight.BackColor = hasOpen ? Color.Green : (_isSensorConnected ? Color.Yellow : Color.Gray);
+                sensorStatusLight.BackColor = hasOpen ? Color.Green : (_isSensorConnected ? Color.Yellow : Color.Red);
             }
             catch { }
 
