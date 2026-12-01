@@ -36,6 +36,7 @@ namespace dsat_cal.Vision.Regression
             TestZhangBoardHelper();
             TestChessboardDetection();
             TestEndToEndCalibration();
+            TestCharucoEndToEnd();
             TestLinalg();
             TestDegenerateInputs();
 
@@ -603,7 +604,91 @@ namespace dsat_cal.Vision.Regression
         }
 
         // ────────────────────────────────────────────────────────────
-        // 9. 线性代数自检
+        // 9. ChArUco 端到端：合成图 → OpenCV marker 检测 → 内角点装配 → 标定
+        // ────────────────────────────────────────────────────────────
+        private static void TestCharucoEndToEnd()
+        {
+            Console.WriteLine("[9] ChArUco 端到端（合成图 → marker 检测 → 装配 → 标定）");
+
+            const int W = 900, H = 700;
+            var trueK = new CameraIntrinsics
+            {
+                Fx = 1000, Fy = 1005, Cx = W / 2.0 - 12.0, Cy = H / 2.0 + 8.0,
+                ImageWidth = W, ImageHeight = H
+            };
+
+            var board = new CharucoBoard { CellsX = 14, CellsY = 9, SquareMm = 20.0, MarkerMm = 15.0 };
+            int expectedCorners = board.ExpectedCornerCount;   // 13×8 = 104
+
+            using (var det = new OpenCvCharucoDetector { CellsX = 14, CellsY = 9, SquareMm = 20.0, MarkerMm = 15.0 })
+            {
+                var objAll = new List<IList<double[]>>();
+                var imgAll = new List<IList<double[]>>();
+                var rnd = new Random(909090);
+                int used = 0;
+
+                for (int i = 0; i < 15 && used < 12; i++)
+                {
+                    byte[] gray;
+                    double[,] R;
+                    double[] t;
+                    int guard = 0;
+                    do
+                    {
+                        double ax = (rnd.NextDouble() - 0.5) * 0.45;
+                        double ay = (rnd.NextDouble() - 0.5) * 0.45;
+                        double az = (rnd.NextDouble() - 0.5) * 0.45;
+                        double inPlane = (rnd.NextDouble() - 0.5) * 0.85;   // ±24°
+                        double dist = 420.0 + rnd.NextDouble() * 300.0;
+                        double tx = (rnd.NextDouble() - 0.5) * 120.0;
+                        double ty = (rnd.NextDouble() - 0.5) * 90.0;
+
+                        R = Linalg.Mul(
+                            CameraModel.Rodrigues(new[] { ax, ay, az }),
+                            CameraModel.Rodrigues(new[] { 0, 0, inPlane }));
+                        t = new[] { tx, ty, dist };
+
+                        gray = new byte[W * H];
+                        SynthCharuco.Render(gray, W, H, board, trueK, R, t, out List<double[]> junctions);
+                        guard++;
+                    } while (!SynthCharuco.BoardInsideImage(board, trueK, R, t, W, H, 6.0) && guard < 100);
+
+                    var markers = det.Detect(gray, W, H, "Gray8");
+                    var asm = board.Assemble(markers);
+                    if (!asm.Ok || asm.ImagePoints.Count != expectedCorners)
+                    {
+                        Console.WriteLine("        （第 {0} 张图装配失败：{1}，跳过）", i + 1, asm.Message);
+                        continue;
+                    }
+                    objAll.Add(asm.ObjectPoints);
+                    imgAll.Add(asm.ImagePoints);
+                    used++;
+                }
+
+                Check("有效图像数足够", used >= 8, string.Format("有效 {0} 张", used));
+                if (used < 8) { Console.WriteLine(); return; }
+
+                var cal = new ZhangCalibrator();
+                var res = cal.Calibrate(objAll, imgAll, W, H);
+                Check("标定成功", res.Ok, res.Message);
+                if (!res.Ok) { Console.WriteLine(res.Diagnostics); Console.WriteLine(); return; }
+
+                Console.WriteLine("        真值: fx={0:F2} fy={1:F2} cx={2:F2} cy={3:F2}",
+                    trueK.Fx, trueK.Fy, trueK.Cx, trueK.Cy);
+                Console.WriteLine("        解出: fx={0:F2} fy={1:F2} cx={2:F2} cy={3:F2}",
+                    res.Intrinsics.Fx, res.Intrinsics.Fy, res.Intrinsics.Cx, res.Intrinsics.Cy);
+
+                CheckNear("fx 相对误差", res.Intrinsics.Fx / trueK.Fx, 1.0, 0.05, "");
+                CheckNear("fy 相对误差", res.Intrinsics.Fy / trueK.Fy, 1.0, 0.05, "");
+                CheckNear("cx 误差", res.Intrinsics.Cx, trueK.Cx, 40.0, "px");
+                CheckNear("cy 误差", res.Intrinsics.Cy, trueK.Cy, 40.0, "px");
+                Check("RMS < 1.0 px", res.ReprojRms < 1.0, string.Format("RMS={0:F4} px", res.ReprojRms));
+                Console.WriteLine();
+            }
+        }
+
+        // ────────────────────────────────────────────────────────────
+        // 10. 线性代数自检
         // ────────────────────────────────────────────────────────────
         private static void TestLinalg()
         {

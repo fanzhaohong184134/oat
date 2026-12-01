@@ -37,7 +37,13 @@
     <Reference Include="System.Core" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="OpenCvSharp4" Version="4.10.0.20240616" />
+    <PackageReference Include="OpenCvSharp4.runtime.win" Version="4.10.0.20240616" />
+  </ItemGroup>
+  <ItemGroup>
     <Compile Include="CameraModel.cs" />
+    <Compile Include="CharucoBoard.cs" />
+    <Compile Include="OpenCvCharucoDetector.cs" />
     <Compile Include="ChessboardDetector.cs" />
     <Compile Include="Linalg.cs" />
     <Compile Include="PnpSolver.cs" />

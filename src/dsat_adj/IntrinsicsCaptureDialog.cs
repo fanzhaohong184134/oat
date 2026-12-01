@@ -11,57 +11,70 @@ namespace dsat_adj
 {
     /// <summary>
     /// 0A 拍照对话框（傻瓜式）：实时预览 + 『拍摄并收录』一键采集。
-    /// 每按一次：单张拍照 → 棋盘格角点检测 → 通过则计数收录、叠加绿框预览；
-    /// 失败则红字说明原因(离焦/板出视场/角点不足)，该张不计入，直接重拍即可。
-    /// 采满目标张数后『完成』返回，角点网格随 <see cref="Calibration"/> 交给标定器。
+    /// 每按一次：单张拍照 → ChArUco 内角点检测 → 通过则计数收录；
+    /// 失败则红字说明原因(离焦/板出视场/marker 不足)，该张不计入，直接重拍即可。
+    /// 采满目标张数后『完成』返回，内角点(工程板系 3D + 像素)随 <see cref="ObjPoints"/>/
+    /// <see cref="ImagePoints"/> 交给标定器。
+    /// <para>ChArUco 的 marker 带唯一编码，<b>无 180° 方向歧义</b>，故不再输出相位，标定直接喂
+    /// <see cref="ZhangCalibrator.Calibrate"/>。</para>
     /// </summary>
     public sealed class IntrinsicsCaptureDialog : Form
     {
         private readonly string _cameraIp;
-        private readonly int _cornerCols, _cornerRows;
-        private readonly double _squareMm;
+        private readonly int _cellsX, _cellsY;
+        private readonly double _squareMm, _markerMm;
         private readonly int _targetCount;
 
         private CameraManager _mgr;
+        private readonly OpenCvCharucoDetector _detector;
 
-        private readonly List<List<List<double[]>>> _grids = new List<List<List<double[]>>>();
-        private readonly List<int> _phases = new List<int>();
+        private readonly List<IList<double[]>> _obj = new List<IList<double[]>>();
+        private readonly List<IList<double[]>> _img = new List<IList<double[]>>();
         private int _imgW, _imgH;
 
         private PictureBox _view;
         private Button _btnConnect, _btnShot, _btnDone, _btnCancel;
         private Label _lbCount, _lbHint, _lbBoard;
-        private NumericUpDown _nudX, _nudY, _nudSq;
+        private NumericUpDown _nudX, _nudY, _nudSq, _nudMk;
         private bool _busy;
         private volatile bool _closing;   // 窗体正在关闭：后台线程不再更新 UI
 
-        /// <summary>已成功收录的角点网格(图 → 行 → 点)。</summary>
-        public List<List<List<double[]>>> Grids { get { return _grids; } }
+        /// <summary>已成功收录的内角点 3D 坐标（工程板系 mm，每图一组）。</summary>
+        public IList<IList<double[]>> ObjPoints { get { return _obj; } }
 
-        /// <summary>每张图的明暗相位(0/1，消解 180° 方向歧义用)。</summary>
-        public List<int> Phases { get { return _phases; } }
+        /// <summary>已成功收录的内角点像素坐标（与 ObjPoints 一一对应）。</summary>
+        public IList<IList<double[]>> ImagePoints { get { return _img; } }
 
-        /// <summary>实际图像尺寸(以第一张成功图为准)。</summary>
+        /// <summary>实际图像尺寸（以第一张成功图为准）。</summary>
         public int ImageWidth { get { return _imgW; } }
         public int ImageHeight { get { return _imgH; } }
 
-        /// <summary>本次会话实际生效的板参数(内角点数与格距)。</summary>
-        public int CornerCols { get { return _cornerCols; } }
-        public int CornerRows { get { return _cornerRows; } }
+        /// <summary>本次会话实际生效的板参数。</summary>
+        public int CellsX { get { return _cellsX; } }
+        public int CellsY { get { return _cellsY; } }
         public double SquareMm { get { return _squareMm; } }
+        public double MarkerMm { get { return _markerMm; } }
 
         /// <summary>用户点了『完成』(而非取消)，且至少采到可用张数。</summary>
         public bool Accepted { get; private set; }
 
-        public IntrinsicsCaptureDialog(string cameraIp, int boardCellsX, int boardCellsY, double squareMm, int targetCount)
+        public IntrinsicsCaptureDialog(string cameraIp, int boardCellsX, int boardCellsY,
+                                       double squareMm, double markerMm, int targetCount)
         {
             _cameraIp = cameraIp;
-            _cornerCols = boardCellsX - 1;
-            _cornerRows = boardCellsY - 1;
+            _cellsX = boardCellsX;
+            _cellsY = boardCellsY;
             _squareMm = squareMm;
+            _markerMm = markerMm;
             _targetCount = Math.Max(3, targetCount);
 
-            Text = "Step 0A 拍照采集（棋盘格标定板）";
+            _detector = new OpenCvCharucoDetector
+            {
+                CellsX = boardCellsX, CellsY = boardCellsY,
+                SquareMm = squareMm, MarkerMm = markerMm
+            };
+
+            Text = "Step 0A 拍照采集（ChArUco 标定板）";
             StartPosition = FormStartPosition.CenterParent;
             Size = new Size(920, 680);
             MinimumSize = new Size(760, 560);
@@ -87,14 +100,14 @@ namespace dsat_adj
                 Text = "板格X", AutoSize = true, Margin = new Padding(3, 8, 0, 0),
                 ForeColor = Color.FromArgb(35, 52, 64)
             });
-            _nudX = new NumericUpDown { Minimum = 2, Maximum = 30, Value = 10, Width = 48 };
+            _nudX = new NumericUpDown { Minimum = 2, Maximum = 30, Value = 14, Width = 48 };
             top.Controls.Add(_nudX);
             top.Controls.Add(new Label
             {
                 Text = "板格Y", AutoSize = true, Margin = new Padding(10, 8, 0, 0),
                 ForeColor = Color.FromArgb(35, 52, 64)
             });
-            _nudY = new NumericUpDown { Minimum = 2, Maximum = 30, Value = 7, Width = 48 };
+            _nudY = new NumericUpDown { Minimum = 2, Maximum = 30, Value = 9, Width = 48 };
             top.Controls.Add(_nudY);
             top.Controls.Add(new Label
             {
@@ -103,6 +116,13 @@ namespace dsat_adj
             });
             _nudSq = new NumericUpDown { Minimum = 1m, Maximum = 100m, Value = 20m, DecimalPlaces = 1, Increment = 0.5m, Width = 60 };
             top.Controls.Add(_nudSq);
+            top.Controls.Add(new Label
+            {
+                Text = "markermm", AutoSize = true, Margin = new Padding(10, 8, 0, 0),
+                ForeColor = Color.FromArgb(35, 52, 64)
+            });
+            _nudMk = new NumericUpDown { Minimum = 1m, Maximum = 60m, Value = 15m, DecimalPlaces = 1, Increment = 0.5m, Width = 60 };
+            top.Controls.Add(_nudMk);
 
             _btnConnect = MakeButton("① 连接相机并预览", 150, false);
             _btnConnect.Click += (s, e) => ConnectAndPreview();
@@ -122,7 +142,7 @@ namespace dsat_adj
             _lbHint = new Label
             {
                 Left = 10, Top = 6, Width = 640, Height = 40,
-                Text = "操作：点『① 连接相机并预览』→ 手持棋盘格板放入画面 → 每换一个姿态(倾斜±20~35°/面内旋转/距离0.3~0.5m)点一次『② 拍摄并收录』。",
+                Text = "操作：点『① 连接相机并预览』→ 手持 ChArUco 板放入画面 → 每换一个姿态(倾斜±20~35°/面内旋转/距离0.3~0.5m)点一次『② 拍摄并收录』。",
                 ForeColor = Color.FromArgb(35, 52, 64)
             };
             _lbCount = new Label
@@ -149,7 +169,7 @@ namespace dsat_adj
             _btnDone.Enabled = false;
             _btnDone.Click += (s, e) =>
             {
-                if (_grids.Count < 3)
+                if (_obj.Count < 3)
                 {
                     MessageBox.Show(this, "至少需要 3 张成功收录的图像，建议 " + _targetCount + " 张。", "张数不足",
                         MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -208,7 +228,7 @@ namespace dsat_adj
                 {
                     bool ok = _mgr.TestConnection();
                     if (ok && !_closing) _mgr.StartPreview(10);
-                    SafeHint(ok ? "已连接，预览中。把棋盘格板放入画面后点『② 拍摄并收录』。" : "连接失败，请检查相机 IP 与网络。",
+                    SafeHint(ok ? "已连接，预览中。把 ChArUco 板放入画面后点『② 拍摄并收录』。" : "连接失败，请检查相机 IP 与网络。",
                         ok ? Color.Green : Color.Firebrick);
                     SafeUi(() =>
                     {
@@ -276,7 +296,7 @@ namespace dsat_adj
             _lbHint.ForeColor = color;
         }
 
-        /// <summary>拍摄一张并做角点检测；成功收录返回 true。</summary>
+        /// <summary>拍摄一张并做 ChArUco 检测；成功收录返回 true。</summary>
         private void ShootAndAccept()
         {
             if (_busy) return;
@@ -284,9 +304,9 @@ namespace dsat_adj
             _btnShot.Enabled = false;
 
             int cellsX = (int)_nudX.Value, cellsY = (int)_nudY.Value;
-            double sq = (double)_nudSq.Value;
+            double sq = (double)_nudSq.Value, mk = (double)_nudMk.Value;
 
-            SetHint("正在拍照与检测角点（约 1~3 秒）...", Color.DimGray);
+            SetHint("正在拍照与检测内角点（约 1~3 秒）...", Color.DimGray);
 
             ThreadPool.QueueUserWorkItem(_ =>
             {
@@ -304,12 +324,12 @@ namespace dsat_adj
                         return;
                     }
 
-                    // 解码为 BGR8 + 棋盘格检测
-                    List<List<double[]>> grid;
-                    int phase;
+                    // 解码为 BGR8 + ChArUco 检测
+                    IList<double[]> obj;
+                    IList<double[]> img;
                     int w, h;
                     string err;
-                    bool ok = DetectBoard(path, cellsX, cellsY, out grid, out phase, out w, out h, out err);
+                    bool ok = DetectCharuco(path, cellsX, cellsY, sq, mk, out obj, out img, out w, out h, out err);
 
                     if (!ok)
                     {
@@ -321,14 +341,14 @@ namespace dsat_adj
                     }
 
                     TryDelete(path);
-                    lock (_grids)
+                    lock (_obj)
                     {
                         if (_imgW == 0) { _imgW = w; _imgH = h; }
-                        _grids.Add(grid);
-                        _phases.Add(phase);
+                        _obj.Add(obj);
+                        _img.Add(img);
                     }
 
-                    int n = _grids.Count;
+                    int n = _obj.Count;
                     SafeUi(() =>
                     {
                         _lbCount.Text = "已收录 " + n + " / " + _targetCount + " 张";
@@ -361,16 +381,16 @@ namespace dsat_adj
             try { if (File.Exists(path)) File.Delete(path); } catch { }
         }
 
-        /// <summary>JPEG → 紧凑 BGR8 → ChessboardDetector 角点网格。</summary>
-        private bool DetectBoard(string jpegPath, int cellsX, int cellsY,
-                                 out List<List<double[]>> grid, out int phase,
-                                 out int width, out int height, out string error)
+        /// <summary>JPEG → 紧凑 BGR8 → ChArUco 内角点（工程板系 3D + 像素）。</summary>
+        private bool DetectCharuco(string jpegPath, int cellsX, int cellsY,
+                                   double squareMm, double markerMm,
+                                   out IList<double[]> obj, out IList<double[]> img,
+                                   out int width, out int height, out string error)
         {
-            grid = null; phase = -1; width = 0; height = 0; error = null;
+            obj = null; img = null; width = 0; height = 0; error = null;
             try
             {
-                using (var img = Image.FromFile(jpegPath))
-                using (var bmp = new Bitmap(img))
+                using (var bmp = (Bitmap)Image.FromFile(jpegPath))
                 {
                     var rect = new Rectangle(0, 0, bmp.Width, bmp.Height);
                     var data = bmp.LockBits(rect, System.Drawing.Imaging.ImageLockMode.ReadOnly,
@@ -389,23 +409,35 @@ namespace dsat_adj
                     }
                     finally { bmp.UnlockBits(data); }
 
-                    var det = new ChessboardDetector
+                    var det = new OpenCvCharucoDetector
                     {
-                        ExpectedCols = cellsX - 1,
-                        ExpectedRows = cellsY - 1
+                        CellsX = cellsX, CellsY = cellsY,
+                        SquareMm = squareMm, MarkerMm = markerMm
                     };
-                    var d = det.DetectBgr(compact, bmp.Width, bmp.Height);
+                    var board = new CharucoBoard
+                    {
+                        CellsX = cellsX, CellsY = cellsY,
+                        SquareMm = squareMm, MarkerMm = markerMm
+                    };
+
+                    List<CharucoMarkerHit> markers = det.Detect(compact, bmp.Width, bmp.Height, "BGR8");
                     width = bmp.Width; height = bmp.Height;
 
-                    if (!d.Ok || d.Grid == null || d.Grid.Count == 0)
+                    if (markers.Count == 0)
                     {
-                        error = string.IsNullOrEmpty(d.Message)
-                            ? "未检出完整棋盘格角点（板需完整在视场内、对焦清晰）"
-                            : d.Message;
+                        error = "未检出任何 ArUco marker（离焦/板出视场/光照不足/字典不匹配）";
                         return false;
                     }
-                    grid = d.Grid;
-                    phase = d.BoardPhase;
+                    var c = board.Assemble(markers);
+                    if (!c.Ok || c.ImagePoints.Count < 4)
+                    {
+                        error = string.IsNullOrEmpty(c.Message)
+                            ? "未检出完整 ChArUco 内角点（板需完整在视场内、对焦清晰）"
+                            : c.Message;
+                        return false;
+                    }
+                    obj = c.ObjectPoints;
+                    img = c.ImagePoints;
                     return true;
                 }
             }
@@ -425,6 +457,8 @@ namespace dsat_adj
                 if (_mgr != null) { _mgr.OnPreviewImage -= OnPreview; _mgr.StopPreview(); _mgr.Dispose(); _mgr = null; }
             }
             catch { }
+
+            try { _detector.Dispose(); } catch { }
 
             // 释放当前显示的帧，避免 GDI 句柄泄漏
             try

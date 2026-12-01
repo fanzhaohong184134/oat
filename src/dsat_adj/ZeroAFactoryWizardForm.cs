@@ -33,17 +33,17 @@ namespace dsat_adj
         private readonly Action<string> _log;
 
         // 步骤1 控件
-        private NumericUpDown _nudCellsX, _nudCellsY, _nudSquare, _nudCount;
+        private NumericUpDown _nudCellsX, _nudCellsY, _nudSquare, _nudMarker, _nudCount;
 
         // 步骤2 会话
         private IntrinsicsCaptureDialog _capture;
 
-        // 步骤2 采集结果快照（拍照对话框关闭后仍需保留网格数据用于标定）
-        private List<List<List<double[]>>> _capturedGrids;
-        private List<int> _capturedPhases;
+        // 步骤2 采集结果快照（拍照对话框关闭后仍需保留内角点数据用于标定）
+        private List<IList<double[]>> _capturedObj;
+        private List<IList<double[]>> _capturedImg;
         private int _capturedWidth, _capturedHeight;
-        private int _capturedCols, _capturedRows;
-        private double _capturedSquareMm;
+        private int _capturedCellsX, _capturedCellsY;
+        private double _capturedSquareMm, _capturedMarkerMm;
 
         // 步骤3 结果
         private CalibrationResult _result;
@@ -54,8 +54,9 @@ namespace dsat_adj
         private TextBox _finalBox;
         private string _archivedInput;
 
-        private int _cellsX = 10, _cellsY = 7;
+        private int _cellsX = 14, _cellsY = 9;
         private double _squareMm = 20.0;
+        private double _markerMm = 15.0;
         private int _target = 15;
 
         private int _step;
@@ -152,18 +153,20 @@ namespace dsat_adj
             _nudCellsX = new NumericUpDown { Minimum = 2, Maximum = 30, Value = _cellsX, Width = 90 };
             _nudCellsY = new NumericUpDown { Minimum = 2, Maximum = 30, Value = _cellsY, Width = 90 };
             _nudSquare = new NumericUpDown { Minimum = 1m, Maximum = 100m, Value = (decimal)_squareMm, DecimalPlaces = 1, Increment = 0.5m, Width = 90 };
+            _nudMarker = new NumericUpDown { Minimum = 1m, Maximum = 60m, Value = (decimal)_markerMm, DecimalPlaces = 1, Increment = 0.5m, Width = 90 };
             _nudCount = new NumericUpDown { Minimum = 5, Maximum = 60, Value = _target, Width = 90 };
 
-            AddRow(grid, 0, "棋盘格列数（整格数）", _nudCellsX);
-            AddRow(grid, 1, "棋盘格行数（整格数）", _nudCellsY);
-            AddRow(grid, 2, "格距 mm（相邻内角点间距）", _nudSquare);
-            AddRow(grid, 3, "目标拍照张数（建议 15）", _nudCount);
+            AddRow(grid, 0, "ChArUco 板列数（整格数）", _nudCellsX);
+            AddRow(grid, 1, "ChArUco 板行数（整格数）", _nudCellsY);
+            AddRow(grid, 2, "格距 mm（marker 中心间距）", _nudSquare);
+            AddRow(grid, 3, "marker 边长 mm", _nudMarker);
+            AddRow(grid, 4, "目标拍照张数（建议 15）", _nudCount);
 
             var note = new Label
             {
                 Dock = DockStyle.Top, Padding = new Padding(10, 8, 0, 0),
                 ForeColor = Color.Firebrick,
-                Text = "注意：内角点数 = 整格数 − 1。板参数必须与手中实物一致——错一个格距，标定出的内参整体错误。\n例：10×7 整格的板，内角点为 9×6，格距 20.0 mm。"
+                Text = "注意：内角点数 = 整格数 − 1。板参数必须与手中实物一致——错一个格距，标定出的内参整体错误。\n例：14×9 整格的 ChArUco 板，内角点为 13×8，格距 20.0 mm、marker 15.0 mm。"
             };
 
             var host = new Panel { Dock = DockStyle.Fill };
@@ -190,7 +193,7 @@ namespace dsat_adj
                 ForeColor = ThemeText,
                 Text = "点击下方按钮弹出拍照框：\n\n" +
                        "  ① 连接相机并预览（画面实时显示）\n" +
-                       "  ② 手持棋盘格板，每换一个姿态点一次『拍摄并收录』——倾斜 ±20~35°、面内旋转 0°/30°/60°、距离覆盖 0.3~0.5 m、角点散布全画幅\n" +
+                       "  ② 手持 ChArUco 板，每换一个姿态点一次『拍摄并收录』——倾斜 ±20~35°、面内旋转 0°/30°/60°、距离覆盖 0.3~0.5 m、板完整入画\n" +
                        "  ③ 某张失败（红字提示）直接重拍即可，不计入\n" +
                        "  ④ 采满 " + _target + " 张后点『完成，去标定』自动返回本页"
             };
@@ -199,26 +202,28 @@ namespace dsat_adj
             btn.Location = new Point(30, 140);
             btn.Click += (s, e) =>
             {
-                using (var cap = new IntrinsicsCaptureDialog(_cameraIp, _cellsX, _cellsY, _squareMm, _target))
+                using (var cap = new IntrinsicsCaptureDialog(_cameraIp, _cellsX, _cellsY, _squareMm, _markerMm, _target))
                 {
                     cap.ShowDialog(FindForm() ?? this);
-                    if (cap.Accepted && cap.Grids.Count >= 3)
+                    if (cap.Accepted && cap.ObjPoints.Count >= 3)
                     {
-                        _cellsX = cap.CornerCols + 1;
-                        _cellsY = cap.CornerRows + 1;
+                        _cellsX = cap.CellsX;
+                        _cellsY = cap.CellsY;
                         _squareMm = cap.SquareMm;
-                        _target = Math.Max(cap.Grids.Count, _target);
+                        _markerMm = cap.MarkerMm;
+                        _target = Math.Max(cap.ObjPoints.Count, _target);
 
                         // 快照采集结果（对话框 Dispose 后对象不可用）
-                        _capturedGrids = new List<List<List<double[]>>>(cap.Grids);
-                        _capturedPhases = new List<int>(cap.Phases);
+                        _capturedObj = new List<IList<double[]>>(cap.ObjPoints);
+                        _capturedImg = new List<IList<double[]>>(cap.ImagePoints);
                         _capturedWidth = cap.ImageWidth;
                         _capturedHeight = cap.ImageHeight;
-                        _capturedCols = cap.CornerCols;
-                        _capturedRows = cap.CornerRows;
+                        _capturedCellsX = cap.CellsX;
+                        _capturedCellsY = cap.CellsY;
                         _capturedSquareMm = cap.SquareMm;
+                        _capturedMarkerMm = cap.MarkerMm;
 
-                        SetStatus("已收录 " + cap.Grids.Count + " 张，点『下一步』执行标定。", true);
+                        SetStatus("已收录 " + cap.ObjPoints.Count + " 张，点『下一步』执行标定。", true);
                     }
                     else
                     {
@@ -253,9 +258,9 @@ namespace dsat_adj
 
         private void RunCalibration()
         {
-            if (_capturedGrids == null || _capturedGrids.Count < 3)
+            if (_capturedObj == null || _capturedObj.Count < 3)
             {
-                MessageBox.Show(this, "没有已收录的角点数据（至少 3 张）。请回上一步拍照。", "数据不足",
+                MessageBox.Show(this, "没有已收录的内角点数据（至少 3 张）。请回上一步拍照。", "数据不足",
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
@@ -265,9 +270,8 @@ namespace dsat_adj
 
             try
             {
-                var res = CalibrateFromGrids(
-                    _capturedGrids, _capturedPhases,
-                    _capturedCols, _capturedRows, _capturedSquareMm,
+                var res = CalibrateFromPoints(
+                    _capturedObj, _capturedImg,
                     _capturedWidth, _capturedHeight);
                 _result = res;
 
@@ -299,18 +303,14 @@ namespace dsat_adj
             finally { _btnCalib.Enabled = true; }
         }
 
-        /// <summary>把采集到的网格交给 ZhangCalibrator（带相位表决）。</summary>
-        private static CalibrationResult CalibrateFromGrids(
-            List<List<List<double[]>>> grids, List<int> phases,
-            int cornerCols, int cornerRows, double squareMm,
+        /// <summary>把采集到的内角点(工程板系 3D + 像素)交给 ZhangCalibrator。
+        /// ChArUco 的 marker 带唯一编码，无 180° 方向歧义，故直接标定，无需相位表决。</summary>
+        private static CalibrationResult CalibrateFromPoints(
+            List<IList<double[]>> objPoints, List<IList<double[]>> imagePoints,
             int imageWidth, int imageHeight)
         {
             var cal = new ZhangCalibrator { MinImages = 3, MinPointsPerImage = 4, Verbose = false };
-            int[] variants;
-            return cal.CalibrateBoardAuto(
-                grids, phases,
-                cornerCols, cornerRows, squareMm,
-                imageWidth, imageHeight, out variants);
+            return cal.Calibrate(objPoints, imagePoints, imageWidth, imageHeight);
         }
 
         // ── 步骤 4：确认写入 ──
@@ -413,7 +413,7 @@ namespace dsat_adj
             {
                 case 0:
                     title = "步骤 1/4　确认板参数";
-                    instr = "按实物棋盘格标定板填写。内角点数 = 整格数 − 1；格距用卡尺实测。";
+                    instr = "按实物 ChArUco 标定板填写。内角点数 = 整格数 − 1；格距/marker 边长用卡尺实测。";
                     c = FindExisting(BuildStep1Content);
                     break;
                 case 1:
@@ -459,18 +459,19 @@ namespace dsat_adj
                     _cellsX = (int)_nudCellsX.Value;
                     _cellsY = (int)_nudCellsY.Value;
                     _squareMm = (double)_nudSquare.Value;
+                    _markerMm = (double)_nudMarker.Value;
                     _target = (int)_nudCount.Value;
                     var confirm = MessageBox.Show(this,
                         string.Format(CultureInfo.InvariantCulture,
-                            "请核对实物：\r\n\r\n  棋盘格 {0}×{1} 整格（内角点 {2}×{3}）\r\n  格距 {4:F1} mm\r\n  目标拍照 {5} 张\r\n\r\n确认无误？",
-                            _cellsX, _cellsY, _cellsX - 1, _cellsY - 1, _squareMm, _target),
+                            "请核对实物：\r\n\r\n  ChArUco 板 {0}×{1} 整格（内角点 {2}×{3}）\r\n  格距 {4:F1} mm，marker {6:F1} mm\r\n  目标拍照 {5} 张\r\n\r\n确认无误？",
+                            _cellsX, _cellsY, _cellsX - 1, _cellsY - 1, _squareMm, _target, _markerMm),
                         "板参数确认", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                     if (confirm != DialogResult.Yes) { SetStatus("请修正板参数后再继续。", false); return; }
                     ShowStep(1);
                     break;
 
                 case 1:
-                    if (_capturedGrids == null || _capturedGrids.Count < 3)
+                    if (_capturedObj == null || _capturedObj.Count < 3)
                     {
                         SetStatus("请先点『弹出拍照框』完成采集（至少 3 张，建议 " + _target + " 张）。", false);
                         return;
@@ -521,8 +522,8 @@ namespace dsat_adj
         {
             _capture?.Dispose();
             _capture = null;
-            _capturedGrids = null;
-            _capturedPhases = null;
+            _capturedObj = null;
+            _capturedImg = null;
             base.OnFormClosed(e);
         }
     }

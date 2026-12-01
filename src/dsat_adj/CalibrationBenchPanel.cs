@@ -538,11 +538,11 @@ namespace dsat_adj
                         "未从 config 读到相机内参(calibration_config.json 无 Fx>0)。请先完成 Step 0A 内参标定。");
                 }
                 Log(string.Format("数据源=真实：内参取自 config (fx={0:F1}, cx={1:F1})", k.Fx, k.Cx), Color.DimGray);
-                Log("相机=WiFi(CameraManager)，IMU=BWT901BLE，PnP=CharucoPnpSolver(dsat_cal.Vision)。", Color.DimGray);
+                Log("相机=WiFi(CameraManager)，IMU=BWT901BLE，PnP=CharucoPnpSolver(ChArUco+OpenCvSharp)。", Color.DimGray);
                 // T1/T15：真实源必须用界面录入的台基准量 α_board(不能传模拟真值，否则 offset_pnp 真值整体旋转偏差)
                 return new RealSceneCapture(
                     new WifiCameraSource(s.CameraIp, s.CameraSaveDir),
-                    new CharucoPnpSolver(s.BoardCellsX - 1, s.BoardCellsY - 1, s.BoardSquareMm),
+                    new CharucoPnpSolver(s.BoardCellsX, s.BoardCellsY, s.BoardSquareMm, s.BoardMarkerMm),
                     new BleImuSource(s.ImuNameFilter),
                     k,
                     s.RealAlphaBoardDeg);
@@ -893,9 +893,9 @@ namespace dsat_adj
                 _calib0A = new IntrinsicsCalibration(new WifiCameraSource(s.CameraIp, s.CameraSaveDir), s, m => Log(m, Color.Black));
                 _calibN.Text = "已采集 0 张";
                 SetStatus("0A 标定已开始，请逐张采集", Color.Green);
-                Log(string.Format("▶ 0A 标定开始：板 {0}×{1} 方格(内角点 {2}×{3})，格距 {4:F1} mm，目标 {5} 张。",
+                Log(string.Format("▶ 0A 标定开始：ChArUco 板 {0}×{1} 方格(内角点 {2}×{3})，格距 {4:F1} mm，marker {6:F1} mm，目标 {5} 张。",
                     s.BoardCellsX, s.BoardCellsY, s.BoardCellsX - 1, s.BoardCellsY - 1,
-                    s.BoardSquareMm, s.IntrinsicsImageCount), Color.Black);
+                    s.BoardSquareMm, s.IntrinsicsImageCount, s.BoardMarkerMm), Color.Black);
             }
             catch (Exception ex) { SetStatus("0A 启动异常: " + ex.Message, Color.Firebrick); Log("异常: " + ex.Message, Color.Firebrick); }
         }

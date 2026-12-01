@@ -142,7 +142,7 @@ namespace dsat_cal.Vision.Regression
         }
 
         /// <summary>4 点单应（DLT + 归一化）。</summary>
-        private static double[,] ComputeHomography4(double[][] src, double[][] dst)
+        internal static double[,] ComputeHomography4(double[][] src, double[][] dst)
         {
             int n = src.Length;
             double sx = 0, sy = 0, dx = 0, dy = 0;

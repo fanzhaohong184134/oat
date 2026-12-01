@@ -38,10 +38,15 @@
     <Reference Include="System.Core" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="OpenCvSharp4" Version="4.10.0.20240616" />
+    <PackageReference Include="OpenCvSharp4.runtime.win" Version="4.10.0.20240616" />
+  </ItemGroup>
+  <ItemGroup>
     <Compile Include="DebugProbe.cs" />
     <Compile Include="DetectorProbe.cs" />
     <Compile Include="Program.cs" />
     <Compile Include="SynthBoard.cs" />
+    <Compile Include="SynthCharuco.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\dsat_cal.Vision\dsat_cal.Vision.csproj">

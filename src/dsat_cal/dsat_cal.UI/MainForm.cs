@@ -29,6 +29,7 @@ namespace dsat_cal.UI
         private readonly NumericUpDown _boardCellsX = new NumericUpDown();
         private readonly NumericUpDown _boardCellsY = new NumericUpDown();
         private readonly NumericUpDown _boardSquareMm = new NumericUpDown();
+        private readonly NumericUpDown _boardMarkerMm = new NumericUpDown();
         private readonly NumericUpDown _intrinsicsImages = new NumericUpDown();
         private readonly NumericUpDown _mountingFrames = new NumericUpDown();
         // 采集元数据(固化进 0D 输入)
@@ -320,15 +321,16 @@ namespace dsat_cal.UI
             y += g4.Height + 4;
 
             // G5 0A 靶标板参数(T2)
-            var g5 = new GroupBox { Text = "0A 靶标板参数(须与实物一致)", Left = x, Top = y, Width = w, Height = 102 };
+            var g5 = new GroupBox { Text = "0A 靶标板参数(须与实物一致)", Left = x, Top = y, Width = w, Height = 128 };
             LayoutFields(g5, 20, 12, w - 24, 160, 26,
-                new object[] { "板列数", _boardCellsX, 10m, 2m, 30m, 0 },
-                new object[] { "板行数", _boardCellsY, 7m, 2m, 30m, 0 },
+                new object[] { "板列数", _boardCellsX, 14m, 2m, 30m, 0 },
+                new object[] { "板行数", _boardCellsY, 9m, 2m, 30m, 0 },
                 new object[] { "格距mm", _boardSquareMm, 20.0m, 1m, 100m, 1 },
+                new object[] { "markermm", _boardMarkerMm, 15.0m, 1m, 60m, 1 },
                 new object[] { "目标张数", _intrinsicsImages, 15m, 8m, 60m, 0 });
-            // 提示行单独占一行(排在字段行之下)，避免与第 4 个数值框压叠
-            var tip5 = new Label { Left = 12, Top = 78, Width = w - 24, Height = 20,
-                Text = "录错板参数则内参全错；0A 采集在右栏『0A』面板。" };
+            // 提示行单独占一行(排在字段行之下)，避免与第 5 个数值框压叠
+            var tip5 = new Label { Left = 12, Top = 104, Width = w - 24, Height = 20,
+                Text = "ChArUco 板：白底+黑格内嵌 ArUco marker，棋盘错位排列；录错则内参全错。" };
             tip5.ForeColor = Color.DimGray;
             g5.Controls.Add(tip5);
             _leftPanel.Controls.Add(g5);
@@ -866,6 +868,7 @@ namespace dsat_cal.UI
                 BoardCellsX = (int)_boardCellsX.Value,
                 BoardCellsY = (int)_boardCellsY.Value,
                 BoardSquareMm = (double)_boardSquareMm.Value,
+                BoardMarkerMm = (double)_boardMarkerMm.Value,
                 IntrinsicsImageCount = (int)_intrinsicsImages.Value,
                 // 台基准量(T1)：真实数据源专用
                 RealAlphaBoardDeg = (double)_alphaBoard.Value,
@@ -914,11 +917,11 @@ namespace dsat_cal.UI
                 var k = Acquisition.ConfigLoader.LoadIntrinsics(_configPath.Text);
                 if (k != null) Log(string.Format("数据源=真实：内参取自 config (fx={0:F1}, cx={1:F1})", k.Fx, k.Cx), Color.DimGray);
                 else { k = s.SimIntrinsics(); Log("警告：未从 config 读到内参，暂用占位内参，请先完成 Step 0A。", Color.DarkOrange); }
-                Log("相机=WiFi(CameraManager)，IMU=BWT901BLE，PnP=CharucoPnpSolver(dsat_cal.Vision)。", Color.DimGray);
+                Log("相机=WiFi(CameraManager)，IMU=BWT901BLE，PnP=CharucoPnpSolver(ChArUco+OpenCvSharp)。", Color.DimGray);
                 // T1：真实源用界面录入的台基准量(不再是模拟真值)
                 return new Acquisition.Real.RealSceneCapture(
                     new Acquisition.Real.WifiCameraSource(s.CameraIp, s.CameraSaveDir),
-                    new Acquisition.Real.CharucoPnpSolver(s.BoardCellsX - 1, s.BoardCellsY - 1, s.BoardSquareMm),
+                    new Acquisition.Real.CharucoPnpSolver(s.BoardCellsX, s.BoardCellsY, s.BoardSquareMm, s.BoardMarkerMm),
                     new Acquisition.Real.BleImuSource(s.ImuNameFilter),
                     k,
                     s.RealAlphaBoardDeg);
@@ -1019,9 +1022,9 @@ namespace dsat_cal.UI
                     new Acquisition.Real.WifiCameraSource(s.CameraIp, s.CameraSaveDir), s, m => Log(m, Color.Black));
                 _calibN.Text = "已采集 0 张";
                 SetStatus("0A 标定已开始，请逐张采集", Color.Green);
-                Log(string.Format("▶ 0A 标定开始：板 {0}×{1} 方格(内角点 {2}×{3})，格距 {4:F1} mm，目标 {5} 张。",
+                Log(string.Format("▶ 0A 标定开始：ChArUco 板 {0}×{1} 方格(内角点 {2}×{3})，格距 {4:F1} mm，marker {6:F1} mm，目标 {5} 张。",
                     s.BoardCellsX, s.BoardCellsY, s.BoardCellsX - 1, s.BoardCellsY - 1,
-                    s.BoardSquareMm, s.IntrinsicsImageCount), Color.Black);
+                    s.BoardSquareMm, s.IntrinsicsImageCount, s.BoardMarkerMm), Color.Black);
             }
             catch (Exception ex) { SetStatus("0A 启动异常: " + ex.Message, Color.Firebrick); Log("异常: " + ex.Message, Color.Firebrick); }
         }

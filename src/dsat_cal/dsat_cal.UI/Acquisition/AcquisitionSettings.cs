@@ -25,10 +25,11 @@ namespace dsat_cal.UI.Acquisition
         public int MaxReframes = 5;          // 单帧最多重采次数，超出则判失败
         public int MinPnpPoints = 12;        // PnP 最少角点数，低于此直接丢弃
 
-        // ---- 0A 内参标定靶标板参数 ----
-        public int BoardCellsX = 10;         // 棋盘格方格数(X)，内角点 = BoardCellsX-1
-        public int BoardCellsY = 7;          // 棋盘格方格数(Y)，内角点 = BoardCellsY-1
-        public double BoardSquareMm = 20.0;  // 方格边长(mm)，即相邻内角点间距
+        // ---- 0A 内参标定靶标板参数（ChArUco 靶标板）----
+        public int BoardCellsX = 14;         // ChArUco 方格数(X)，内角点 = BoardCellsX-1
+        public int BoardCellsY = 9;          // ChArUco 方格数(Y)，内角点 = BoardCellsY-1
+        public double BoardSquareMm = 20.0;  // 方格边长(mm)，即 marker 中心间距
+        public double BoardMarkerMm = 15.0;  // marker 黑色方块边长(mm)
         public int IntrinsicsImageCount = 15;// 0A 采集图像数(不同角度/距离)
 
         // ---- 真实硬件连接参数 ----

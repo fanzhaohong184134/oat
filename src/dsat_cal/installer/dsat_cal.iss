@@ -25,6 +25,14 @@ Name: "chs"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
 [Files]
 Source: "dist\dsat_cal\dsat_cal.UI.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\dsat_cal\dsat_cal.Engine.exe";   DestDir: "{app}"; Flags: ignoreversion
+Source: "dist\dsat_cal\OpenCvSharp.dll";       DestDir: "{app}"; Flags: ignoreversion
+Source: "dist\dsat_cal\dsat_cal.Vision.dll";   DestDir: "{app}"; Flags: ignoreversion
+Source: "dist\dsat_cal\dsat.Shared.dll";       DestDir: "{app}"; Flags: ignoreversion
+Source: "dist\dsat_cal\System.Buffers.dll";          DestDir: "{app}"; Flags: ignoreversion
+Source: "dist\dsat_cal\System.Memory.dll";           DestDir: "{app}"; Flags: ignoreversion
+Source: "dist\dsat_cal\System.Numerics.Vectors.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "dist\dsat_cal\System.Runtime.CompilerServices.Unsafe.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "dist\dsat_cal\dll\*"; DestDir: "{app}\dll"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "dist\dsat_cal\samples\*";             DestDir: "{app}\samples"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "dist\dsat_cal\README.md";             DestDir: "{app}"; Flags: ignoreversion isreadme
 

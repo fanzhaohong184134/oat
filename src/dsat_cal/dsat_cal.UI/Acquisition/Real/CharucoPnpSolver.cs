@@ -1,31 +1,47 @@
 using System;
+using System.Collections.Generic;
 using dsat_cal.Vision;
 
 namespace dsat_cal.UI.Acquisition.Real
 {
     /// <summary>
-    /// 棋盘格 PnP 适配器：内部调用 dsat_cal.Vision 的 <see cref="ChessboardDetector"/> +
-    /// <see cref="PnpSolver"/>，替换原 <c>OpenCvCharucoPnpSolver</c>
-    /// （该骨架在未定义 USE_OPENCV 时直接 throw，且 ReprojRms 写死为 0，丢帧判据永不触发）。
-    /// 本适配器把重投影 RMS 与角点数原样带出，供采集编排的丢帧判据使用。
+    /// ChArUco 靶标板 PnP 适配器：
+    /// <list type="number">
+    /// <item><see cref="OpenCvCharucoDetector"/> 用 OpenCV 检出 ArUco marker（id + 4 角点像素）；</item>
+    /// <item><see cref="CharucoBoard"/>（纯 C#）按板模型装配内角点，输出<b>工程板系</b> 3D 角点；</item>
+    /// <item><see cref="PnpSolver"/> 解算位姿，带出重投影 RMS 供丢帧判据使用。</item>
+    /// </list>
+    /// <para>板系 3D 角点口径：原点 = <b>左上内角点</b>，X 沿列（图纸右）、Y 沿行（图纸下）、Z=0，
+    /// 与 <see cref="ZhangCalibrator.BuildBoardObjectPoints"/> 完全一致，因此 0A/0B/0C/0D 复用同一套坐标约定。</para>
     /// </summary>
     public sealed class CharucoPnpSolver : ICharucoPnpSolver
     {
-        private readonly int _cornerCols;
-        private readonly int _cornerRows;
         private readonly double _squareMm;
-        private readonly ChessboardDetector _detector;
+        private readonly CharucoBoard _board;
+        private readonly OpenCvCharucoDetector _detector;
         private readonly PnpSolver _pnp;
 
-        /// <param name="cornerCols">内角点列数（如 9×6 板的 9）。</param>
-        /// <param name="cornerRows">内角点行数（如 9×6 板的 6）。</param>
-        /// <param name="squareMm">相邻内角点间距（mm），即棋盘格方格边长。</param>
-        public CharucoPnpSolver(int cornerCols, int cornerRows, double squareMm)
+        /// <param name="cellsX">方格数（X 方向），物理板 14×9 板传 14。</param>
+        /// <param name="cellsY">方格数（Y 方向），物理板传 9。</param>
+        /// <param name="squareMm">方格边长（mm），即 marker 中心间距。</param>
+        /// <param name="markerMm">marker 黑色方块边长（mm）。</param>
+        public CharucoPnpSolver(int cellsX, int cellsY, double squareMm, double markerMm = 15.0)
         {
-            _cornerCols = cornerCols;
-            _cornerRows = cornerRows;
             _squareMm = squareMm;
-            _detector = new ChessboardDetector { ExpectedCols = cornerCols, ExpectedRows = cornerRows };
+            _board = new CharucoBoard
+            {
+                CellsX = cellsX,
+                CellsY = cellsY,
+                SquareMm = squareMm,
+                MarkerMm = markerMm
+            };
+            _detector = new OpenCvCharucoDetector
+            {
+                CellsX = cellsX,
+                CellsY = cellsY,
+                SquareMm = squareMm,
+                MarkerMm = markerMm
+            };
             _pnp = new PnpSolver();
         }
 
@@ -44,25 +60,42 @@ namespace dsat_cal.UI.Acquisition.Real
                 return raw;
             }
 
-            ChessboardDetection det;
-            if (string.Equals(image.PixelFormat, "BGR8", StringComparison.OrdinalIgnoreCase))
-                det = _detector.DetectBgr(image.Data, image.Width, image.Height);
-            else
-                det = _detector.Detect(image.Data, image.Width, image.Height);
-
-            if (!det.Ok || det.Corners == null || det.Corners.Count < _pnp.MinPoints)
+            List<CharucoMarkerHit> markers;
+            try
             {
-                raw.Message = string.IsNullOrEmpty(det.Message)
-                    ? "未检出足够棋盘格角点（离焦/板出视场/光照不足）。"
-                    : det.Message;
+                markers = _detector.Detect(image.Data, image.Width, image.Height, image.PixelFormat);
+            }
+            catch (Exception ex)
+            {
+                raw.Message = "OpenCV 检测异常：" + ex.Message;
+                return raw;
+            }
+            if (markers.Count == 0)
+            {
+                raw.Message = "未检出任何 ArUco marker（离焦/板出视场/光照不足/字典不匹配）。";
                 return raw;
             }
 
-            // 板系 3D 角点：原点在第一个内角点，X 沿列、Y 沿行，Z=0（与 ZhangCalibrator 约定一致）
-            var obj = ZhangCalibrator.BuildBoardObjectPoints(_cornerCols, _cornerRows, _squareMm);
+            var det = _board.Assemble(markers);
+            if (!det.Ok)
+            {
+                raw.Message = string.IsNullOrEmpty(det.Message)
+                    ? "ChArUco 内角点装配失败。"
+                    : det.Message;
+                return raw;
+            }
+            if (det.ImagePoints.Count < _pnp.MinPoints)
+            {
+                raw.Message = string.Format("内角点不足（{0} < {1}）。", det.ImagePoints.Count, _pnp.MinPoints);
+                return raw;
+            }
+
+            // 板系 3D 角点：原点在左上内角点，X 沿列、Y 沿行，Z=0
+            var obj = det.ObjectPoints;
+            var img = det.ImagePoints;
 
             var k = ToVisionIntrinsics(intrinsics);
-            var r = _pnp.Solve(obj, det.Corners, k);
+            var r = _pnp.Solve(obj, img, k);
 
             raw.Ok = r.Ok;
             raw.ReprojRms = r.ReprojRms;

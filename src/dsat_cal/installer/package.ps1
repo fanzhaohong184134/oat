@@ -19,8 +19,20 @@ if ($LASTEXITCODE -ne 0) { throw "编译失败" }
 if (Test-Path $dist) { Remove-Item $dist -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
 New-Item -ItemType Directory -Force -Path "$dist\samples" | Out-Null
-Copy-Item "$root\dsat_cal.UI\bin\Release\dsat_cal.UI.exe" $dist -Force
-Copy-Item "$root\dsat_cal.Engine\bin\Release\dsat_cal.Engine.exe"     $dist -Force
+
+$uiBin = "$root\dsat_cal.UI\bin\Release"
+Copy-Item "$uiBin\dsat_cal.UI.exe" $dist -Force
+Copy-Item "$uiBin\dsat_cal.Engine.exe" $dist -Force
+# OpenCvSharp 托管库 + 原生库（ChArUco 检测依赖）
+Copy-Item "$uiBin\OpenCvSharp.dll" $dist -Force
+Copy-Item "$uiBin\System.Buffers.dll", "$uiBin\System.Memory.dll",
+         "$uiBin\System.Numerics.Vectors.dll", "$uiBin\System.Runtime.CompilerServices.Unsafe.dll" $dist -Force
+Copy-Item "$uiBin\dll\x64" "$dist\dll\x64" -Recurse -Force
+Copy-Item "$uiBin\dll\x86" "$dist\dll\x86" -Recurse -Force
+# 视觉算法库
+Copy-Item "$uiBin\dsat_cal.Vision.dll" $dist -Force
+Copy-Item "$uiBin\dsat.Shared.dll" $dist -Force
+
 Copy-Item "$root\samples\*_input.json" "$dist\samples" -Force
 Copy-Item "$root\README.md" $dist -Force -ErrorAction SilentlyContinue
 

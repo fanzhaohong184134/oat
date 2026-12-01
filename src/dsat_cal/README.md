@@ -10,7 +10,7 @@
 |------|------|------|
 | `dsat_cal.Engine` | `dsat_cal.Engine.exe` | 无界面引擎：0A/0B/0C/0D 解算+判据+写配置+归档 |
 | `dsat_cal.UI` | `dsat_cal.UI.exe` | 界面：采集输入、调用引擎、展示结果 |
-| `dsat_cal.Vision` | `dsat_cal.Vision.dll` | 纯 C# 视觉算法：检角点/标定/PnP（零依赖） |
+| `dsat_cal.Vision` | `dsat_cal.Vision.dll` | 视觉算法：ChArUco marker 检测 + 棋盘格角点 + Zhang 标定 + PnP（依赖 OpenCvSharp4） |
 | `installer` | zip / Inno Setup | 独立打包安装 |
 | `samples` | *_input.json | 可运行样例 |
 
@@ -67,15 +67,11 @@ dsat_cal.Engine.exe --step 0D --input samples\0D_input.json --output out.json --
   - 三个 IO 驱动：`IndustrialCameraSource`（相机 SDK，骨架）、`Bwt901ImuSource`（对接 `Bwt901ble`，骨架）、`OpenCvCharucoPnpSolver`（**含 OpenCvSharp 参考实现**，见下）。
   - 真实模式内参**自动从 `calibration_config.json` 读取**（`ConfigLoader`），未找到时用占位内参并提示先做 0A。
 
-### 启用 OpenCvSharp 真实 PnP
+### 真实 PnP（ChArUco 板，OpenCvSharp4）
 
-`OpenCvCharucoPnpSolver` 默认走骨架（零依赖、可离线编译）；启用真实 PnP：
+`OpenCvCharucoPnpSolver` 走 OpenCvSharp4 官方 API：`CvAruco.DetectMarkers → CharucoBoard.Assemble（PnP 解算）`。`OpenCvCharucoDetector`（位于 `dsat_cal.Vision`）用 `CvAruco.DetectMarkers` 检测 ArUco marker，`CharucoBoard` 两遍单应装配内角点，`ZhangCalibrator` 直接标定（marker 带唯一编码，无 180° 方向歧义）。
 
-1. NuGet 安装 `OpenCvSharp4` + `OpenCvSharp4.runtime.win`；
-2. 在 `dsat_cal.UI.csproj` 的 `DefineConstants` 追加 `USE_OPENCV`；
-3. 按物理靶标板修改 `OpenCvCharucoPnpSolver` 的 `CharucoBoard` 参数（格数/尺寸/字典）。
-
-参考实现（`#if USE_OPENCV` 分支）：`CvAruco.DetectMarkers → InterpolateCornersCharuco → EstimatePoseCharucoBoard`，并用零畸变 `ProjectPoints` 得校正后板原点像素。
+按物理靶标板修改 `OpenCvCharucoDetector` / `CharucoBoard` 的板参数（格数/尺寸/字典）；棋盘格检测器（`ChessboardDetector`）保留为纯棋盘格兼容路径。
 
 接入真实硬件只需实现相机/IMU 两个骨架类的方法体（PnP 参考实现已给出），采集编排/引擎/界面/契约均无需改动。
 
