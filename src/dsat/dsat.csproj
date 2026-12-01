@@ -115,6 +115,7 @@
   <Target Name="CopyCameraFiles" AfterTargets="Build">
     <Copy SourceFiles="$(ProjectDir)..\shared\camera\dlls\x64\Release\demo_jpeg_app.exe" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="Exists('$(ProjectDir)..\shared\camera\dlls\x64\Release\demo_jpeg_app.exe')" />
     <Copy SourceFiles="$(ProjectDir)..\shared\camera\dlls\x64\Release\demo_h264_app.exe" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="Exists('$(ProjectDir)..\shared\camera\dlls\x64\Release\demo_h264_app.exe')" />
+    <Copy SourceFiles="$(ProjectDir)..\shared\camera\dlls\x64\Release\demo_control.exe" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="Exists('$(ProjectDir)..\shared\camera\dlls\x64\Release\demo_control.exe')" />
     <Copy SourceFiles="$(ProjectDir)..\shared\camera\dlls\x64\Release\libcurl.dll" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="Exists('$(ProjectDir)..\shared\camera\dlls\x64\Release\libcurl.dll')" />
     <Copy SourceFiles="$(ProjectDir)..\shared\camera\dlls\x64\Release\websockets.dll" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="Exists('$(ProjectDir)..\shared\camera\dlls\x64\Release\websockets.dll')" />
     <Copy SourceFiles="$(ProjectDir)..\shared\camera\dlls\x64\Release\ffmpeg.exe" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" Condition="Exists('$(ProjectDir)..\shared\camera\dlls\x64\Release\ffmpeg.exe')" />
@@ -130,6 +131,7 @@
     <None Include="..\shared\camera\src\demo_jpeg.c" />
     <None Include="..\shared\camera\src\demo_h264.c" />
     <None Include="..\shared\camera\src\demo_yuv.c" />
+    <None Include="..\shared\camera\src\deno_control.c" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>

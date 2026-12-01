@@ -28,12 +28,13 @@ echo [build_camera] src\demo_jpeg_app.c not found, skip.
 exit /b 0
 :src_ok
 
-REM 检查是否需要编译（两个exe都存在则跳过）
+REM 检查是否需要编译（三个exe都存在则跳过）
 set "NEED_BUILD=0"
 if not exist "%OUTPUT_DIR%\demo_jpeg_app.exe" set "NEED_BUILD=1"
 if not exist "%OUTPUT_DIR%\demo_h264_app.exe" set "NEED_BUILD=1"
+if not exist "%OUTPUT_DIR%\demo_control.exe" set "NEED_BUILD=1"
 if "%NEED_BUILD%"=="0" (
-    echo [build_camera] Both exe exist, skip.
+    echo [build_camera] All exe exist, skip.
     exit /b 0
 )
 
@@ -108,8 +109,21 @@ if errorlevel 1 (
 )
 :skip_h264
 
+REM 编译 demo_control.exe（相机参数设置工具）
+if exist "%OUTPUT_DIR%\demo_control.exe" goto :skip_control
+if not exist "%SRC_DIR%\deno_control.c" goto :skip_control
+echo [build_camera] Compiling demo_control.exe ...
+cl.exe %CL_FLAGS% /I"%INCLUDE_DIR%" "%SRC_DIR%\deno_control.c" /link /LIBPATH:"%LIB_DIR%" %LINK_LIBS% /OUT:"%OUTPUT_DIR%\demo_control.exe"
+if errorlevel 1 (
+    echo [build_camera] demo_control.exe compile failed.
+) else (
+    echo [build_camera] OK: demo_control.exe built.
+)
+:skip_control
+
 REM 清理obj
 if exist "%SRC_DIR%\demo_jpeg_app.obj" del /q "%SRC_DIR%\demo_jpeg_app.obj"
 if exist "%SRC_DIR%\demo_h264_app.obj" del /q "%SRC_DIR%\demo_h264_app.obj"
+if exist "%SRC_DIR%\deno_control.obj" del /q "%SRC_DIR%\deno_control.obj"
 
 exit /b 0
