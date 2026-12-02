@@ -154,9 +154,17 @@ namespace dsat.DataProcessing.PostProcessing
                 if (circleDetected && drawDetectedCircleOutline)
                 {
                     float rr = Math.Max(10f, Math.Min(400f, detectedRadius));
+                    // 圆形靶标：画圆轮廓
                     using (var cp = new Pen(Color.FromArgb(180, 255, 208, 0), 2f))
                     {
                         g.DrawEllipse(cp, cx - rr, cy - rr, rr * 2f, rr * 2f);
+                    }
+                    // 十字形角标：画十字轮廓（臂长 = detectedRadius）
+                    float armLen = Math.Max(15f, Math.Min(300f, detectedRadius));
+                    using (var xp = new Pen(Color.FromArgb(180, 255, 208, 0), 2f))
+                    {
+                        g.DrawLine(xp, cx - armLen, cy, cx + armLen, cy);
+                        g.DrawLine(xp, cx, cy - armLen, cx, cy + armLen);
                     }
                 }
                 g.DrawLine(halo, cx, cy, tipX, tipY);
@@ -211,7 +219,7 @@ namespace dsat.DataProcessing.PostProcessing
 
         private static byte[] EncodeJpeg(Bitmap bitmap)
         {
-            var codec = GetJpegCodec();
+            var codec = JpegCodec;
             using (var ms = new MemoryStream())
             {
                 if (codec != null)
@@ -338,6 +346,8 @@ namespace dsat.DataProcessing.PostProcessing
         {
             return (value ?? string.Empty).Replace("\"", "\"\"");
         }
+
+        private static readonly ImageCodecInfo JpegCodec = GetJpegCodec();
 
         private static ImageCodecInfo GetJpegCodec()
         {

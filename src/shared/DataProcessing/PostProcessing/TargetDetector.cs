@@ -18,7 +18,7 @@ namespace dsat.DataProcessing.PostProcessing
     }
 
     /// <summary>
-    /// 靶标（圆形靶标/靶心）中心检测器。
+    /// 靶标检测器：支持圆形靶标与十字形角标两种模式。
     /// 对应《校准与测量流程》Step 4「靶标检测」：对每帧图像检出靶标中心原始像素坐标。
     /// 像素访问统一走 LockBits，避免 GetPixel 的逐像素 GDI+ 调用开销。
     /// </summary>
@@ -26,21 +26,17 @@ namespace dsat.DataProcessing.PostProcessing
     {
         private const int DetectMaxSide = 960;
         private const double MinScore = 0.52;
+        private const double MinCrossScore = 0.45;
 
         /// <summary>
-        /// 检测图像中的靶标中心。
+        /// 检测图像中的靶标中心（自动选择圆形或十字形）。
         /// 失败时返回 Detected=false，U/V 回退为图像中心（不参与解算，仅用于标注兜底）。
         /// </summary>
         public static TargetDetectionResult Detect(Bitmap image)
         {
             if (image == null) throw new ArgumentNullException("image");
 
-            var result = new TargetDetectionResult
-            {
-                U = image.Width / 2.0,
-                V = image.Height / 2.0
-            };
-
+            // 单次缩放解码，两种检测共用同一张缩略图
             double scale = 1.0;
             int w = image.Width;
             int h = image.Height;
@@ -58,23 +54,67 @@ namespace dsat.DataProcessing.PostProcessing
                 g.DrawImage(image, 0, 0, w, h);
 
                 byte[] gray = BuildGrayAveraged(small);
-                int threshold = OtsuThreshold(gray, w, h);
 
-                CircleCandidate dark = FindBestCircle(gray, w, h, threshold, true);
-                CircleCandidate light = FindBestCircle(gray, w, h, threshold, false);
-                CircleCandidate winner = PickBetter(dark, light);
+                // 圆形检测
+                var circle = DetectCircleOnGray(gray, w, h, scale, image.Width / 2.0, image.Height / 2.0);
+                // 十字形检测
+                var crosshair = DetectCrosshairOnGray(gray, w, h, scale, image.Width / 2.0, image.Height / 2.0);
 
-                if (winner == null || winner.Score < MinScore)
-                    return result;
-
-                double invScale = 1.0 / scale;
-                result.Detected = true;
-                result.U = winner.CenterX * invScale;
-                result.V = winner.CenterY * invScale;
-                result.Radius = winner.Radius * invScale;
-                result.Score = winner.Score;
-                return result;
+                // 取评分更高的结果
+                if (circle.Detected && crosshair.Detected)
+                    return circle.Score >= crosshair.Score ? circle : crosshair;
+                if (circle.Detected) return circle;
+                if (crosshair.Detected) return crosshair;
+                return circle; // 都没检测到，返回默认
             }
+        }
+
+        /// <summary>
+        /// 检测圆形靶标中心（接受已缩放的灰度数组，避免重复解码）。
+        /// </summary>
+        public static TargetDetectionResult DetectCircle(Bitmap image)
+        {
+            if (image == null) throw new ArgumentNullException("image");
+            var result = new TargetDetectionResult { U = image.Width / 2.0, V = image.Height / 2.0 };
+
+            double scale = 1.0;
+            int w = image.Width, h = image.Height;
+            if (Math.Max(w, h) > DetectMaxSide)
+            {
+                scale = DetectMaxSide / (double)Math.Max(w, h);
+                w = Math.Max(64, (int)Math.Round(image.Width * scale));
+                h = Math.Max(64, (int)Math.Round(image.Height * scale));
+            }
+
+            using (var small = new Bitmap(w, h, PixelFormat.Format24bppRgb))
+            using (var g = Graphics.FromImage(small))
+            {
+                g.InterpolationMode = InterpolationMode.HighQualityBilinear;
+                g.DrawImage(image, 0, 0, w, h);
+                byte[] gray = BuildGrayAveraged(small);
+                return DetectCircleOnGray(gray, w, h, scale, result.U, result.V);
+            }
+        }
+
+        private static TargetDetectionResult DetectCircleOnGray(byte[] gray, int w, int h, double scale, double fallbackU, double fallbackV)
+        {
+            var result = new TargetDetectionResult { U = fallbackU, V = fallbackV };
+            int threshold = OtsuThreshold(gray, w, h);
+
+            CircleCandidate dark = FindBestCircle(gray, w, h, threshold, true);
+            CircleCandidate light = FindBestCircle(gray, w, h, threshold, false);
+            CircleCandidate winner = PickBetter(dark, light);
+
+            if (winner == null || winner.Score < MinScore)
+                return result;
+
+            double invScale = 1.0 / scale;
+            result.Detected = true;
+            result.U = winner.CenterX * invScale;
+            result.V = winner.CenterY * invScale;
+            result.Radius = winner.Radius * invScale;
+            result.Score = winner.Score;
+            return result;
         }
 
         private sealed class CircleCandidate
@@ -104,7 +144,7 @@ namespace dsat.DataProcessing.PostProcessing
 
             bool[] visited = new bool[n];
             int minArea = Math.Max(120, n / 1800);
-            int maxArea = n / 2;
+            int maxArea = n / 8;   // 靶标不应超过 1/8 画面面积
             const int minPerimeter = 20;
 
             CircleCandidate best = null;
@@ -187,7 +227,6 @@ namespace dsat.DataProcessing.PostProcessing
                     float circScore = Math.Max(0f, Math.Min(1f, circularity));
 
                     float score = circScore * 0.52f + ratioScore * 0.28f + fillScore * 0.20f;
-                    score += Math.Min(0.2f, area / (float)n);
 
                     if (best == null || score > best.Score)
                     {
@@ -242,6 +281,173 @@ namespace dsat.DataProcessing.PostProcessing
             }
 
             return gray;
+        }
+
+        /// <summary>
+        /// 检测十字形角标中心（现场地面标志）。
+        /// 算法：Sobel 梯度 → 找水平/垂直梯度最强点 → 评分（梯度强度 + 对称性 + 十字形度）。
+        /// </summary>
+        public static TargetDetectionResult DetectCrosshair(Bitmap image)
+        {
+            if (image == null) throw new ArgumentNullException("image");
+            var result = new TargetDetectionResult { U = image.Width / 2.0, V = image.Height / 2.0 };
+
+            double scale = 1.0;
+            int w = image.Width, h = image.Height;
+            if (Math.Max(w, h) > DetectMaxSide)
+            {
+                scale = DetectMaxSide / (double)Math.Max(w, h);
+                w = Math.Max(64, (int)Math.Round(image.Width * scale));
+                h = Math.Max(64, (int)Math.Round(image.Height * scale));
+            }
+
+            using (var small = new Bitmap(w, h, PixelFormat.Format24bppRgb))
+            using (var g = Graphics.FromImage(small))
+            {
+                g.InterpolationMode = InterpolationMode.HighQualityBilinear;
+                g.DrawImage(image, 0, 0, w, h);
+                byte[] gray = BuildGrayAveraged(small);
+                return DetectCrosshairOnGray(gray, w, h, scale, result.U, result.V);
+            }
+        }
+
+        private static TargetDetectionResult DetectCrosshairOnGray(byte[] gray, int w, int h, double scale, double fallbackU, double fallbackV)
+        {
+            var result = new TargetDetectionResult { U = fallbackU, V = fallbackV };
+            var hit = FindCrosshairCenter(gray, w, h);
+            if (hit == null || hit.Score < MinCrossScore)
+                return result;
+
+            double invScale = 1.0 / scale;
+            result.Detected = true;
+            result.U = hit.CenterX * invScale;
+            result.V = hit.CenterY * invScale;
+            result.Radius = hit.ArmLen * invScale;
+            result.Score = hit.Score;
+            return result;
+        }
+
+        private sealed class CrosshairHit
+        {
+            public float CenterX;
+            public float CenterY;
+            public float ArmLen;
+            public float Score;
+        }
+
+        /// <summary>
+        /// Sobel 梯度 + 十字形评分：找水平/垂直梯度最强且对称的交叉点。
+        /// </summary>
+        private static CrosshairHit FindCrosshairCenter(byte[] gray, int w, int h)
+        {
+            int n = w * h;
+            // Sobel 梯度
+            float[] gx = new float[n];
+            float[] gy = new float[n];
+            float maxGrad = 0;
+
+            for (int y = 1; y < h - 1; y++)
+            {
+                int row = y * w;
+                for (int x = 1; x < w - 1; x++)
+                {
+                    int i = row + x;
+                    // Sobel X
+                    int sx = gray[i - w - 1] + 2 * gray[i - 1] + gray[i + w - 1]
+                           - gray[i - w + 1] - 2 * gray[i + 1] - gray[i + w + 1];
+                    // Sobel Y
+                    int sy = gray[i - w - 1] + 2 * gray[i - w] + gray[i - w + 1]
+                           - gray[i + w - 1] - 2 * gray[i + w] - gray[i + w + 1];
+                    float mag = (float)Math.Sqrt(sx * sx + sy * sy);
+                    gx[i] = sx;
+                    gy[i] = sy;
+                    if (mag > maxGrad) maxGrad = mag;
+                }
+            }
+
+            if (maxGrad < 1f) return null;
+            float invMax = 1f / maxGrad;
+
+            // 在图像中心区域搜索（十字靶标一般在画面中央附近）
+            int cx0 = w / 4, cx1 = w * 3 / 4;
+            int cy0 = h / 4, cy1 = h * 3 / 4;
+
+            CrosshairHit best = null;
+            float bestScore = 0;
+
+            for (int y = cy0; y < cy1; y += 2)
+            {
+                for (int x = cx0; x < cx1; x += 2)
+                {
+                    int i = y * w + x;
+                    float hGrad = Math.Abs(gx[i]) * invMax;
+                    float vGrad = Math.Abs(gy[i]) * invMax;
+
+                    // 十字形需要水平+垂直梯度都强
+                    if (hGrad < 0.15f || vGrad < 0.15f) continue;
+
+                    // 沿水平/垂直方向采样梯度衰减，评估臂长与对称性
+                    float armH = MeasureArm(gray, gx, gy, w, h, x, y, true, invMax);
+                    float armV = MeasureArm(gray, gx, gy, w, h, x, y, false, invMax);
+                    if (armH < 8 || armV < 8) continue;
+
+                    float minArm = Math.Min(armH, armV);
+                    float maxArm = Math.Max(armH, armV);
+                    float symmetry = 1f - Math.Min(1f, (maxArm - minArm) / (maxArm + 1f));
+
+                    // 评分：梯度强度 × 对称性 × 十字形度（两臂都有足够长度）
+                    float crossScore = (hGrad + vGrad) * 0.5f * symmetry * 0.6f
+                                     + Math.Min(minArm / 40f, 1f) * 0.4f;
+
+                    if (crossScore > bestScore)
+                    {
+                        bestScore = crossScore;
+                        best = new CrosshairHit
+                        {
+                            CenterX = x,
+                            CenterY = y,
+                            ArmLen = (armH + armV) * 0.5f,
+                            Score = crossScore
+                        };
+                    }
+                }
+            }
+
+            return best;
+        }
+
+        /// <summary>
+        /// 从中心沿指定方向测量梯度臂长（梯度持续显著的像素数）。
+        /// </summary>
+        private static float MeasureArm(byte[] gray, float[] gx, float[] gy,
+            int w, int h, int cx, int cy, bool horizontal, float invMax)
+        {
+            float len = 0;
+            int step = horizontal ? 1 : w;
+
+            // 正方向
+            for (int d = 1; d < Math.Max(w, h) / 2; d++)
+            {
+                int x = cx + (horizontal ? d : 0);
+                int y = cy + (horizontal ? 0 : d);
+                if (x < 0 || x >= w || y < 0 || y >= h) break;
+                int i = y * w + x;
+                float grad = horizontal ? Math.Abs(gy[i]) : Math.Abs(gx[i]);
+                if (grad * invMax < 0.08f) break;
+                len++;
+            }
+            // 负方向
+            for (int d = 1; d < Math.Max(w, h) / 2; d++)
+            {
+                int x = cx - (horizontal ? d : 0);
+                int y = cy - (horizontal ? d : 0);
+                if (x < 0 || x >= w || y < 0 || y >= h) break;
+                int i = y * w + x;
+                float grad = horizontal ? Math.Abs(gy[i]) : Math.Abs(gx[i]);
+                if (grad * invMax < 0.08f) break;
+                len++;
+            }
+            return len;
         }
 
         private static int OtsuThreshold(byte[] gray, int w, int h)

@@ -1,17 +1,26 @@
 using System;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
 namespace dsat.Camera
 {
     /// <summary>
-    /// 浮动窗口 - 显示相机实时预览画面
+    /// 浮动窗口 - 显示相机实时预览画面，叠加十字准星辅助对齐。
     /// </summary>
     public class FloatingPreviewForm : Form
     {
         private PictureBox _pictureBox;
         private Label _statusLabel;
         private Image _currentImage;
+        private bool _showCrosshair = true;
+
+        /// <summary>是否显示十字准星叠加层。</summary>
+        public bool ShowCrosshair
+        {
+            get { return _showCrosshair; }
+            set { _showCrosshair = value; _pictureBox?.Invalidate(); }
+        }
 
         public FloatingPreviewForm()
         {
@@ -30,7 +39,7 @@ namespace dsat.Camera
             this.FormBorderStyle = FormBorderStyle.SizableToolWindow;
             this.MinimumSize = new Size(320, 280);
 
-            // 图片显示
+            // 图片显示（自定义绘制以叠加十字准星）
             _pictureBox = new PictureBox
             {
                 Dock = DockStyle.Fill,
@@ -38,6 +47,7 @@ namespace dsat.Camera
                 BackColor = Color.FromArgb(30, 30, 30),
                 BorderStyle = BorderStyle.None
             };
+            _pictureBox.Paint += PictureBox_Paint;
 
             _statusLabel = new Label
             {
@@ -54,6 +64,58 @@ namespace dsat.Camera
             this.Controls.Add(_statusLabel);
 
             this.ResumeLayout(false);
+        }
+
+        /// <summary>
+        /// 在预览画面上绘制十字准星：中心圆 + 水平/垂直线 + 四角刻度。
+        /// 辅助现场将相机中心对准地面十字靶标。
+        /// </summary>
+        private void PictureBox_Paint(object sender, PaintEventArgs e)
+        {
+            if (!_showCrosshair) return;
+
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+
+            var rect = _pictureBox.ClientRectangle;
+            float cx = rect.Width / 2f;
+            float cy = rect.Height / 2f;
+            float armLen = Math.Min(rect.Width, rect.Height) * 0.38f;
+            float ringR = Math.Min(rect.Width, rect.Height) * 0.06f;
+
+            // 半透明黑色描边（保证在任何背景色上可见）
+            using (var haloPen = new Pen(Color.FromArgb(120, 0, 0, 0), 5f))
+            using (var crossPen = new Pen(Color.FromArgb(220, 255, 80, 80), 2.5f))
+            using (var ringPen = new Pen(Color.FromArgb(200, 255, 255, 255), 2f))
+            using (var tickPen = new Pen(Color.FromArgb(160, 255, 255, 255), 1.5f))
+            using (var centerBrush = new SolidBrush(Color.FromArgb(240, 255, 80, 80)))
+            {
+                // 中心圆环
+                g.DrawEllipse(ringPen, cx - ringR, cy - ringR, ringR * 2, ringR * 2);
+                g.DrawEllipse(haloPen, cx - ringR, cy - ringR, ringR * 2, ringR * 2);
+
+                // 十字线（水平 + 垂直）
+                g.DrawLine(haloPen, cx - armLen, cy, cx + armLen, cy);
+                g.DrawLine(crossPen, cx - armLen, cy, cx + armLen, cy);
+                g.DrawLine(haloPen, cx, cy - armLen, cx, cy + armLen);
+                g.DrawLine(crossPen, cx, cy - armLen, cx, cy + armLen);
+
+                // 四角刻度（T形准星）
+                float tickLen = armLen * 0.15f;
+                float tickOff = armLen * 0.7f;
+                // 上刻度
+                g.DrawLine(tickPen, cx - tickLen, cy - tickOff, cx + tickLen, cy - tickOff);
+                // 下刻度
+                g.DrawLine(tickPen, cx - tickLen, cy + tickOff, cx + tickLen, cy + tickOff);
+                // 左刻度
+                g.DrawLine(tickPen, cx - tickOff, cy - tickLen, cx - tickOff, cy + tickLen);
+                // 右刻度
+                g.DrawLine(tickPen, cx + tickOff, cy - tickLen, cx + tickOff, cy + tickLen);
+
+                // 中心点
+                float dotR = ringR * 0.35f;
+                g.FillEllipse(centerBrush, cx - dotR, cy - dotR, dotR * 2, dotR * 2);
+            }
         }
 
         /// <summary>
