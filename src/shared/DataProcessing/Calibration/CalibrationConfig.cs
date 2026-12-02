@@ -23,7 +23,7 @@ namespace dsat.DataProcessing.Calibration
         [DataMember] public double DeltaRoll { get; set; }
         [DataMember] public double MagneticDeclination { get; set; }
         [DataMember] public double HeightH { get; set; }
-        [DataMember] public double GThreshold { get; set; } = 0.005;
+        [DataMember] public double GThreshold { get; set; } = 0.02;
         [DataMember] public double OmegaThreshold { get; set; } = 0.3;
         [DataMember] public int MinStableFrames { get; set; } = 3;
         // 出厂工装留痕(由 CalibrationBench 写入；本程序仅展示/透传)
@@ -34,6 +34,9 @@ namespace dsat.DataProcessing.Calibration
         [DataMember] public bool HasIntrinsics { get; set; }
         [DataMember] public bool HasMounting { get; set; }
         [DataMember] public bool HasHeading { get; set; }
+        // 0D 综合验证通过标记：只有 Verified=true 才允许正式使用
+        [DataMember] public bool Verified { get; set; }
+        [DataMember] public string VerifiedAtUtc { get; set; }
 
         public void Save(string filePath)
         {

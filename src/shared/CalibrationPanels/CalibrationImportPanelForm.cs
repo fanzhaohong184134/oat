@@ -17,7 +17,7 @@ namespace dsat.CalibrationPanels
         private readonly CalibrationPathService _pathService;
         private TextBox _srcBox;
         private TextBox _summaryBox;
-        private TextBox _hBox;
+        private NumericUpDown _hNud;
         private TextBox _dBox;
         private Label _hHintLabel;
         private Label _checkResultLabel;
@@ -76,31 +76,50 @@ namespace dsat.CalibrationPanels
         {
             var content = new Panel { Dock = DockStyle.Fill, BackColor = ThemePanelBackground };
 
-            var lbH = CreateInfoLabel("相机到地面高度 H (mm，工作档 0.3–0.5 m 即 300–500)：");
-            lbH.Left = 12; lbH.Top = 20;
-            _hBox = CreateEditBox("", 160); _hBox.Left = 220; _hBox.Top = 16;
+            // H 行
+            _hNud = new NumericUpDown
+            {
+                Left = 280, Top = 18, Width = 90,
+                Minimum = 300, Maximum = 500, Value = 400,
+                DecimalPlaces = 1, Increment = 1
+            };
             _hHintLabel = CreateInfoLabel("");
-            _hHintLabel.Left = 390; _hHintLabel.Top = 20; _hHintLabel.Width = 240;
+            _hHintLabel.Left = 380; _hHintLabel.Top = 22; _hHintLabel.AutoSize = true;
 
-            var lbD = CreateInfoLabel("当地磁偏角 D (°，东偏为正)：");
-            lbD.Left = 12; lbD.Top = 60;
-            _dBox = CreateEditBox("", 160); _dBox.Left = 220; _dBox.Top = 56;
+            var lbH = new Label
+            {
+                Text = "相机到地面高度 H (mm，300–500)：",
+                Left = 12, Top = 22, AutoSize = true,
+                ForeColor = ThemeText, Font = Font
+            };
+
+            // D 行
+            _dBox = CreateEditBox("", 90);
+            _dBox.Left = 280; _dBox.Top = 58;
+
+            var lbD = new Label
+            {
+                Text = "当地磁偏角 D (°，东偏为正)：",
+                Left = 12, Top = 62, AutoSize = true,
+                ForeColor = ThemeText, Font = Font
+            };
 
             var note = CreateInfoLabel(
                 "说明：H、D 为现场变量，每次架站录入（出厂已含 ψ_offset/D 等，H 需现场测量）。\n" +
                 "H 用激光测距获取；未录入(H=0)时后处理偏移计算结果为 0。\n" +
                 "点『完成』写入 calibration_config.json。");
-            note.Left = 12; note.Top = 150;
+            note.Left = 12; note.Top = 96; note.AutoSize = true;
 
-            var checkBtn = new Button { Text = "一键校验完整性", Left = 12, Top = 104, Width = 150, Height = 28 };
+            var checkBtn = new Button { Text = "一键校验完整性", Left = 12, Top = 150, Width = 150, Height = 28 };
             StyleButton(checkBtn, false);
             checkBtn.Click += (s, e) => ShowCompleteness();
 
             _checkResultLabel = CreateInfoLabel("完整性：未校验");
-            _checkResultLabel.Left = 176; _checkResultLabel.Top = 110; _checkResultLabel.AutoSize = false;
+            _checkResultLabel.Left = 176; _checkResultLabel.Top = 154; _checkResultLabel.AutoSize = false;
             _checkResultLabel.Width = 470; _checkResultLabel.Height = 20;
 
-            content.Controls.Add(lbH); content.Controls.Add(_hBox);
+            content.Controls.Add(lbH); content.Controls.Add(_hNud);
+            content.Controls.Add(_hHintLabel);
             content.Controls.Add(lbD); content.Controls.Add(_dBox);
             content.Controls.Add(checkBtn);
             content.Controls.Add(_checkResultLabel);
@@ -109,41 +128,28 @@ namespace dsat.CalibrationPanels
             AddStep(new WizardStep
             {
                 Title = "现场参数 (H / D)",
-                Instruction = "录入本测站的相机高度 H 与磁偏角 D。",
+                Instruction = "录入本测站的相机高度 H 与磁偏角 D。H 范围 300–500 mm。",
                 Content = content,
                 OnEnter = () =>
                 {
                     var cfg = LoadConfigSafe(_pathService.ConfigPath);
-                    if (string.IsNullOrEmpty(_hBox.Text))
-                        _hBox.Text = cfg.HeightH.ToString("F1", CultureInfo.InvariantCulture);
+                    double hCur = cfg.HeightH;
+                    if (hCur > 0)
+                        _hNud.Value = (decimal)Math.Round(Math.Min(500, Math.Max(300, hCur)), 1);
                     if (string.IsNullOrEmpty(_dBox.Text))
                         _dBox.Text = cfg.MagneticDeclination.ToString("F4", CultureInfo.InvariantCulture);
-                    // T10：与出厂 0D 采集的 H_pnp 同量级核对(偏离过大黄色提示确认)
                     UpdateHHint(cfg);
                 },
                 OnValidate = () =>
                 {
-                    double h, d;
-                    if (!double.TryParse(_hBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out h) || h < 0)
-                    { SetStatus("H 格式错误(应为非负数值，mm)", false); return false; }
+                    double h = (double)_hNud.Value;
+                    double d;
                     if (!double.TryParse(_dBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out d))
                     { SetStatus("磁偏角 D 格式错误", false); return false; }
-                    // 工作档范围核对(出厂标定 H=0.3–0.5 m；超出仅警告确认，不硬拦)
-                    if (h > 0 && (h < 250 || h > 550))
+                    if (h < 300 || h > 500)
                     {
-                        var r = MessageBox.Show(
-                            string.Format(CultureInfo.InvariantCulture,
-                                "H={0:F1} mm 超出出厂工作档(300–500 mm)。标定内参在该档位有效，\n超档使用会引入尺度误差(δH/H 直接进位移)。\n\n仍要继续？", h),
-                            "工作档核对", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
-                        if (r != DialogResult.Yes) { SetStatus("已拦截：请核对 H 实测值", false); return false; }
-                    }
-                    // 完成时自动校验完整性，并拦截 H 缺失
-                    if (h <= 0)
-                    {
-                        var r = MessageBox.Show(
-                            "H=0（未录入相机高度）。后处理偏移计算结果将为 0。\n\n是否仍要完成？(建议：先测量并录入 H)",
-                            "完整性拦截", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
-                        if (r != DialogResult.Yes) { SetStatus("已拦截：请录入现场高度 H", false); return false; }
+                        SetStatus("H 应在 300–500 mm 范围内", false);
+                        return false;
                     }
                     return true;
                 }
@@ -162,6 +168,9 @@ namespace dsat.CalibrationPanels
 
             if (!(imp.Fx > 0 && imp.Fy > 0))
             { SetStatus("无有效内参(Fx/Fy)，请确认是完成 0A 的配置", false); return; }
+
+            // 0D 验证检查：未经过综合验证的配置不允许放行使用
+            bool notVerified = !imp.Verified;
 
             // 合并：保留本机已测量的 H / D(若导入值为空)
             var existing = LoadConfigSafe(_pathService.ConfigPath);
@@ -187,13 +196,17 @@ namespace dsat.CalibrationPanels
                 string.Format(CultureInfo.InvariantCulture, "航向 ψ_offset={0:F4}°  (板真方位 α={1:F2}°)\r\n", imp.PsiOffset, imp.AlphaBoard) +
                 string.Format(CultureInfo.InvariantCulture, "磁偏角 D={0:F4}°\r\n", imp.MagneticDeclination) +
                 string.Format(CultureInfo.InvariantCulture, "高度 H={0:F1} mm  {1}\r\n", imp.HeightH, hWarn ? "← 需在下一步录入" : "") +
+                string.Format(CultureInfo.InvariantCulture, "0D 验证: {0}\r\n", imp.Verified
+                    ? "✓ 已通过 (" + (string.IsNullOrEmpty(imp.VerifiedAtUtc) ? "?" : imp.VerifiedAtUtc) + ")"
+                    : "✗ 未通过/未执行") +
                 "──────────────────────────\r\n" +
                 (TryLoadVerification(Path.GetDirectoryName(Path.GetFullPath(src)), imp.DeviceId)
                     ?? "0D 放行报告: 未找到(可选，见工装 device_info/<设备号>/factory_verification/)") + "\r\n" +
+                (notVerified ? "⚠ 警告：该配置未经 0D 综合验证，不建议用于正式测量！" : "") +
                 (hWarn ? "⚠ H=0：请在『下一步』录入现场高度 H，否则后处理偏移为 0。" : "✓ 参数完整。");
 
-            SetStatus(hWarn ? "导入成功(注意：H=0，下一步录入)" : "导入成功", !hWarn);
-            _hBox.Text = imp.HeightH.ToString("F1", CultureInfo.InvariantCulture);
+            SetStatus(notVerified ? "导入成功(注意：未经 0D 验证)" : (hWarn ? "导入成功(注意：H=0，下一步录入)" : "导入成功"), !notVerified && !hWarn);
+            _hNud.Value = (decimal)Math.Round(Math.Min(500, Math.Max(300, imp.HeightH)), 1);
             _dBox.Text = imp.MagneticDeclination.ToString("F4", CultureInfo.InvariantCulture);
         }
 
@@ -201,8 +214,8 @@ namespace dsat.CalibrationPanels
         private void ShowCompleteness()
         {
             var cfg = LoadConfigSafe(_pathService.ConfigPath);
-            double h, d;
-            double hv = double.TryParse(_hBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out h) ? h : cfg.HeightH;
+            double d;
+            double hv = (double)_hNud.Value;
             double dv = double.TryParse(_dBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out d) ? d : cfg.MagneticDeclination;
 
             bool okK = cfg.Fx > 0 && cfg.Fy > 0 && cfg.Cx > 0 && cfg.Cy > 0;
@@ -247,9 +260,10 @@ namespace dsat.CalibrationPanels
             try
             {
                 var cfg = LoadConfigSafe(_pathService.ConfigPath);
-                double h, d;
-                if (double.TryParse(_hBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out h)) cfg.HeightH = h;
+                double h = (double)_hNud.Value;
+                double d;
                 if (double.TryParse(_dBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out d)) cfg.MagneticDeclination = d;
+                cfg.HeightH = h;
                 cfg.Save(_pathService.ConfigPath);
             }
             catch { /* 保存失败不阻断关闭 */ }
@@ -263,18 +277,11 @@ namespace dsat.CalibrationPanels
         {
             try
             {
-                double h;
-                if (!double.TryParse(_hBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out h)) h = cfg.HeightH;
+                double h = (double)_hNud.Value;
                 if (h <= 0)
                 {
                     _hHintLabel.Text = "← 出厂为 0，必须现场录入";
                     _hHintLabel.ForeColor = System.Drawing.Color.Firebrick;
-                    return;
-                }
-                if (h < 250 || h > 550)
-                {
-                    _hHintLabel.Text = "← 超出工作档 300–500 mm";
-                    _hHintLabel.ForeColor = System.Drawing.Color.DarkOrange;
                     return;
                 }
                 double hPnp = TryLoadFactoryHPnp();

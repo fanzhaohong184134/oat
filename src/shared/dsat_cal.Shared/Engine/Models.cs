@@ -45,7 +45,7 @@ namespace dsat_cal.Shared.Engine.Models
         [DataMember] public double MagneticDeclination; // 磁偏角 D(°)
         [DataMember] public double HeightH;             // 相机到地面高度 H(mm)，现场测量后填入
         // 稳态阈值(与 dsat 默认一致)
-        [DataMember] public double GThreshold = 0.005;
+        [DataMember] public double GThreshold = 0.02;
         [DataMember] public double OmegaThreshold = 0.3;
         [DataMember] public int MinStableFrames = 3;
         // 工装留痕(dsat 忽略)
@@ -60,11 +60,14 @@ namespace dsat_cal.Shared.Engine.Models
         [DataMember] public string LaserHeightCertExpiry;
         [DataMember] public string LevelMeterCertNo;       // 电子水平仪/温度记录仪证书号
         [DataMember] public string LevelMeterCertExpiry;
-        // 各步骤完成标记：用于区分"未标定"与"标定值恰好为 0"，dsat 忽略
+        // 各步骤完成标记：用于区分"未标定"与"标定值恰好为 0"
         [DataMember] public bool HasIntrinsics;          // Step 0A 已完成
         [DataMember] public bool HasMounting;            // Step 0B 已完成
         [DataMember] public bool HasHeading;             // Step 0C 已完成
         [DataMember] public string CalibratedAtUtc;
+        // 0D 综合验证通过标记：只有 Verified=true 才允许 dsat 导入放行
+        [DataMember] public bool Verified;               // Step 0D 已通过
+        [DataMember] public string VerifiedAtUtc;        // 0D 通过时间(留痕)
     }
 
     // ===================== Step 0A 相机内参 =====================

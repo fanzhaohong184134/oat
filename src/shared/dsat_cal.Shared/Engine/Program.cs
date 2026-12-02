@@ -280,6 +280,25 @@ namespace dsat_cal.Shared.Engine
             }
             catch (Exception ex) { Console.Error.WriteLine("报告生成警告: " + ex.Message); }
 
+            // 0D 通过后写 Verified=true 到 config：只有经过综合验证的标定成果才允许 dsat 导入放行
+            if (o.Passed && configPath != null)
+            {
+                UpdateConfig(configPath, deviceId, cfg =>
+                {
+                    cfg.Verified = true;
+                    cfg.VerifiedAtUtc = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
+                });
+            }
+            else if (!o.Passed && configPath != null && File.Exists(configPath))
+            {
+                // 0D 未通过：清除 Verified 标记，防止未验证的标定成果被 dsat 导入
+                try
+                {
+                    UpdateConfig(configPath, deviceId, cfg => cfg.Verified = false);
+                }
+                catch (Exception ex) { Console.Error.WriteLine("清除 Verified 标记失败: " + ex.Message); }
+            }
+
             return o.Passed;
         }
 

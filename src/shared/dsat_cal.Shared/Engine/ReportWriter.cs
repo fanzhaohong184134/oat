@@ -230,8 +230,8 @@ namespace dsat_cal.Shared.Engine
             sb.AppendLine(string.Format(ci, "- [{0}] δ_pitch/δ_roll、PsiOffset、MagneticDeclination 齐全",
                 okMountingHeading ? "x" : " "));
             sb.AppendLine(string.Format(ci, "- [{0}] HeightH=0（现场测量后由 dsat 导入面板录入）", cfg.HeightH <= 0 ? "x" : " "));
-            sb.AppendLine(string.Format(ci, "- [{0}] GThreshold/OmegaThreshold/MinStableFrames 默认 0.005/0.3/3",
-                (Math.Abs(cfg.GThreshold - 0.005) < 1e-9 && Math.Abs(cfg.OmegaThreshold - 0.3) < 1e-9 && cfg.MinStableFrames == 3) ? "x" : " "));
+            sb.AppendLine(string.Format(ci, "- [{0}] GThreshold/OmegaThreshold/MinStableFrames 默认 0.02/0.3/3",
+                (Math.Abs(cfg.GThreshold - 0.02) < 1e-9 && Math.Abs(cfg.OmegaThreshold - 0.3) < 1e-9 && cfg.MinStableFrames == 3) ? "x" : " "));
             // §6.2.4：判据阈值来源留痕
             string overriddenNote = (sup != null && sup.Overridden != null && sup.Overridden.Count > 0)
                 ? "；覆盖项：" + string.Join("、", sup.Overridden.ToArray())

@@ -115,8 +115,14 @@ namespace dsat.DataProcessing.Calibration
 
         public static T LoadFromFile<T>(string filePath)
         {
+            // 剥离 UTF-8 BOM：DataContractJsonSerializer 遇到 BOM 会报意外字符错误
+            byte[] raw = File.ReadAllBytes(filePath);
+            int offset = 0;
+            if (raw.Length >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF)
+                offset = 3;
+
             var serializer = new DataContractJsonSerializer(typeof(T));
-            using (var stream = File.OpenRead(filePath))
+            using (var stream = new MemoryStream(raw, offset, raw.Length - offset))
             {
                 return (T)serializer.ReadObject(stream);
             }
