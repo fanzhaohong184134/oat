@@ -13,7 +13,7 @@ namespace dsat.Camera
     /// 相机管理器 - 通过demo_jpeg_app.exe控制相机拍照
     /// 命令行格式: demo_jpeg_app.exe -i ip -d interval -f prefix [-n count]
     /// </summary>
-    public class CameraManager
+    public class CameraManager : IDisposable
     {
         public delegate void CaptureLogHandler(CameraLogRecord record);
         public event CaptureLogHandler OnCaptureLog;
@@ -995,6 +995,8 @@ namespace dsat.Camera
 
         private void ReadMjpegFrames(Stream stream)
         {
+            // 缓冲区批量读取，避免逐字节 ReadByte 的性能开销
+            byte[] buf = new byte[8192];
             MemoryStream frameBuffer = new MemoryStream();
             int prev = -1;
             bool started = false;
@@ -1003,39 +1005,43 @@ namespace dsat.Camera
             {
                 while (_isPreviewRunning)
                 {
-                    int b = stream.ReadByte();
-                    if (b < 0)
-                        break;
+                    int read = stream.Read(buf, 0, buf.Length);
+                    if (read <= 0) break;
 
-                    if (!started)
+                    for (int i = 0; i < read; i++)
                     {
-                        if (prev == 0xFF && b == 0xD8)
+                        int b = buf[i];
+
+                        if (!started)
                         {
-                            frameBuffer.SetLength(0);
-                            frameBuffer.WriteByte(0xFF);
-                            frameBuffer.WriteByte(0xD8);
-                            started = true;
-                        }
-                    }
-                    else
-                    {
-                        frameBuffer.WriteByte((byte)b);
-                        if (prev == 0xFF && b == 0xD9)
-                        {
-                            byte[] jpeg = frameBuffer.ToArray();
-                            using (MemoryStream ms = new MemoryStream(jpeg))
-                            using (Image img = Image.FromStream(ms))
+                            if (prev == 0xFF && b == 0xD8)
                             {
-                                _previewFrameCount++;
-                                // 订阅方接管该 Bitmap 的所有权（需自行 Dispose），此处不再释放
-                                OnPreviewImage?.Invoke(new Bitmap(img));
+                                frameBuffer.SetLength(0);
+                                frameBuffer.WriteByte(0xFF);
+                                frameBuffer.WriteByte(0xD8);
+                                started = true;
                             }
-                            started = false;
-                            frameBuffer.SetLength(0);
                         }
-                    }
+                        else
+                        {
+                            frameBuffer.WriteByte((byte)b);
+                            if (prev == 0xFF && b == 0xD9)
+                            {
+                                byte[] jpeg = frameBuffer.ToArray();
+                                using (MemoryStream ms = new MemoryStream(jpeg))
+                                using (Image img = Image.FromStream(ms))
+                                {
+                                    _previewFrameCount++;
+                                    // 订阅方接管该 Bitmap 的所有权（需自行 Dispose），此处不再释放
+                                    OnPreviewImage?.Invoke(new Bitmap(img));
+                                }
+                                started = false;
+                                frameBuffer.SetLength(0);
+                            }
+                        }
 
-                    prev = b;
+                        prev = b;
+                    }
                 }
             }
             catch (Exception ex)

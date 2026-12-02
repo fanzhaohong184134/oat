@@ -93,6 +93,8 @@ namespace dsat.DataProcessing.PostProcessing
         /// </summary>
         private static void DetectTargets(System.Collections.Generic.List<SyncedFrame> frames, CalibrationConfig config)
         {
+            int detectFailed = 0, loadFailed = 0, undistortFailed = 0;
+
             foreach (var frame in frames)
             {
                 frame.TargetUsable = false;
@@ -108,14 +110,25 @@ namespace dsat.DataProcessing.PostProcessing
                         frame.TargetDetected = det.Detected;
                         frame.TargetScore = det.Score;
                         if (!det.Detected)
+                        {
+                            detectFailed++;
                             continue;
+                        }
 
                         frame.TargetURaw = det.U;
                         frame.TargetVRaw = det.V;
                         frame.TargetRadiusRaw = det.Radius;
 
                         double uc, vc;
-                        DistortionCorrector.Undistort(config, det.U, det.V, out uc, out vc);
+                        try
+                        {
+                            DistortionCorrector.Undistort(config, det.U, det.V, out uc, out vc);
+                        }
+                        catch
+                        {
+                            undistortFailed++;
+                            continue;
+                        }
                         frame.TargetU = uc;
                         frame.TargetV = vc;
                         frame.TargetUsable = true;
@@ -123,9 +136,15 @@ namespace dsat.DataProcessing.PostProcessing
                 }
                 catch
                 {
+                    loadFailed++;
                     frame.TargetUsable = false;
                 }
             }
+
+            if (detectFailed > 0 || loadFailed > 0 || undistortFailed > 0)
+                System.Diagnostics.Debug.WriteLine(
+                    "[PostProcessor] Target detect: {0} detectFailed, {1} loadFailed, {2} undistortFailed",
+                    detectFailed, loadFailed, undistortFailed);
         }
     }
 }

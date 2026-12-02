@@ -133,8 +133,8 @@ namespace dsat.Sampling
                 _writer.WriteLine(record.ToCsvLine());
                 _sampleNo++;
 
-                // 每100条刷新一次磁盘
-                if (_sampleNo % 100 == 0)
+                // 每10条刷新一次磁盘，降低崩溃丢数据风险
+                if (_sampleNo % 10 == 0)
                 {
                     _writer.Flush();
                 }
