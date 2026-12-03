@@ -247,7 +247,7 @@ namespace dsat_cal.Shared.Engine
             sb.AppendLine(string.Format(ci, "- [{0}] 内参 Fx/Fy/Cx/Cy 顶层齐全", okIntr ? "x" : " "));
             sb.AppendLine(string.Format(ci, "- [{0}] 安装角(δ 或天底点 NadirU/NadirV)、PsiOffset、MagneticDeclination 齐全",
                 (okMounting && okHeading) ? "x" : " "));
-            sb.AppendLine(string.Format(ci, "- [{0}] HeightH=0（现场测量后由 dsat 导入面板录入）", cfg.HeightH <= 0 ? "x" : " "));
+            sb.AppendLine(string.Format(ci, "- [{0}] HeightH 已废弃（由角标参数 CrosshairSpacingMm 替代，现场无需测 H）", cfg.HeightH <= 0 ? "x" : " "));
             // 铅垂线方案：NadirU/NadirV 已标定
             if (cfg.NadirU > 0 || cfg.NadirV > 0)
                 sb.AppendLine(string.Format(ci, "- [x] 天底点 NadirU/NadirV 已标定（铅垂线方案，现场替代主点）"));
@@ -283,9 +283,7 @@ namespace dsat_cal.Shared.Engine
             sb.AppendLine("## 9. 现场使用须知（随机附）");
             sb.AppendLine();
             sb.AppendLine("1. dsat 主界面『导入出厂校准 / 现场参数(H·D)』导入本配置。");
-            sb.AppendLine("2. **现场测量**：");
-            sb.AppendLine("   - **铅垂线方案**（config 含 NadirU/NadirV）：现场无需测 H，offset = (u_target − NadirU) × 尺度，尺度由定制角标间距反推。");
-            sb.AppendLine("   - **H 方案**（config 无 NadirU/NadirV）：每次架站必须现场测量并录入 H（相机到地面高度，mm），否则后处理偏移结果为 0。");
+            sb.AppendLine("2. **现场测量**：**无需测量 H**——offset = (u_target − NadirU) × 尺度，尺度由定制角标间距（CrosshairSpacingMm）反推。");
             sb.AppendLine("3. 按测站录入/确认磁偏角 D；磁扰现场可执行 0C 航向现场校核（模式 A）。");
             sb.AppendLine("4. 0A 内参 / 0B 安装角为出厂只读项；如需重标须返厂用校准台重做并重新导入。");
             sb.AppendLine("5. **定制角标**（两十字中心间距 4 cm）：现场放置角标，像素间距给出 mm/px 尺度，替代 H 与 fx 的角色。");

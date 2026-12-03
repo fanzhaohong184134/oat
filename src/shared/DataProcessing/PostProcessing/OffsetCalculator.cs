@@ -27,12 +27,12 @@ namespace dsat.DataProcessing.PostProcessing
                 throw new OffsetCalculationException(
                     "相机内参缺失(Fx/Fy 为 0)，无法解算偏移。请先在『导入出厂校准』中导入完成 0A 的 calibration_config.json。");
 
-            // 铅垂线方案或 H 方案：有 NadirU/NadirV 或 HeightH 即可
+            // H 已废弃：现场用天底点(NadirU/NadirV) + 角标尺度(CrosshairSpacingMm)替代
             bool hasNadir = Math.Abs(config.NadirU) > 0 || Math.Abs(config.NadirV) > 0;
-            bool hasH = Math.Abs(config.HeightH) > 0;
-            if (!hasNadir && !hasH)
+            bool hasCrosshair = Math.Abs(config.CrosshairSpacingMm) > 0;
+            if (!hasNadir && !hasCrosshair)
                 throw new OffsetCalculationException(
-                    "相机高度 H 未录入(H=0)且未做铅垂线标定(NadirU/NadirV 为 0)，偏移结果将恒为 0。请在『导入出厂校准 / 现场参数』中测量并录入 H，或用铅垂线标定。");
+                    "未做铅垂线标定(NadirU/NadirV 为 0)且未设置角标间距(CrosshairSpacingMm 为 0)，偏移结果将恒为 0。请用铅垂线标定或设置角标参数。");
         }
 
         /// <summary>
