@@ -43,14 +43,19 @@ namespace dsat_adj
         private bool _isSensorConnecting;
         private bool _isCameraConnecting;
         private bool _isMagCalibrating;
+        private bool _isLogging;
         private string _bluetoothFilterName = "WT901BLE68";
         private long _recordCount;
         private float _dpiScale = 1f;
+        private dsat.Sampling.SamplingLogger _samplingLogger;
 
         private TextBox sensorNameTextBox;
         private Button sensorConnectButton;
         private Panel sensorStatusLight;
         private Label sensorStatusLabel;
+        private Button samplingStartButton;
+        private Button samplingStopButton;
+        private Label samplingStatusLabel;
 
         private TextBox cameraIpTextBox;
         private Button cameraConnectButton;
@@ -165,12 +170,13 @@ namespace dsat_adj
             {
                 Dock = DockStyle.Fill,
                 ColumnCount = 3,
-                RowCount = 4,
+                RowCount = 5,
                 Padding = new Padding(6, 4, 6, 4)
             };
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 90));
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 80));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
@@ -246,6 +252,30 @@ namespace dsat_adj
             cameraConnectButton.Margin = new Padding(0, 1, 0, 1);
             cameraConnectButton.Click += CameraConnectButton_Click;
             grid.Controls.Add(cameraConnectButton, 2, 3);
+
+            // 采样行
+            samplingStartButton = CreateButton("开始采样", 90, true);
+            samplingStartButton.Dock = DockStyle.Fill;
+            samplingStartButton.Margin = new Padding(0, 1, 2, 1);
+            samplingStartButton.Click += SamplingStartButton_Click;
+            grid.Controls.Add(samplingStartButton, 0, 4);
+            grid.SetColumnSpan(samplingStartButton, 1);
+
+            samplingStopButton = CreateButton("停止采样", 90, false);
+            samplingStopButton.Dock = DockStyle.Fill;
+            samplingStopButton.Margin = new Padding(2, 1, 0, 1);
+            samplingStopButton.Enabled = false;
+            samplingStopButton.Click += SamplingStopButton_Click;
+            grid.Controls.Add(samplingStopButton, 1, 4);
+
+            samplingStatusLabel = new Label
+            {
+                Text = "采样: 未开始",
+                AutoSize = false,
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.MiddleLeft
+            };
+            grid.Controls.Add(samplingStatusLabel, 2, 4);
         }
 
         private void BuildCalibrationGroup()
@@ -580,6 +610,38 @@ namespace dsat_adj
         private void Bwt901ble_OnRecord(Bwt901ble device)
         {
             System.Threading.Interlocked.Increment(ref _recordCount);
+
+            if (_isLogging && _samplingLogger != null && _samplingLogger.IsRecording)
+            {
+                var record = new dsat.Sampling.SamplingRecord
+                {
+                    DeviceMAC = _deviceMacMap.ContainsKey(device.GetDeviceName()) ? _deviceMacMap[device.GetDeviceName()] : "",
+                    DeviceName = device.GetDeviceName(),
+                    AccX = device.GetDeviceData(WitSensorKey.AccX),
+                    AccY = device.GetDeviceData(WitSensorKey.AccY),
+                    AccZ = device.GetDeviceData(WitSensorKey.AccZ),
+                    GyroX = device.GetDeviceData(WitSensorKey.AsX),
+                    GyroY = device.GetDeviceData(WitSensorKey.AsY),
+                    GyroZ = device.GetDeviceData(WitSensorKey.AsZ),
+                    AngleX = device.GetDeviceData(WitSensorKey.AngleX),
+                    AngleY = device.GetDeviceData(WitSensorKey.AngleY),
+                    AngleZ = device.GetDeviceData(WitSensorKey.AngleZ),
+                    MagX = device.GetDeviceData(WitSensorKey.HX),
+                    MagY = device.GetDeviceData(WitSensorKey.HY),
+                    MagZ = device.GetDeviceData(WitSensorKey.HZ),
+                    MagM = device.GetDeviceData(WitSensorKey.HM),
+                    Q0 = device.GetDeviceData(WitSensorKey.Q0),
+                    Q1 = device.GetDeviceData(WitSensorKey.Q1),
+                    Q2 = device.GetDeviceData(WitSensorKey.Q2),
+                    Q3 = device.GetDeviceData(WitSensorKey.Q3),
+                    Temperature = device.GetDeviceData(WitSensorKey.T),
+                    PowerPercent = device.GetDeviceData(WitSensorKey.PowerPercent),
+                    ChipTime = device.GetDeviceData(WitSensorKey.ChipTime) ?? "",
+                    VersionNumber = device.GetDeviceData(WitSensorKey.VersionNumber) ?? "",
+                    SerialNumber = device.GetDeviceData(WitSensorKey.SerialNumber) ?? ""
+                };
+                _samplingLogger.WriteRecord(record);
+            }
         }
 
         // ── 相机连接 ──
@@ -646,6 +708,54 @@ namespace dsat_adj
                 cameraConnectButton.Enabled = true;
                 cameraStatusLight.BackColor = Color.Red;
                 MessageBox.Show("连接相机异常: " + ex.Message, "连接失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        // ── 采样控制 ──
+
+        private void SamplingStartButton_Click(object sender, EventArgs e)
+        {
+            if (_isLogging) return;
+            try
+            {
+                _samplingLogger = new dsat.Sampling.SamplingLogger();
+                string logDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "IMU_sample", "record");
+                Directory.CreateDirectory(logDir);
+                string deviceInfo = "BWT901BLE";
+                if (_foundDevices.Count > 0)
+                    deviceInfo = _foundDevices.Values.First().GetDeviceName();
+                _samplingLogger.StartRecording(logDir, deviceInfo);
+                _isLogging = true;
+                samplingStartButton.Enabled = false;
+                samplingStopButton.Enabled = true;
+                samplingStatusLabel.Text = "采样: 记录中...";
+                samplingStatusLabel.ForeColor = Color.DarkGreen;
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("开始采样失败: " + ex.Message, "错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void SamplingStopButton_Click(object sender, EventArgs e)
+        {
+            if (!_isLogging || _samplingLogger == null) return;
+            try
+            {
+                string path = _samplingLogger.StopRecording();
+                int count = _samplingLogger.SampleCount;
+                _isLogging = false;
+                samplingStartButton.Enabled = true;
+                samplingStopButton.Enabled = false;
+                samplingStatusLabel.Text = string.Format("采样: 已停止 ({0} 条, {1})", count,
+                    path != null ? System.IO.Path.GetFileName(path) : "");
+                samplingStatusLabel.ForeColor = Color.DimGray;
+                MessageBox.Show(string.Format("采样完成: {0} 条\n保存到: {1}", count, path),
+                    "采样停止", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("停止采样失败: " + ex.Message, "错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
