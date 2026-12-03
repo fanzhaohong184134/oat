@@ -44,6 +44,11 @@ namespace dsat_cal.Shared.Engine.Models
         [DataMember] public double DeltaRoll;           // Step 0B 安装角 roll(°)
         [DataMember] public double MagneticDeclination; // 磁偏角 D(°)
         [DataMember] public double HeightH;             // 相机到地面高度 H(mm)，现场测量后填入
+        // 铅垂线方案：天底点像素（0B 铅垂线标定结果）；>0 时现场算法用天底点替代主点
+        [DataMember] public double NadirU;
+        [DataMember] public double NadirV;
+        // 定制角标：两十字中心间距(mm)，>0 时用角标间距反推尺度替代 H
+        [DataMember] public double CrosshairSpacingMm;
         // 稳态阈值(与 dsat 默认一致)
         [DataMember] public double GThreshold = 0.02;
         [DataMember] public double OmegaThreshold = 0.3;

@@ -74,6 +74,8 @@
     <Compile Include="Wizards\StepWizards.cs" />
     <Compile Include="Wizards\SupplementForm.cs" />
     <Compile Include="Wizards\ThresholdsForm.cs" />
+    <Compile Include="Wizards\PlumbLineWizard.cs" />
+    <Compile Include="Wizards\GroundPlaneNadirWizard.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\shared\dsat_cal.Shared\dsat_cal.Shared.csproj">

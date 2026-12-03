@@ -23,6 +23,11 @@ namespace dsat.DataProcessing.Calibration
         [DataMember] public double DeltaRoll { get; set; }
         [DataMember] public double MagneticDeclination { get; set; }
         [DataMember] public double HeightH { get; set; }
+        // 铅垂线方案：天底点像素（0B 铅垂线标定结果）；>0 时现场算法用天底点替代主点
+        [DataMember] public double NadirU { get; set; }
+        [DataMember] public double NadirV { get; set; }
+        // 定制角标：两十字中心间距(mm)，>0 时用角标间距反推尺度替代 H
+        [DataMember] public double CrosshairSpacingMm { get; set; }
         [DataMember] public double GThreshold { get; set; } = 0.02;
         [DataMember] public double OmegaThreshold { get; set; } = 0.3;
         [DataMember] public int MinStableFrames { get; set; } = 3;

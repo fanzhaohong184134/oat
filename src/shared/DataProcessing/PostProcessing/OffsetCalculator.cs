@@ -16,7 +16,7 @@ namespace dsat.DataProcessing.PostProcessing
         private const double MinFocalAbs = 1e-9;
 
         /// <summary>
-        /// 校验运行前配置是否足以解算偏移（内参 + 高度）。不满足则抛异常，避免"静默零偏移"。
+        /// 校验运行前配置是否足以解算偏移（内参 + 高度或角标尺度）。不满足则抛异常，避免"静默零偏移"。
         /// </summary>
         public static void EnsureSolvable(CalibrationConfig config)
         {
@@ -27,9 +27,12 @@ namespace dsat.DataProcessing.PostProcessing
                 throw new OffsetCalculationException(
                     "相机内参缺失(Fx/Fy 为 0)，无法解算偏移。请先在『导入出厂校准』中导入完成 0A 的 calibration_config.json。");
 
-            if (!(Math.Abs(config.HeightH) > 0))
+            // 铅垂线方案或 H 方案：有 NadirU/NadirV 或 HeightH 即可
+            bool hasNadir = Math.Abs(config.NadirU) > 0 || Math.Abs(config.NadirV) > 0;
+            bool hasH = Math.Abs(config.HeightH) > 0;
+            if (!hasNadir && !hasH)
                 throw new OffsetCalculationException(
-                    "相机高度 H 未录入(H=0)，偏移结果将恒为 0。请在『导入出厂校准 / 现场参数』中测量并录入 H。");
+                    "相机高度 H 未录入(H=0)且未做铅垂线标定(NadirU/NadirV 为 0)，偏移结果将恒为 0。请在『导入出厂校准 / 现场参数』中测量并录入 H，或用铅垂线标定。");
         }
 
         /// <summary>
@@ -64,8 +67,9 @@ namespace dsat.DataProcessing.PostProcessing
 
             double fx = SafeFocal(config.Fx);
             double fy = SafeFocal(config.Fy);
-            double cx = Safe(config.Cx);
-            double cy = Safe(config.Cy);
+            // 铅垂线方案：用天底点替代主点
+            double cx = Safe(config.NadirU) > 0 ? Safe(config.NadirU) : Safe(config.Cx);
+            double cy = Safe(config.NadirV) > 0 ? Safe(config.NadirV) : Safe(config.Cy);
             double H = Safe(config.HeightH);
             double inputU = Safe(u);
             double inputV = Safe(v);
@@ -75,6 +79,49 @@ namespace dsat.DataProcessing.PostProcessing
 
             // 倾角修正: pitch 与图像右方(X_cam)对应 → 用 IMU AngleY; roll 与图像下方(Y_cam)对应 → 用 IMU AngleX。
             // 约定与 dsat_cal.Engine.Steps.ComputeSysOffset 一致。
+            double pitchDeg = Safe(frame.InterpolatedImu.AngleY) + Safe(config.DeltaPitch);
+            double rollDeg = Safe(frame.InterpolatedImu.AngleX) + Safe(config.DeltaRoll);
+            double pitchRad = pitchDeg * Math.PI / 180.0;
+            double rollRad = rollDeg * Math.PI / 180.0;
+            dx += H * Math.Tan(pitchRad);
+            dy += H * Math.Tan(rollRad);
+
+            double psiTrue = Safe(frame.InterpolatedImu.AngleZ) + Safe(config.MagneticDeclination);
+            double headingRad = (psiTrue + Safe(config.PsiOffset)) * Math.PI / 180.0;
+
+            deltaE = dx * Math.Sin(headingRad) + dy * Math.Cos(headingRad);
+            deltaN = dx * Math.Cos(headingRad) - dy * Math.Sin(headingRad);
+
+            deltaE = Safe(deltaE);
+            deltaN = Safe(deltaN);
+        }
+
+        /// <summary>
+        /// 指定靶标像素坐标 + 角标尺度解算（坐标应已去畸变）。
+        /// 角标尺度(mm/px)由两十字中心间距反推，替代 H/fx 的角色。
+        /// </summary>
+        public static void Calculate(SyncedFrame frame, CalibrationConfig config, double u, double v,
+            double scaleMmPerPixel, out double deltaE, out double deltaN)
+        {
+            if (frame == null) throw new ArgumentNullException("frame");
+            if (frame.InterpolatedImu == null)
+                throw new OffsetCalculationException("该帧缺少同步的 IMU 数据，不能参与偏移解算。");
+            if (Math.Abs(scaleMmPerPixel) < 1e-9)
+                throw new OffsetCalculationException("角标尺度为 0，无法解算偏移。");
+
+            double fx = SafeFocal(config.Fx);
+            double fy = SafeFocal(config.Fy);
+            double cx = Safe(config.NadirU) > 0 ? Safe(config.NadirU) : Safe(config.Cx);
+            double cy = Safe(config.NadirV) > 0 ? Safe(config.NadirV) : Safe(config.Cy);
+            double inputU = Safe(u);
+            double inputV = Safe(v);
+
+            // 角标方案：scale 直接给出 mm/px，替代 H/fx
+            double dx = (inputU - cx) * scaleMmPerPixel;
+            double dy = (inputV - cy) * scaleMmPerPixel;
+
+            // 倾角修正：用 H 近似（倾角修正量级小，H 误差影响有限）
+            double H = Safe(config.HeightH) > 0 ? Safe(config.HeightH) : 400;
             double pitchDeg = Safe(frame.InterpolatedImu.AngleY) + Safe(config.DeltaPitch);
             double rollDeg = Safe(frame.InterpolatedImu.AngleX) + Safe(config.DeltaRoll);
             double pitchRad = pitchDeg * Math.PI / 180.0;
