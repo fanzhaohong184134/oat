@@ -122,12 +122,28 @@ namespace dsat_cal.Shared.Engine
             sb.AppendLine();
             sb.AppendLine("| 参数 | 值 | 判据 | 结果 |");
             sb.AppendLine("|------|----|------|------|");
-            sb.AppendLine(string.Format(ci, "| δ_pitch | {0:F4}° | 各次偏差 ≤{1:F2}° | — |", cfg.DeltaPitch, tolB));
-            sb.AppendLine(string.Format(ci, "| δ_roll | {0:F4}° | 各次偏差 ≤{1:F2}° | — |", cfg.DeltaRoll, tolB));
-            if (sup != null && sup.MaxDeviationDeg >= 0)
+            // 铅垂线方案：显示天底点像素，δ 由像素偏移解析
+            bool useNadir = cfg.NadirU > 0 || cfg.NadirV > 0;
+            if (useNadir)
+            {
+                sb.AppendLine(string.Format(ci, "| 天底点 NadirU / NadirV | {0:F1} / {1:F1} px | σ < 0.5 px | — |",
+                    cfg.NadirU, cfg.NadirV));
+                sb.AppendLine(string.Format(ci, "| 标定方法 | 铅垂线方案（§4.2a） | — | — |"));
+            }
+            else
+            {
+                sb.AppendLine(string.Format(ci, "| δ_pitch | {0:F4}° | 各次偏差 ≤{1:F2}° | — |", cfg.DeltaPitch, tolB));
+                sb.AppendLine(string.Format(ci, "| δ_roll | {0:F4}° | 各次偏差 ≤{1:F2}° | — |", cfg.DeltaRoll, tolB));
+                sb.AppendLine(string.Format(ci, "| 标定方法 | PnP 方案（§4.2） | — | — |"));
+            }
+            if (sup != null && sup.MaxDeviationDeg >= 0 && !useNadir)
             {
                 sb.AppendLine(string.Format(ci, "| 最大偏差 | {0:F4}° | ≤{1:F2}° | {2} |",
                     sup.MaxDeviationDeg, tolB, Mark(okB)));
+            }
+            else if (useNadir)
+            {
+                sb.AppendLine(string.Format(ci, "| 离散度 σ | (铅垂线方案由多次成像 σ 判定) | < 0.5 px | — |"));
             }
             else
             {
@@ -135,6 +151,7 @@ namespace dsat_cal.Shared.Engine
             }
             sb.AppendLine();
             sb.AppendLine("> 约定：δ_pitch = 光轴朝**图像右 (X_cam)** 倾的偏置（配 IMU AngleY）；δ_roll = 光轴朝**图像下 (Y_cam)** 倾的偏置（配 IMU AngleX）。");
+            sb.AppendLine("> 铅垂线方案：天底点像素 (NadirU, NadirV) 由铅垂线落点十字成像直接测量，现场算法用天底点替代主点，无需 δ 补偿。");
             sb.AppendLine();
 
             // ── 5. Step 0C 航向 ──
@@ -156,6 +173,7 @@ namespace dsat_cal.Shared.Engine
             }
             sb.AppendLine();
             sb.AppendLine("> ψ_offset = h − (AngleZ + D)，h = 相机 X_cam(图像右)相对真北的方位角。它是**复合量**（不是单纯的 IMU 零位偏差）：磁力计剩磁/融合零偏 + 相机-IMU yaw 失配（0B 只标 pitch/roll）+ 磁北修正残差。");
+            sb.AppendLine("> 地平面天底点方案（§4.3a）：θ_img 由图像中靶标板 X 轴方向线角度直接测量（无需 PnP），ψ_offset = θ_img − IMU_AngleZ − α_board。");
             sb.AppendLine();
 
             // ── 6. Step 0D 综合验证 ──
@@ -223,13 +241,20 @@ namespace dsat_cal.Shared.Engine
             sb.AppendLine();
             bool okIntr = cfg.Fx > 0 && cfg.Fy > 0 && cfg.Cx > 0 && cfg.Cy > 0;
             // T14 修正：第二项判定独立于内参(原误用 okIntr)——δ/ψ/D 已标定即打勾(以 Has* 标志优先)
-            bool okMountingHeading = (cfg.HasMounting && cfg.HasHeading)
-                || (Math.Abs(cfg.DeltaPitch) > 0 && Math.Abs(cfg.DeltaRoll) > 0
-                    && !string.IsNullOrEmpty(cfg.CalibratedAtUtc));
+            bool okMounting = cfg.HasMounting || (cfg.NadirU > 0 || cfg.NadirV > 0);
+            bool okHeading = cfg.HasHeading
+                || (Math.Abs(cfg.PsiOffset) > 0 && !string.IsNullOrEmpty(cfg.CalibratedAtUtc));
             sb.AppendLine(string.Format(ci, "- [{0}] 内参 Fx/Fy/Cx/Cy 顶层齐全", okIntr ? "x" : " "));
-            sb.AppendLine(string.Format(ci, "- [{0}] δ_pitch/δ_roll、PsiOffset、MagneticDeclination 齐全",
-                okMountingHeading ? "x" : " "));
+            sb.AppendLine(string.Format(ci, "- [{0}] 安装角(δ 或天底点 NadirU/NadirV)、PsiOffset、MagneticDeclination 齐全",
+                (okMounting && okHeading) ? "x" : " "));
             sb.AppendLine(string.Format(ci, "- [{0}] HeightH=0（现场测量后由 dsat 导入面板录入）", cfg.HeightH <= 0 ? "x" : " "));
+            // 铅垂线方案：NadirU/NadirV 已标定
+            if (cfg.NadirU > 0 || cfg.NadirV > 0)
+                sb.AppendLine(string.Format(ci, "- [x] 天底点 NadirU/NadirV 已标定（铅垂线方案，现场替代主点）"));
+            // 角标方案：CrosshairSpacingMm 已设置
+            if (cfg.CrosshairSpacingMm > 0)
+                sb.AppendLine(string.Format(ci, "- [x] 角标间距 CrosshairSpacingMm={0:F0} mm（现场用角标反推尺度替代 H）",
+                    cfg.CrosshairSpacingMm));
             sb.AppendLine(string.Format(ci, "- [{0}] GThreshold/OmegaThreshold/MinStableFrames 默认 0.02/0.3/3",
                 (Math.Abs(cfg.GThreshold - 0.02) < 1e-9 && Math.Abs(cfg.OmegaThreshold - 0.3) < 1e-9 && cfg.MinStableFrames == 3) ? "x" : " "));
             // §6.2.4：判据阈值来源留痕
@@ -258,9 +283,12 @@ namespace dsat_cal.Shared.Engine
             sb.AppendLine("## 9. 现场使用须知（随机附）");
             sb.AppendLine();
             sb.AppendLine("1. dsat 主界面『导入出厂校准 / 现场参数(H·D)』导入本配置。");
-            sb.AppendLine("2. **每次架站必须现场测量并录入 H**（相机到地面高度，mm），否则后处理偏移结果为 0。");
+            sb.AppendLine("2. **现场测量**：");
+            sb.AppendLine("   - **铅垂线方案**（config 含 NadirU/NadirV）：现场无需测 H，offset = (u_target − NadirU) × 尺度，尺度由定制角标间距反推。");
+            sb.AppendLine("   - **H 方案**（config 无 NadirU/NadirV）：每次架站必须现场测量并录入 H（相机到地面高度，mm），否则后处理偏移结果为 0。");
             sb.AppendLine("3. 按测站录入/确认磁偏角 D；磁扰现场可执行 0C 航向现场校核（模式 A）。");
             sb.AppendLine("4. 0A 内参 / 0B 安装角为出厂只读项；如需重标须返厂用校准台重做并重新导入。");
+            sb.AppendLine("5. **定制角标**（两十字中心间距 4 cm）：现场放置角标，像素间距给出 mm/px 尺度，替代 H 与 fx 的角色。");
             sb.AppendLine();
 
             return sb.ToString();
