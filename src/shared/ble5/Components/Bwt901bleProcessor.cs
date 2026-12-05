@@ -48,7 +48,6 @@ namespace Wit.SDK.Modular.Sensor.Modular.DataProcessor.Roles
         public override void OnOpen(DeviceModel deviceModel)
         {
             this.DeviceModel = deviceModel;
-            System.Diagnostics.Debug.WriteLine("[BLE] Bwt901bleProcessor.OnOpen() called, starting read thread");
 
             // 传入刷新数据的key值
             RecordKeySwitch.Open(deviceModel, UpdateKeys);
@@ -75,39 +74,15 @@ namespace Wit.SDK.Modular.Sensor.Modular.DataProcessor.Roles
             ParseRegData();
         }
 
-        /// <summary>读线程步骤追踪：追加到 %LOCALAPPDATA%\Wit\dsat\ble_trace.log。</summary>
-        internal static void BleTrace(string step, string detail = "")
-        {
-            try
-            {
-                string dir = System.IO.Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "Wit", "dsat");
-                System.IO.Directory.CreateDirectory(dir);
-                string file = System.IO.Path.Combine(dir, "ble_trace.log");
-                ThreadPool.GetAvailableThreads(out int worker, out int completion);
-                string line = DateTime.Now.ToString("HH:mm:ss.fff") + " [th=" +
-                    Thread.CurrentThread.ManagedThreadId + "] " + step +
-                    (string.IsNullOrEmpty(detail) ? "" : " | " + detail) +
-                    " | pool=" + worker + "/" + completion + "\n";
-                System.IO.File.AppendAllText(file, line);
-            }
-            catch { }
-        }
-
         /// <summary>
         /// 读取数据线程
         /// </summary>
         private void ReadDataThread()
         {
             int count = 0;
-            System.Diagnostics.Debug.WriteLine("[BLE] ReadDataThread started");
 
             while (ReadDataThreadRuning)
             {
-                // 诊断：读线程心跳（每次循环 +1；卡在0说明线程没启动或已退出）
-                System.Threading.Interlocked.Increment(ref DeviceModel.ReadLoopTicks);
-                BleTrace("loop begin", "tick=" + DeviceModel.ReadLoopTicks);
                 try
                 {
                     // 暂停读取
@@ -115,16 +90,12 @@ namespace Wit.SDK.Modular.Sensor.Modular.DataProcessor.Roles
 
                     // 读磁场类型
                     ReadMagType(DeviceModel);
-                    BleTrace("after ReadMagType");
-
+                    
                     // 控制读取频率
                     Thread.Sleep(DataProcessorContext.AutoReadInterval);
-                    BleTrace("after interval");
 
                     DeviceModel.ReadData(ByteArrayConvert.HexStringToByteArray("FF AA 27 3A 00"));//磁场
-                    BleTrace("after 3A");
                     DeviceModel.ReadData(ByteArrayConvert.HexStringToByteArray("FF AA 27 51 00"));//四元数
-                    BleTrace("after 51");
 
 
                     // 不需要读那么快的数据
@@ -134,20 +105,17 @@ namespace Wit.SDK.Modular.Sensor.Modular.DataProcessor.Roles
                     }
 
                     DeviceModel.ReadData(ByteArrayConvert.HexStringToByteArray("FF AA 27 30 00"));//时间
-                    BleTrace("after 30");
 
                     // 读产品序列号
                     ReadSerialNumberReg(DeviceModel);
                     ReadVersionNumberReg(DeviceModel);
-                    BleTrace("loop end");
                 }
-                catch (Exception ex)
+                catch (Exception)
                 {
-                    System.Diagnostics.Debug.WriteLine("[BLE] ReadDataThread exception: " + ex.Message);
-                    BleTrace("EXCEPTION", ex.Message);
+                    //有异常但不处理
+                    Debug.WriteLine("BWT901BLECL5_0DataProcessor:自动读取数据异常");
                 }
             }
-            System.Diagnostics.Debug.WriteLine("[BLE] ReadDataThread exited");
         }
 
         /// <summary>

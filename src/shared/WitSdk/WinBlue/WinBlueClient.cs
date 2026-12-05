@@ -33,18 +33,6 @@ namespace Wit.Bluetooth.WinBlue
         // 存储检测到的通知特征对象。
         public GattCharacteristic CurrentNotifyCharacteristic { get; set; }
 
-        // 写特征是否已发现（供 UI 诊断显示）
-        public bool WriteCharacteristicReady => CurrentWriteCharacteristic != null;
-
-        // 通知特征是否已发现并启用（供 UI 诊断显示）
-        public bool NotifyCharacteristicReady => CurrentNotifyCharacteristic != null;
-
-        // ── 数据链路计数器（供 UI 诊断定位断点）──
-        public long WriteOkCount;      // WriteValueAsync 成功次数
-        public long WriteFailCount;     // WriteValueAsync 失败/丢弃次数
-        public long NotifyCount;        // 设备通知到达次数
-        public string CccdStatus = "未启用";   // CCCD 启用通知的实际结果
-
         // 定义一个委托
         public delegate void ReceiveDataDelegate(BluetoothEvent type, string mac, byte[] data = null);
 
@@ -75,21 +63,6 @@ namespace Wit.Bluetooth.WinBlue
         private const GattClientCharacteristicConfigurationDescriptorValue CHARACTERISTIC_NOTIFICATION_TYPE =
             GattClientCharacteristicConfigurationDescriptorValue.Notify;
 
-        /// <summary>BLE 连接层追踪：追加到 %LOCALAPPDATA%\Wit\dsat\ble_trace.log。</summary>
-        private static void BleTrace(string step)
-        {
-            try
-            {
-                string dir = System.IO.Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "Wit", "dsat");
-                System.IO.Directory.CreateDirectory(dir);
-                System.IO.File.AppendAllText(System.IO.Path.Combine(dir, "ble_trace.log"),
-                    DateTime.Now.ToString("HH:mm:ss.fff") + " [BLE] " + step + "\n");
-            }
-            catch { }
-        }
-
         /// <summary>
         /// 构造
         /// </summary>
@@ -105,11 +78,9 @@ namespace Wit.Bluetooth.WinBlue
         /// </summary>
         public void Connect()
         {
-            System.Diagnostics.Debug.WriteLine("[BLE] WinBlueClient.Connect() called, mac=" + Config.Mac);
             BluetoothDevice = bluetoothManager.GetDevice(Config.Mac);
             if (BluetoothDevice == null)
             {
-                System.Diagnostics.Debug.WriteLine("[BLE] WinBlueClient.Connect() GetDevice returned null");
                 OnReceive?.Invoke(BluetoothEvent.Disconnected, Config.Mac);
                 return;
             }
@@ -131,7 +102,6 @@ namespace Wit.Bluetooth.WinBlue
                         GattDeviceServicesResult result = asyncInfo.GetResults();
                         if (result.Services.Count > 0)
                         {
-                            System.Diagnostics.Debug.WriteLine("[BLE] WinBlueClient GATT services found: " + result.Services.Count);
                             CurrentService = result.Services[0];
                             if (CurrentService != null)
                             {
@@ -140,19 +110,12 @@ namespace Wit.Bluetooth.WinBlue
                             }
                             IsConnect = true;
                         }
-                        else
-                        {
-                            System.Diagnostics.Debug.WriteLine("[BLE] WinBlueClient GATT services count = 0");
-                        }
                     }
                     catch (Exception e)
                     {
-                        System.Diagnostics.Debug.WriteLine("[BLE] WinBlueClient GATT exception: " + e.Message);
+                        Debug.WriteLine(e.Message);
+                        Debug.WriteLine(e.StackTrace);
                     }
-                }
-                else
-                {
-                    System.Diagnostics.Debug.WriteLine("[BLE] WinBlueClient GATT async status = " + asyncStatus);
                 }
             };
         }
@@ -189,11 +152,9 @@ namespace Wit.Bluetooth.WinBlue
                     if (result.Characteristics.Count > 0)
                     {
                         CurrentWriteCharacteristic = result.Characteristics[0];
-                        System.Diagnostics.Debug.WriteLine("[BLE] WriteCharacteristic found");
                     }
                     else
                     {
-                        System.Diagnostics.Debug.WriteLine("[BLE] WriteCharacteristic not found, will retry");
                         // 设备可能尚未就绪：有限次重试（原来是无界递归，设备不在附近时自旋不退）
                         ScheduleRetry(GetCurrentWriteCharacteristic, "write");
                     }
@@ -220,11 +181,9 @@ namespace Wit.Bluetooth.WinBlue
                         CurrentNotifyCharacteristic.ProtectionLevel = GattProtectionLevel.Plain;
                         CurrentNotifyCharacteristic.ValueChanged += Characteristic_ValueChanged;
                         EnableNotifications(CurrentNotifyCharacteristic);
-                        System.Diagnostics.Debug.WriteLine("[BLE] NotifyCharacteristic found + notifications enabled");
                     }
                     else
                     {
-                        System.Diagnostics.Debug.WriteLine("[BLE] NotifyCharacteristic not found, will retry");
                         OnReceive?.Invoke(BluetoothEvent.Connecting, Config.Mac);
                         ScheduleRetry(GetCurrentNotifyCharacteristic, "notify");
                     }
@@ -260,11 +219,9 @@ namespace Wit.Bluetooth.WinBlue
         /// </summary>
         private void Characteristic_ValueChanged(GattCharacteristic sender, GattValueChangedEventArgs args)
         {
-            System.Threading.Interlocked.Increment(ref NotifyCount);
             if (!IsConnect) return;
             byte[] data;
             CryptographicBuffer.CopyToByteArray(args.CharacteristicValue, out data);
-            BleTrace("ValueChanged len=" + (data == null ? 0 : data.Length) + " head=" + (data != null && data.Length >= 2 ? data[0].ToString("X2") + "," + data[1].ToString("X2") : "?"));
             if (sender != null)
             {
                 string mac = MacUtils.DeviceIdToMac(sender.Service.Device.DeviceId);
@@ -279,18 +236,12 @@ namespace Wit.Bluetooth.WinBlue
         {
             if (characteristic == null) return;
             if (_disposed) return;
-            // 注意：不要用线程池派发 CCCD 写，也不要在旁边挂 Sleep(3000) 超时监控。
-            // 那些线程池任务会长期占死工作线程，与读线程的 SendData（同样走线程池）抢线程，
-            // 导致读线程被拖住、收=0、AccX 永远等待数据（即"读数界面卡死"）。
-            // 这里恢复为 adj 分支验证过的直接调用方式。
-            BleTrace("EnableNotifications called");
+
             characteristic.WriteClientCharacteristicConfigurationDescriptorAsync(CHARACTERISTIC_NOTIFICATION_TYPE).Completed = (asyncInfo, asyncStatus) =>
             {
-                BleTrace("CCCD callback asyncStatus=" + asyncStatus);
                 if (asyncStatus == AsyncStatus.Completed)
                 {
                     GattCommunicationStatus status = asyncInfo.GetResults();
-                    CccdStatus = status.ToString();
                     if (status == GattCommunicationStatus.Unreachable)
                     {
                         OnReceive?.Invoke(BluetoothEvent.Connecting, Config.Mac);
@@ -299,10 +250,6 @@ namespace Wit.Bluetooth.WinBlue
                         return;
                     }
                     OnReceive?.Invoke(BluetoothEvent.Connecting, Config.Mac);
-                }
-                else
-                {
-                    CccdStatus = "async:" + asyncStatus;
                 }
             };
         }
@@ -314,23 +261,9 @@ namespace Wit.Bluetooth.WinBlue
         {
             if (CurrentWriteCharacteristic != null)
             {
-                BleTrace("Write called cmd=" + (data != null && data.Length >= 4 ? data[2].ToString("X2") : "?"));
                 _ = CurrentWriteCharacteristic.WriteValueAsync(
                     CryptographicBuffer.CreateFromByteArray(data),
-                    GattWriteOption.WriteWithResponse).Completed = (info, status) =>
-                    {
-                        BleTrace("Write completed status=" + status);
-                        if (status == AsyncStatus.Completed
-                            && info.GetResults() == GattCommunicationStatus.Success)
-                            System.Threading.Interlocked.Increment(ref WriteOkCount);
-                        else
-                            System.Threading.Interlocked.Increment(ref WriteFailCount);
-                    };
-            }
-            else
-            {
-                System.Threading.Interlocked.Increment(ref WriteFailCount);
-                System.Diagnostics.Debug.WriteLine("[BLE] WinBlueClient.Write dropped: CurrentWriteCharacteristic is null");
+                    GattWriteOption.WriteWithResponse);
             }
         }
 

@@ -1102,10 +1102,7 @@ namespace dsat
                         _metadataOnlyCheckBox.Checked = parsed;
                 }
             }
-            catch (Exception ex)
-            {
-                Debug.WriteLine("[Form1] LoadProcessingUiPreferences failed: " + ex.Message);
-            }
+            catch { }
         }
 
         private void SaveProcessingUiPreferences()
@@ -1125,10 +1122,7 @@ namespace dsat
                     "MetadataOnlyMode=" + metadataOnly
                 });
             }
-            catch (Exception ex)
-            {
-                Debug.WriteLine("[Form1] SaveProcessingUiPreferences failed: " + ex.Message);
-            }
+            catch { }
         }
 
         /// <summary>
@@ -1302,10 +1296,7 @@ namespace dsat
                             sensorStatusLight.BackColor = Color.Green;
                         }));
                     }
-                    catch (Exception ex)
-                    {
-                        Debug.WriteLine("[Form1] Update sensor status light failed: " + ex.Message);
-                    }
+                    catch { }
                 }
             }
         }
@@ -1318,7 +1309,6 @@ namespace dsat
         private void BWT901BLE_OnRecord(Bwt901ble BWT901BLE)
         {
             System.Threading.Interlocked.Increment(ref _recordCount);
-            AppendUiTrace("OnRecord enter #" + _recordCount + " isLogging=" + _isLogging + " loggerRecording=" + (_samplingLogger != null && _samplingLogger.IsRecording));
             string text = GetDeviceData(BWT901BLE);
             Debug.WriteLine(text);
 
@@ -1406,33 +1396,37 @@ namespace dsat
         /// </summary>
         private string GetDeviceData(Bwt901ble BWT901BLE)
         {
-            AppendUiTrace("GetDeviceData enter");
             StringBuilder builder = new StringBuilder();
+            // 显示采样时间戳
             builder.Append("采样时间: ").Append(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff")).Append("\n");
+            if (_isLogging && _samplingLogger != null)
+            {
+                builder.Append("采样编号: #").Append(_samplingLogger.SampleCount).Append("\n");
+            }
             builder.Append(BWT901BLE.GetDeviceName()).Append("\n");
-            // 诊断：BLE 连接状态
-            builder.Append("BLE诊断: ").Append(BWT901BLE.GetConnectionDiag()).Append("\n");
             // 加速度
-            double? accX = BWT901BLE.GetDeviceData(WitSensorKey.AccX);
-            if (accX == null)
-            {
-                builder.Append("AccX:等待数据...\n");
-            }
-            else
-            {
-                builder.Append("AccX:").Append(accX.Value.ToString("F3")).Append("g \t");
-                builder.Append("AccY:").Append(BWT901BLE.GetDeviceData(WitSensorKey.AccY).Value.ToString("F3")).Append("g \t");
-                builder.Append("AccZ:").Append(BWT901BLE.GetDeviceData(WitSensorKey.AccZ).Value.ToString("F3")).Append("g \n");
-                builder.Append("GyroX:").Append(BWT901BLE.GetDeviceData(WitSensorKey.AsX).Value.ToString("F3")).Append("°/s \t");
-                builder.Append("GyroY:").Append(BWT901BLE.GetDeviceData(WitSensorKey.AsY).Value.ToString("F3")).Append("°/s \t");
-                builder.Append("GyroZ:").Append(BWT901BLE.GetDeviceData(WitSensorKey.AsZ).Value.ToString("F3")).Append("°/s \n");
-                builder.Append("AngleX:").Append(BWT901BLE.GetDeviceData(WitSensorKey.AngleX).Value.ToString("F3")).Append("° \t");
-                builder.Append("AngleY:").Append(BWT901BLE.GetDeviceData(WitSensorKey.AngleY).Value.ToString("F3")).Append("° \t");
-                builder.Append("AngleZ:").Append(BWT901BLE.GetDeviceData(WitSensorKey.AngleZ).Value.ToString("F3")).Append("° \n");
-                builder.Append("MagX:").Append(BWT901BLE.GetDeviceData(WitSensorKey.HX).Value.ToString("F1")).Append("uT \t");
-                builder.Append("MagY:").Append(BWT901BLE.GetDeviceData(WitSensorKey.HY).Value.ToString("F1")).Append("uT \t");
-                builder.Append("MagZ:").Append(BWT901BLE.GetDeviceData(WitSensorKey.HZ).Value.ToString("F1")).Append("uT \n");
-            }
+            // Acc
+            builder.Append("AccX").Append(":").Append(BWT901BLE.GetDeviceData(WitSensorKey.AccX)).Append("g \t");
+            builder.Append("AccY").Append(":").Append(BWT901BLE.GetDeviceData(WitSensorKey.AccY)).Append("g \t");
+            builder.Append("AccZ").Append(":").Append(BWT901BLE.GetDeviceData(WitSensorKey.AccZ)).Append("g \n");
+            // 角速度
+            // Gyro
+            builder.Append("GyroX").Append(":").Append(BWT901BLE.GetDeviceData(WitSensorKey.AsX)).Append("°/s \t");
+            builder.Append("GyroY").Append(":").Append(BWT901BLE.GetDeviceData(WitSensorKey.AsY)).Append("°/s \t");
+            builder.Append("GyroZ").Append(":").Append(BWT901BLE.GetDeviceData(WitSensorKey.AsZ)).Append("°/s \n");
+            // 角度
+            // Angle
+            builder.Append("AngleX").Append(":").Append(BWT901BLE.GetDeviceData(WitSensorKey.AngleX)).Append("° \t");
+            builder.Append("AngleY").Append(":").Append(BWT901BLE.GetDeviceData(WitSensorKey.AngleY)).Append("° \t");
+            builder.Append("AngleZ").Append(":").Append(BWT901BLE.GetDeviceData(WitSensorKey.AngleZ)).Append("° \n");
+            // 磁场
+            // Mag
+            builder.Append("MagX").Append(":").Append(BWT901BLE.GetDeviceData(WitSensorKey.HX)).Append("uT \t");
+            builder.Append("MagY").Append(":").Append(BWT901BLE.GetDeviceData(WitSensorKey.HY)).Append("uT \t");
+            builder.Append("MagZ").Append(":").Append(BWT901BLE.GetDeviceData(WitSensorKey.HZ)).Append("uT \n");
+            // 版本号
+            // VersionNumber
+            builder.Append("VersionNumber").Append(":").Append(BWT901BLE.GetDeviceData(WitSensorKey.VersionNumber)).Append("\n");
             return builder.ToString();
         }
 
@@ -1620,16 +1614,12 @@ namespace dsat
                     else
                     {
                         cameraStatusLight.BackColor = Color.Red;
-                        cameraConnectButton.Text = "连接";
-                        cameraConnectButton.Enabled = true;
                         MessageBox.Show("连接相机失败，请检查IP地址和网络", "连接失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     }
                 }
                 catch (Exception ex)
                 {
                     cameraStatusLight.BackColor = Color.Red;
-                    cameraConnectButton.Text = "连接";
-                    cameraConnectButton.Enabled = true;
                     MessageBox.Show("连接相机异常: " + ex.Message, "连接失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
             }
@@ -1777,10 +1767,7 @@ namespace dsat
             _cameraManager.Interval = interval;
 
             // 开始拍照
-            if (!_cameraManager.StartCapture())
-            {
-                return false;
-            }
+            _cameraManager.StartCapture();
             _isCameraSampling = true;
             return true;
         }
@@ -1929,17 +1916,35 @@ namespace dsat
                 return;
             }
 
+            // 相机控制日志与拍照文本日志放到同一个 log 目录，便于现场一起取回。
+            CameraControlLog.SetLogDirectory(Path.Combine(_cameraManager.SaveDirectory, "log"));
+
+            // 调用厂商 demo_control.exe 命令行工具设置相机参数
+            string exePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "demo_control.exe");
+            if (!File.Exists(exePath))
+            {
+                exePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "camera", "dlls", "x64", "Release", "demo_control.exe");
+            }
+            if (!File.Exists(exePath))
+            {
+                MessageBox.Show("demo_control.exe 未找到，请确认已编译并复制到输出目录。", "提示", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
             try
             {
-                var client = new dsat.Camera.CameraControlClient(ip);
-                using (var dlg = new dsat.Camera.CameraSettingsDialog(client))
+                ProcessStartInfo psi = new ProcessStartInfo
                 {
-                    dlg.ShowDialog(this);
-                }
+                    FileName = exePath,
+                    Arguments = "-s " + ip,
+                    UseShellExecute = true,
+                    CreateNoWindow = false
+                };
+                Process.Start(psi);
             }
             catch (Exception ex)
             {
-                MessageBox.Show("打开相机设置失败: " + ex.Message, "错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show("启动 demo_control.exe 失败: " + ex.Message, "错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
@@ -1997,10 +2002,7 @@ namespace dsat
                     AppendCameraLogLine(record.ToString(), false);
                 }
             }
-            catch (Exception ex)
-            {
-                Debug.WriteLine("[Form1] OnCaptureLog failed: " + ex.Message);
-            }
+            catch { }
         }
 
         /// <summary>
@@ -2022,10 +2024,7 @@ namespace dsat
                     try { image?.Dispose(); } catch { }
                 }
             }
-            catch (Exception ex)
-            {
-                Debug.WriteLine("[Form1] OnPreviewImage failed: " + ex.Message);
-            }
+            catch { }
         }
 
         /// <summary>
@@ -2066,10 +2065,7 @@ namespace dsat
                     showPreviewButton.BackColor = ThemeButton;
                 }
             }
-            catch (Exception ex)
-            {
-                Debug.WriteLine("[Form1] OnStatusChanged failed: " + ex.Message);
-            }
+            catch { }
         }
 
         private void AppendCameraLogLine(string line, bool isStatus)
@@ -2186,7 +2182,6 @@ namespace dsat
 
         private void RenderSensorData(string data)
         {
-            AppendUiTrace("Render enter");
             dataRichTextBox.SuspendLayout();
             dataRichTextBox.Clear();
 
@@ -2270,7 +2265,6 @@ namespace dsat
                     ResetSensorAlertBanner();
                 }
             }
-            AppendUiTrace("Render exit");
         }
 
         /// <summary>
@@ -2304,41 +2298,21 @@ namespace dsat
             }
         }
 
-        /// <summary>UI 刷新线程追踪：追加到 %LOCALAPPDATA%\Wit\dsat\ble_trace.log。</summary>
-        private static void AppendUiTrace(string step)
-        {
-            try
-            {
-                string dir = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "Wit", "dsat");
-                Directory.CreateDirectory(dir);
-                File.AppendAllText(Path.Combine(dir, "ble_trace.log"),
-                    DateTime.Now.ToString("HH:mm:ss.fff") + " [UI th=" +
-                    System.Threading.Thread.CurrentThread.ManagedThreadId + "] " + step + "\n");
-            }
-            catch { }
-        }
-
         /// <summary>
         /// 刷新数据线程
         /// Refresh Data Thread
         /// </summary>
         private void RefreshDataTh()
         {
-            int _uiTick = 0;
             while (EnableRefreshDataTh)
             {
                 try
                 {
+                    // 多设备的展示数据
+                    string DeviceData = "";
                     Thread.Sleep(100);
-                    _uiTick++;
-                    AppendUiTrace("refresh begin #" + _uiTick);
 
                     bool hasOpenDevice = false;
-
-                    // 用 StringBuilder 替代字符串拼接，避免每帧分配大量临时字符串
-                    var sb = new StringBuilder(2048);
 
                     // 刷新所有连接设备的数据
                     long currentRecordCount = System.Threading.Interlocked.Read(ref _recordCount);
@@ -2350,76 +2324,50 @@ namespace dsat
                         if (bWT901BLE.IsOpen())
                         {
                             hasOpenDevice = true;
-                            sb.Append("═══════════════════════════════════════════\n");
-                            sb.Append("设备: ").Append(bWT901BLE.GetDeviceName()).Append("  MAC: ").Append(keyValue.Key).Append("\n");
-                            sb.Append("推送计数: ").Append(currentRecordCount).Append(" 条\n");
-                            sb.Append("───────────────────────────────────────────\n");
-                            sb.Append(GetDeviceData(bWT901BLE)).Append("\r\n");
-                            AppendUiTrace("after GetDeviceData #" + _uiTick);
+                            DeviceData += "═══════════════════════════════════════════\n";
+                            DeviceData += "设备: " + bWT901BLE.GetDeviceName() + "  MAC: " + keyValue.Key + "\n";
+                            DeviceData += "推送计数: " + currentRecordCount + " 条\n";
+                            DeviceData += "───────────────────────────────────────────\n";
+                            DeviceData += GetDeviceData(bWT901BLE) + "\r\n";
                         }
                         else
                         {
                             // 设备已找到但GATT未打开，显示诊断信息
-                            sb.Append("═══════════════════════════════════════════\n");
-                            sb.Append("设备: ").Append(bWT901BLE.GetDeviceName()).Append("  MAC: ").Append(keyValue.Key).Append("\n");
-                            sb.Append("状态: GATT连接中... (IsOpen=False)\n");
+                            DeviceData += "═══════════════════════════════════════════\n";
+                            DeviceData += "设备: " + bWT901BLE.GetDeviceName() + "  MAC: " + keyValue.Key + "\n";
+                            DeviceData += "状态: GATT连接中... (IsOpen=False)\n";
                         }
                     }
 
                     // 如果没有找到任何设备，显示提示
                     if (DeviceCount() == 0 && _isSensorConnected)
                     {
-                        sb.Clear().Append("正在搜索传感器...\n");
+                        DeviceData = "正在搜索传感器...\n";
                     }
 
-                    // 诊断：设备已连接但无数据时显示计数
-                    if (hasOpenDevice && sb.Length == 0)
-                    {
-                        sb.Append("设备已连接但无数据推送\n");
-                        sb.Append("设备数: ").Append(DeviceCount()).Append("  推送计数: ").Append(currentRecordCount).Append("\n");
-                    }
-
-                    string deviceData = sb.ToString();
-
-                    // 更新传感器状态灯颜色（BeginInvoke 异步投递，不阻塞后台线程）
+                    // 更新传感器状态灯颜色
                     try
                     {
-                        sensorStatusLight.BeginInvoke(new Action(() =>
+                        sensorStatusLight.Invoke(new Action(() =>
                         {
                             sensorStatusLight.BackColor = hasOpenDevice ? Color.Green : (_isSensorConnected ? Color.Yellow : Color.Red);
                         }));
                     }
-                    catch (Exception ex)
-                    {
-                        Debug.WriteLine("[Form1] RefreshDataTh sensorStatusLight failed: " + ex.Message);
-                    }
+                    catch { }
 
                     try
                     {
-                        dataRichTextBox.BeginInvoke(new Action(() =>
+                        dataRichTextBox.Invoke(new Action(() =>
                         {
-                            RenderSensorData(deviceData);
+                            RenderSensorData(DeviceData);
                         }));
-                        AppendUiTrace("after BeginInvoke render #" + _uiTick);
                     }
-                    catch (Exception ex)
-                    {
-                        Debug.WriteLine("[Form1] RefreshDataTh RenderSensorData failed: " + ex.Message);
-                        // 直接在 UI 线程显示错误，避免静默失败
-                        try
-                        {
-                            dataRichTextBox.BeginInvoke(new Action(() =>
-                            {
-                                dataRichTextBox.Text = "[数据刷新异常] " + ex.Message + "\n" + deviceData;
-                            }));
-                        }
-                        catch { }
-                    }
+                    catch { }
 
-                    // 采样状态/计数独立刷新
+                    // 采样状态/计数独立刷新：不依赖 dataRichTextBox 的 Invoke，避免被其异常吞掉
                     try
                     {
-                        BeginInvoke(new Action(() =>
+                        Invoke(new Action(() =>
                         {
                             if (_isLogging && _samplingLogger != null)
                             {
@@ -2429,16 +2377,11 @@ namespace dsat
                             }
                         }));
                     }
-                    catch (Exception ex)
-                    {
-                        Debug.WriteLine("[Form1] RefreshDataTh logStatus failed: " + ex.Message);
-                    }
+                    catch { }
                 }
-                catch (Exception ex)
+                catch
                 {
                     // 防止线程因异常退出
-                    AppendUiTrace("refresh EXCEPTION: " + ex.GetType().Name + ": " + ex.Message);
-                    AppendUiTrace("  at " + (ex.StackTrace ?? "").Split('\n')[0]);
                     Thread.Sleep(500);
                 }
             }

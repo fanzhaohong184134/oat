@@ -37,7 +37,6 @@ namespace Wit.SDK.Modular.Sensor.Modular.ProtocolResolver.Roles
         /// <param name="deviceModel"></param>
         public override void OnReceiveData(DeviceModel deviceModel, byte[] data)
         {
-            Wit.SDK.Modular.Sensor.Modular.DataProcessor.Roles.Bwt901bleProcessor.BleTrace("Resolver.OnReceiveData enter", "len=" + (data == null ? 0 : data.Length) + " head=" + (data != null && data.Length >= 2 ? data[0].ToString("X2") + "," + data[1].ToString("X2") : "?"));
             lock (lockobj)
             {
 
@@ -77,9 +76,6 @@ namespace Wit.SDK.Modular.Sensor.Modular.ProtocolResolver.Roles
                         deviceModel.SetDeviceData(new ShortKey(Identify + "_6"), Pack[6]);
                         deviceModel.SetDeviceData(new ShortKey(Identify + "_7"), Pack[7]);
                         deviceModel.SetDeviceData(new ShortKey(Identify + "_8"), Pack[8]);
-                        // 诊断：成功解析一帧主动推送数据
-                        System.Threading.Interlocked.Increment(ref deviceModel.ParseFrameCount);
-                        Wit.SDK.Modular.Sensor.Modular.DataProcessor.Roles.Bwt901bleProcessor.BleTrace("Resolver frame parsed", "total=" + deviceModel.ParseFrameCount);
                         ActiveByteDataBuffer.RemoveRange(0, 20);
                     }
                     else
@@ -104,15 +100,9 @@ namespace Wit.SDK.Modular.Sensor.Modular.ProtocolResolver.Roles
         {
             byte[] returnData;
 
-            bool ok = deviceModel.SendData(sendData, out returnData, true, 100 + ((DataProcessorContext.AutoReadPause)?600:0));
+            deviceModel.SendData(sendData, out returnData, true, 100 + ((DataProcessorContext.AutoReadPause)?600:0));
 
-            if (!ok || returnData == null || returnData.Length == 0)
-            {
-                System.Diagnostics.Debug.WriteLine("[BLE] Resolver.OnReadData: SendData failed or empty return, ok=" + ok + " len=" + (returnData == null ? "null" : returnData.Length.ToString()));
-                return;
-            }
-
-            if (sendData != null && sendData.Length >= 5 && sendData[2] == 0x27 && returnData.Length >= 11)
+            if (sendData != null && sendData.Length >= 5 && sendData[2] == 0x27 && returnData != null && returnData.Length >= 11)
             {
                 returnData = findReturnData(returnData);
                 if (returnData != null && returnData.Length == 20)

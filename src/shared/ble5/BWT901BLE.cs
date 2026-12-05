@@ -1,4 +1,3 @@
-using System;
 using Wit.SDK.Device.Device.Device.DKey;
 using Wit.SDK.Modular.Sensor.Device;
 using Wit.SDK.Modular.Sensor.Modular.DataProcessor.Roles;
@@ -66,48 +65,8 @@ namespace Wit.SDK.Modular.WitSensorApi.Modular.BWT901BLE
         /// </summary>
         public void Open()
         {
-            System.Diagnostics.Debug.WriteLine("[BLE] Bwt901ble.Open() called, mac=" + DeviceModel.DeviceId);
-            try
-            {
-                DeviceModel.OpenDevice();
-                System.Diagnostics.Debug.WriteLine("[BLE] DeviceModel.OpenDevice() succeeded, IsOpen=" + DeviceModel.IsOpen);
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine("[BLE] DeviceModel.OpenDevice() FAILED: " + ex.Message);
-                throw;
-            }
+            DeviceModel.OpenDevice();
             DeviceModel.OnListenKeyUpdate += DeviceModel_OnListenKeyUpdate;
-        }
-
-        /// <summary>诊断：返回 BLE 连接状态字符串（供 UI 显示）。</summary>
-        public string GetConnectionDiag()
-        {
-            var sb = new System.Text.StringBuilder();
-            sb.Append("[构建:condict1] ");
-            sb.Append("IsOpen=").Append(DeviceModel.IsOpen);
-            if (connector != null)
-            {
-                if (connector.WinBlueClient != null)
-                {
-                    sb.Append(" BLE_IsConnect=").Append(connector.WinBlueClient.IsConnect);
-                    sb.Append(" WriteChar=").Append(connector.WinBlueClient.WriteCharacteristicReady ? "OK" : "未发现");
-                    sb.Append(" NotifyChar=").Append(connector.WinBlueClient.NotifyCharacteristicReady ? "OK" : "未发现");
-                    sb.Append(" 发=").Append(DeviceModel.ReadCmdCount);
-                    sb.Append(" 心跳=").Append(DeviceModel.ReadLoopTicks);
-                    sb.Append(" 写OK=").Append(connector.WinBlueClient.WriteOkCount);
-                    sb.Append(" 写败=").Append(connector.WinBlueClient.WriteFailCount);
-                    sb.Append(" 收=").Append(connector.WinBlueClient.NotifyCount);
-                    sb.Append(" 解帧=").Append(DeviceModel.ParseFrameCount);
-                    sb.Append(" CCCD=").Append(connector.WinBlueClient.CccdStatus);
-                }
-                else
-                {
-                    sb.Append(" BLE_Client=null");
-                }
-            }
-            else sb.Append(" Connector=null");
-            return sb.ToString();
         }
 
         /// <summary>
@@ -302,7 +261,6 @@ namespace Wit.SDK.Modular.WitSensorApi.Modular.BWT901BLE
         /// <param name="deviceModel"></param>
         public void DeviceModel_OnListenKeyUpdate(DeviceModel deviceModel)
         {
-            Wit.SDK.Modular.Sensor.Modular.DataProcessor.Roles.Bwt901bleProcessor.BleTrace("OnRecord firing", "handlers=" + (OnRecord != null ? 1 : 0));
             OnRecord?.Invoke(this);
         }
 
