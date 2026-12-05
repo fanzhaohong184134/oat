@@ -75,6 +75,21 @@ namespace Wit.Bluetooth.WinBlue
         private const GattClientCharacteristicConfigurationDescriptorValue CHARACTERISTIC_NOTIFICATION_TYPE =
             GattClientCharacteristicConfigurationDescriptorValue.Notify;
 
+        /// <summary>BLE 连接层追踪：追加到 %LOCALAPPDATA%\Wit\dsat\ble_trace.log。</summary>
+        private static void BleTrace(string step)
+        {
+            try
+            {
+                string dir = System.IO.Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "Wit", "dsat");
+                System.IO.Directory.CreateDirectory(dir);
+                System.IO.File.AppendAllText(System.IO.Path.Combine(dir, "ble_trace.log"),
+                    DateTime.Now.ToString("HH:mm:ss.fff") + " [BLE] " + step + "\n");
+            }
+            catch { }
+        }
+
         /// <summary>
         /// 构造
         /// </summary>
@@ -249,6 +264,7 @@ namespace Wit.Bluetooth.WinBlue
             if (!IsConnect) return;
             byte[] data;
             CryptographicBuffer.CopyToByteArray(args.CharacteristicValue, out data);
+            BleTrace("ValueChanged len=" + (data == null ? 0 : data.Length) + " head=" + (data != null && data.Length >= 2 ? data[0].ToString("X2") + "," + data[1].ToString("X2") : "?"));
             if (sender != null)
             {
                 string mac = MacUtils.DeviceIdToMac(sender.Service.Device.DeviceId);
@@ -267,8 +283,10 @@ namespace Wit.Bluetooth.WinBlue
             // 那些线程池任务会长期占死工作线程，与读线程的 SendData（同样走线程池）抢线程，
             // 导致读线程被拖住、收=0、AccX 永远等待数据（即"读数界面卡死"）。
             // 这里恢复为 adj 分支验证过的直接调用方式。
+            BleTrace("EnableNotifications called");
             characteristic.WriteClientCharacteristicConfigurationDescriptorAsync(CHARACTERISTIC_NOTIFICATION_TYPE).Completed = (asyncInfo, asyncStatus) =>
             {
+                BleTrace("CCCD callback asyncStatus=" + asyncStatus);
                 if (asyncStatus == AsyncStatus.Completed)
                 {
                     GattCommunicationStatus status = asyncInfo.GetResults();
@@ -296,10 +314,12 @@ namespace Wit.Bluetooth.WinBlue
         {
             if (CurrentWriteCharacteristic != null)
             {
+                BleTrace("Write called cmd=" + (data != null && data.Length >= 4 ? data[2].ToString("X2") : "?"));
                 _ = CurrentWriteCharacteristic.WriteValueAsync(
                     CryptographicBuffer.CreateFromByteArray(data),
                     GattWriteOption.WriteWithResponse).Completed = (info, status) =>
                     {
+                        BleTrace("Write completed status=" + status);
                         if (status == AsyncStatus.Completed
                             && info.GetResults() == GattCommunicationStatus.Success)
                             System.Threading.Interlocked.Increment(ref WriteOkCount);

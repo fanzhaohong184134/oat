@@ -247,7 +247,10 @@ namespace Wit.SDK.Modular.Sensor.Device
                 // 一旦线程池饥饿/任务迟迟不执行，读线程就永久卡在此自旋
                 // （表现为 BLE诊断 心跳卡死、发/收不再增长、AccX 一直等待数据）。
                 // SendDataTh 内部写走 WinRT 异步、不依赖线程池，直接调用最稳。
-                return SendDataTh(data, out returnData, isWaitReturn, waitTime, repetition);
+                Wit.SDK.Modular.Sensor.Modular.DataProcessor.Roles.Bwt901bleProcessor.BleTrace("SendData enter", "cmd=" + (data != null && data.Length >= 4 ? data[2].ToString("X2") : "?"));
+                bool ok = SendDataTh(data, out returnData, isWaitReturn, waitTime, repetition);
+                Wit.SDK.Modular.Sensor.Modular.DataProcessor.Roles.Bwt901bleProcessor.BleTrace("SendData exit", "ok=" + ok + " len=" + (returnData == null ? 0 : returnData.Length));
+                return ok;
             }
         }
 
@@ -372,6 +375,8 @@ namespace Wit.SDK.Modular.Sensor.Device
             {
                 return;
             }
+
+            Wit.SDK.Modular.Sensor.Modular.DataProcessor.Roles.Bwt901bleProcessor.BleTrace("OnDataReceived", "len=" + (data == null ? 0 : data.Length) + " head=" + (data != null && data.Length >= 2 ? data[0].ToString("X2") + "," + data[1].ToString("X2") : "?"));
 
 
             //如果需要返回
