@@ -1631,12 +1631,16 @@ namespace dsat
                     else
                     {
                         cameraStatusLight.BackColor = Color.Red;
+                        cameraConnectButton.Text = "连接";
+                        cameraConnectButton.Enabled = true;
                         MessageBox.Show("连接相机失败，请检查IP地址和网络", "连接失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     }
                 }
                 catch (Exception ex)
                 {
                     cameraStatusLight.BackColor = Color.Red;
+                    cameraConnectButton.Text = "连接";
+                    cameraConnectButton.Enabled = true;
                     MessageBox.Show("连接相机异常: " + ex.Message, "连接失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
             }
