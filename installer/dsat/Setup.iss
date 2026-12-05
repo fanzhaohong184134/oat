@@ -15,6 +15,16 @@
   #define OutDir "."
 #endif
 
+; 构建时传入 /DCommitHash=xxx，安装包文件名追加 commit 短号，便于区分部署版本
+#ifndef CommitHash
+  #define CommitHash ""
+#endif
+#if CommitHash != ""
+  #define SetupSuffix "_" + CommitHash
+#else
+  #define SetupSuffix ""
+#endif
+
 [Setup]
 AppId={{A1F4A3E9-6F5B-4B90-8F45-6E6A5132F4F5}
 AppName={#AppName}
@@ -28,7 +38,7 @@ UsePreviousTasks=no
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 OutputDir={#OutDir}
-OutputBaseFilename={#AppName}_Setup_{#AppVersion}
+OutputBaseFilename={#AppName}_Setup_{#AppVersion}{#SetupSuffix}
 Compression=lzma
 SolidCompression=yes
 WizardStyle=modern

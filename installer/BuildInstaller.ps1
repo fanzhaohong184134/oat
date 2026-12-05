@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$Configuration = "Release",
     [string]$Platform = "",
     [ValidateSet("dsat","dsat_cal","both")]
@@ -160,7 +160,7 @@ function Build-DSAt {
     }
 
     Write-Host "[4/5] Building dsat installer with Inno Setup..."
-    & $iscc "/DSourceDir=$stageApp" "/DOutDir=$outDir" $issPath
+    & $iscc "/DSourceDir=$stageApp" "/DOutDir=$outDir" "/DCommitHash=$(Get-CommitHash)" $issPath
     if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
     Write-Host "[5/5] dsat installer generated in: $outDir"
 }
@@ -243,12 +243,20 @@ function Build-DSAtCal {
     }
 
     Write-Host "[4/5] Building dsat_cal installer with Inno Setup..."
-    & $iscc "/DSourceDir=$stageApp" "/DOutDir=$outDir" $issPath
+    & $iscc "/DSourceDir=$stageApp" "/DOutDir=$outDir" "/DCommitHash=$(Get-CommitHash)" $issPath
     if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
     Write-Host "[5/5] dsat_cal installer generated in: $outDir"
 }
 
 # ── Main ──
+# 当前 git 短 commit（用于安装包文件名，便于区分部署版本）
+function Get-CommitHash {
+    $repoRoot = Split-Path -Parent $PSScriptRoot
+    $hash = & git -C $repoRoot rev-parse --short HEAD 2>$null
+    if ($LASTEXITCODE -eq 0 -and $hash) { return $hash.Trim() }
+    return "nocommit"
+}
+
 if ($Target -eq "dsat" -or $Target -eq "both") {
     Build-DSAt -Config $Configuration -Plat $Platform -DoBuild (-not $SkipBuild) -DoIscc (-not $SkipIscc)
 }
