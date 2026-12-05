@@ -1405,6 +1405,7 @@ namespace dsat
         /// </summary>
         private string GetDeviceData(Bwt901ble BWT901BLE)
         {
+            AppendUiTrace("GetDeviceData enter");
             StringBuilder builder = new StringBuilder();
             builder.Append("采样时间: ").Append(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff")).Append("\n");
             builder.Append(BWT901BLE.GetDeviceName()).Append("\n");
@@ -2432,9 +2433,11 @@ namespace dsat
                         Debug.WriteLine("[Form1] RefreshDataTh logStatus failed: " + ex.Message);
                     }
                 }
-                catch
+                catch (Exception ex)
                 {
                     // 防止线程因异常退出
+                    AppendUiTrace("refresh EXCEPTION: " + ex.GetType().Name + ": " + ex.Message);
+                    AppendUiTrace("  at " + (ex.StackTrace ?? "").Split('\n')[0]);
                     Thread.Sleep(500);
                 }
             }
