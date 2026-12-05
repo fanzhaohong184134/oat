@@ -162,9 +162,11 @@ namespace Wit.Bluetooth.WinBlue
                     if (result.Characteristics.Count > 0)
                     {
                         CurrentWriteCharacteristic = result.Characteristics[0];
+                        System.Diagnostics.Debug.WriteLine("[BLE] WriteCharacteristic found");
                     }
                     else
                     {
+                        System.Diagnostics.Debug.WriteLine("[BLE] WriteCharacteristic not found, will retry");
                         // 设备可能尚未就绪：有限次重试（原来是无界递归，设备不在附近时自旋不退）
                         ScheduleRetry(GetCurrentWriteCharacteristic, "write");
                     }
@@ -191,9 +193,11 @@ namespace Wit.Bluetooth.WinBlue
                         CurrentNotifyCharacteristic.ProtectionLevel = GattProtectionLevel.Plain;
                         CurrentNotifyCharacteristic.ValueChanged += Characteristic_ValueChanged;
                         EnableNotifications(CurrentNotifyCharacteristic);
+                        System.Diagnostics.Debug.WriteLine("[BLE] NotifyCharacteristic found + notifications enabled");
                     }
                     else
                     {
+                        System.Diagnostics.Debug.WriteLine("[BLE] NotifyCharacteristic not found, will retry");
                         OnReceive?.Invoke(BluetoothEvent.Connecting, Config.Mac);
                         ScheduleRetry(GetCurrentNotifyCharacteristic, "notify");
                     }
@@ -274,6 +278,10 @@ namespace Wit.Bluetooth.WinBlue
                 _ = CurrentWriteCharacteristic.WriteValueAsync(
                     CryptographicBuffer.CreateFromByteArray(data),
                     GattWriteOption.WriteWithResponse);
+            }
+            else
+            {
+                System.Diagnostics.Debug.WriteLine("[BLE] WinBlueClient.Write dropped: CurrentWriteCharacteristic is null");
             }
         }
 

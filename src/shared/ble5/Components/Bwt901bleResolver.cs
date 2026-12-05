@@ -100,9 +100,15 @@ namespace Wit.SDK.Modular.Sensor.Modular.ProtocolResolver.Roles
         {
             byte[] returnData;
 
-            deviceModel.SendData(sendData, out returnData, true, 100 + ((DataProcessorContext.AutoReadPause)?600:0));
+            bool ok = deviceModel.SendData(sendData, out returnData, true, 100 + ((DataProcessorContext.AutoReadPause)?600:0));
 
-            if (sendData != null && sendData.Length >= 5 && sendData[2] == 0x27 && returnData != null && returnData.Length >= 11)
+            if (!ok || returnData == null || returnData.Length == 0)
+            {
+                System.Diagnostics.Debug.WriteLine("[BLE] Resolver.OnReadData: SendData failed or empty return, ok=" + ok + " len=" + (returnData == null ? "null" : returnData.Length.ToString()));
+                return;
+            }
+
+            if (sendData != null && sendData.Length >= 5 && sendData[2] == 0x27 && returnData.Length >= 11)
             {
                 returnData = findReturnData(returnData);
                 if (returnData != null && returnData.Length == 20)
