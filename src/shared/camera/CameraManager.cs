@@ -52,6 +52,9 @@ namespace dsat.Camera
         public bool IsCapturing => _isCapturing;
         public int CaptureCount => _captureCount;
 
+        /// <summary>构建指纹（部署验证用：相机日志首行会显示）。</summary>
+        public const string BuildStamp = "4eefb97-autoflush1";
+
         public string CameraIp
         {
             get => _cameraIp;
@@ -389,8 +392,8 @@ namespace dsat.Camera
                 _captureProcess.Exited += CaptureProcess_Exited;
 
                 WriteTextLog(string.Format("启动拍照: IP={0}, 间隔={1}s, 前缀={2}", _cameraIp, _interval, _baseFileName));
-                OnStatusChanged?.Invoke(string.Format("开始拍照: IP={0}, 间隔={1}s, 前缀={2}",
-                    _cameraIp, _interval, _baseFileName));
+                OnStatusChanged?.Invoke(string.Format("开始拍照: IP={0}, 间隔={1}s, 前缀={2} [构建:{3}]",
+                    _cameraIp, _interval, _baseFileName, BuildStamp));
                 return true;
             }
             catch (Exception ex)
