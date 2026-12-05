@@ -1289,10 +1289,23 @@ namespace dsat
 
                 if (bWT901BLE != null)
                 {
-                    // 打开这个设备（在锁外执行，避免阻塞蓝牙回调）
-                    // Open this device
-                    bWT901BLE.Open();
-                    bWT901BLE.OnRecord += BWT901BLE_OnRecord;
+                    // WinRT 的 GetGattServicesForUuidAsync 必须在 UI 线程调用，
+                    // 蓝牙回调在后台线程，需投递到 UI 线程执行 Open()
+                    try
+                    {
+                        BeginInvoke(new Action(() =>
+                        {
+                            bWT901BLE.Open();
+                            bWT901BLE.OnRecord += BWT901BLE_OnRecord;
+                        }));
+                    }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine("[Form1] BeginInvoke Open failed: " + ex.Message);
+                        // 回退：直接调用（可能在后台线程，GATT 可能失败）
+                        bWT901BLE.Open();
+                        bWT901BLE.OnRecord += BWT901BLE_OnRecord;
+                    }
 
                     // 更新传感器状态灯（线程安全）
                     try
@@ -1406,36 +1419,31 @@ namespace dsat
         private string GetDeviceData(Bwt901ble BWT901BLE)
         {
             StringBuilder builder = new StringBuilder();
-            // 显示采样时间戳
             builder.Append("采样时间: ").Append(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff")).Append("\n");
-            if (_isLogging && _samplingLogger != null)
-            {
-                builder.Append("采样编号: #").Append(_samplingLogger.SampleCount).Append("\n");
-            }
             builder.Append(BWT901BLE.GetDeviceName()).Append("\n");
+            // 诊断：BLE 连接状态
+            builder.Append("BLE诊断: ").Append(BWT901BLE.GetConnectionDiag()).Append("\n");
             // 加速度
-            // Acc
-            builder.Append("AccX").Append(":").Append(BWT901BLE.GetDeviceData(WitSensorKey.AccX)).Append("g \t");
-            builder.Append("AccY").Append(":").Append(BWT901BLE.GetDeviceData(WitSensorKey.AccY)).Append("g \t");
-            builder.Append("AccZ").Append(":").Append(BWT901BLE.GetDeviceData(WitSensorKey.AccZ)).Append("g \n");
-            // 角速度
-            // Gyro
-            builder.Append("GyroX").Append(":").Append(BWT901BLE.GetDeviceData(WitSensorKey.AsX)).Append("°/s \t");
-            builder.Append("GyroY").Append(":").Append(BWT901BLE.GetDeviceData(WitSensorKey.AsY)).Append("°/s \t");
-            builder.Append("GyroZ").Append(":").Append(BWT901BLE.GetDeviceData(WitSensorKey.AsZ)).Append("°/s \n");
-            // 角度
-            // Angle
-            builder.Append("AngleX").Append(":").Append(BWT901BLE.GetDeviceData(WitSensorKey.AngleX)).Append("° \t");
-            builder.Append("AngleY").Append(":").Append(BWT901BLE.GetDeviceData(WitSensorKey.AngleY)).Append("° \t");
-            builder.Append("AngleZ").Append(":").Append(BWT901BLE.GetDeviceData(WitSensorKey.AngleZ)).Append("° \n");
-            // 磁场
-            // Mag
-            builder.Append("MagX").Append(":").Append(BWT901BLE.GetDeviceData(WitSensorKey.HX)).Append("uT \t");
-            builder.Append("MagY").Append(":").Append(BWT901BLE.GetDeviceData(WitSensorKey.HY)).Append("uT \t");
-            builder.Append("MagZ").Append(":").Append(BWT901BLE.GetDeviceData(WitSensorKey.HZ)).Append("uT \n");
-            // 版本号
-            // VersionNumber
-            builder.Append("VersionNumber").Append(":").Append(BWT901BLE.GetDeviceData(WitSensorKey.VersionNumber)).Append("\n");
+            double? accX = BWT901BLE.GetDeviceData(WitSensorKey.AccX);
+            if (accX == null)
+            {
+                builder.Append("AccX:等待数据...\n");
+            }
+            else
+            {
+                builder.Append("AccX:").Append(accX.Value.ToString("F3")).Append("g \t");
+                builder.Append("AccY:").Append(BWT901BLE.GetDeviceData(WitSensorKey.AccY).Value.ToString("F3")).Append("g \t");
+                builder.Append("AccZ:").Append(BWT901BLE.GetDeviceData(WitSensorKey.AccZ).Value.ToString("F3")).Append("g \n");
+                builder.Append("GyroX:").Append(BWT901BLE.GetDeviceData(WitSensorKey.AsX).Value.ToString("F3")).Append("°/s \t");
+                builder.Append("GyroY:").Append(BWT901BLE.GetDeviceData(WitSensorKey.AsY).Value.ToString("F3")).Append("°/s \t");
+                builder.Append("GyroZ:").Append(BWT901BLE.GetDeviceData(WitSensorKey.AsZ).Value.ToString("F3")).Append("°/s \n");
+                builder.Append("AngleX:").Append(BWT901BLE.GetDeviceData(WitSensorKey.AngleX).Value.ToString("F3")).Append("° \t");
+                builder.Append("AngleY:").Append(BWT901BLE.GetDeviceData(WitSensorKey.AngleY).Value.ToString("F3")).Append("° \t");
+                builder.Append("AngleZ:").Append(BWT901BLE.GetDeviceData(WitSensorKey.AngleZ).Value.ToString("F3")).Append("° \n");
+                builder.Append("MagX:").Append(BWT901BLE.GetDeviceData(WitSensorKey.HX).Value.ToString("F1")).Append("uT \t");
+                builder.Append("MagY:").Append(BWT901BLE.GetDeviceData(WitSensorKey.HY).Value.ToString("F1")).Append("uT \t");
+                builder.Append("MagZ:").Append(BWT901BLE.GetDeviceData(WitSensorKey.HZ).Value.ToString("F1")).Append("uT \n");
+            }
             return builder.ToString();
         }
 
@@ -2346,6 +2354,13 @@ namespace dsat
                         sb.Clear().Append("正在搜索传感器...\n");
                     }
 
+                    // 诊断：设备已连接但无数据时显示计数
+                    if (hasOpenDevice && sb.Length == 0)
+                    {
+                        sb.Append("设备已连接但无数据推送\n");
+                        sb.Append("设备数: ").Append(DeviceCount()).Append("  推送计数: ").Append(currentRecordCount).Append("\n");
+                    }
+
                     string deviceData = sb.ToString();
 
                     // 更新传感器状态灯颜色（BeginInvoke 异步投递，不阻塞后台线程）
@@ -2371,6 +2386,15 @@ namespace dsat
                     catch (Exception ex)
                     {
                         Debug.WriteLine("[Form1] RefreshDataTh RenderSensorData failed: " + ex.Message);
+                        // 直接在 UI 线程显示错误，避免静默失败
+                        try
+                        {
+                            dataRichTextBox.BeginInvoke(new Action(() =>
+                            {
+                                dataRichTextBox.Text = "[数据刷新异常] " + ex.Message + "\n" + deviceData;
+                            }));
+                        }
+                        catch { }
                     }
 
                     // 采样状态/计数独立刷新

@@ -1,3 +1,4 @@
+using System;
 using Wit.SDK.Device.Device.Device.DKey;
 using Wit.SDK.Modular.Sensor.Device;
 using Wit.SDK.Modular.Sensor.Modular.DataProcessor.Roles;
@@ -65,8 +66,34 @@ namespace Wit.SDK.Modular.WitSensorApi.Modular.BWT901BLE
         /// </summary>
         public void Open()
         {
-            DeviceModel.OpenDevice();
+            System.Diagnostics.Debug.WriteLine("[BLE] Bwt901ble.Open() called, mac=" + DeviceModel.DeviceId);
+            try
+            {
+                DeviceModel.OpenDevice();
+                System.Diagnostics.Debug.WriteLine("[BLE] DeviceModel.OpenDevice() succeeded, IsOpen=" + DeviceModel.IsOpen);
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine("[BLE] DeviceModel.OpenDevice() FAILED: " + ex.Message);
+                throw;
+            }
             DeviceModel.OnListenKeyUpdate += DeviceModel_OnListenKeyUpdate;
+        }
+
+        /// <summary>诊断：返回 BLE 连接状态字符串（供 UI 显示）。</summary>
+        public string GetConnectionDiag()
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.Append("IsOpen=").Append(DeviceModel.IsOpen);
+            if (connector != null)
+            {
+                if (connector.WinBlueClient != null)
+                    sb.Append(" BLE_IsConnect=").Append(connector.WinBlueClient.IsConnect);
+                else
+                    sb.Append(" BLE_Client=null");
+            }
+            else sb.Append(" Connector=null");
+            return sb.ToString();
         }
 
         /// <summary>

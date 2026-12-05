@@ -48,6 +48,7 @@ namespace Wit.SDK.Modular.Sensor.Modular.DataProcessor.Roles
         public override void OnOpen(DeviceModel deviceModel)
         {
             this.DeviceModel = deviceModel;
+            System.Diagnostics.Debug.WriteLine("[BLE] Bwt901bleProcessor.OnOpen() called, starting read thread");
 
             // 传入刷新数据的key值
             RecordKeySwitch.Open(deviceModel, UpdateKeys);
@@ -80,6 +81,7 @@ namespace Wit.SDK.Modular.Sensor.Modular.DataProcessor.Roles
         private void ReadDataThread()
         {
             int count = 0;
+            System.Diagnostics.Debug.WriteLine("[BLE] ReadDataThread started");
 
             while (ReadDataThreadRuning)
             {
@@ -110,12 +112,12 @@ namespace Wit.SDK.Modular.Sensor.Modular.DataProcessor.Roles
                     ReadSerialNumberReg(DeviceModel);
                     ReadVersionNumberReg(DeviceModel);
                 }
-                catch (Exception)
+                catch (Exception ex)
                 {
-                    //有异常但不处理
-                    Debug.WriteLine("BWT901BLECL5_0DataProcessor:自动读取数据异常");
+                    System.Diagnostics.Debug.WriteLine("[BLE] ReadDataThread exception: " + ex.Message);
                 }
             }
+            System.Diagnostics.Debug.WriteLine("[BLE] ReadDataThread exited");
         }
 
         /// <summary>

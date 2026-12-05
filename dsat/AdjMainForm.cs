@@ -146,7 +146,7 @@ namespace dsat_adj
 
             _connectionPanel = new Panel { Dock = DockStyle.Top, AutoSize = true, BackColor = ThemeAppBackground };
             _calibPanel = new Panel { Dock = DockStyle.Fill, BackColor = ThemeAppBackground };
-            _dataPanel = new Panel { Dock = DockStyle.Bottom, AutoSize = true, BackColor = ThemeAppBackground };
+            _dataPanel = new Panel { Dock = DockStyle.Bottom, Height = 220, BackColor = ThemeAppBackground };
 
             root.Controls.Add(_connectionPanel, 0, 0);
 
@@ -615,21 +615,35 @@ namespace dsat_adj
         {
             if (deviceName != null && deviceName.Contains(_bluetoothFilterName))
             {
+                Bwt901ble device = null;
                 lock (_foundDeviceLock)
                 {
                     if (!_foundDevices.ContainsKey(mac))
                     {
-                        Bwt901ble device = new Bwt901ble(mac, deviceName);
+                        device = new Bwt901ble(mac, deviceName);
                         _foundDevices.Add(mac, device);
                         _deviceMacMap[device.GetDeviceName()] = mac;
+                    }
+                }
+
+                if (device != null)
+                {
+                    // WinRT 的 GetGattServicesForUuidAsync 必须在 UI 线程调用，
+                    // 蓝牙回调在后台线程，需投递到 UI 线程执行 Open()
+                    try
+                    {
+                        BeginInvoke(new Action(() =>
+                        {
+                            device.Open();
+                            device.OnRecord += Bwt901ble_OnRecord;
+                            sensorStatusLight.BackColor = Color.Green;
+                        }));
+                    }
+                    catch
+                    {
+                        // 回退：直接调用
                         device.Open();
                         device.OnRecord += Bwt901ble_OnRecord;
-
-                        try
-                        {
-                            sensorStatusLight.Invoke(new Action(() => sensorStatusLight.BackColor = Color.Green));
-                        }
-                        catch { }
                     }
                 }
             }
@@ -793,7 +807,6 @@ namespace dsat_adj
         {
             var data = new System.Text.StringBuilder();
             bool hasOpen = false;
-            long count = System.Threading.Interlocked.Read(ref _recordCount);
             var devices = SnapshotDevices();
 
             foreach (var kv in devices)
@@ -804,7 +817,6 @@ namespace dsat_adj
                     hasOpen = true;
                     data.Append("═══════════════════════════════════════════\n");
                     data.Append("设备: ").Append(dev.GetDeviceName()).Append("  MAC: ").Append(kv.Key).Append("\n");
-                    data.Append("推送计数: ").Append(count).Append(" 条\n");
                     data.Append("───────────────────────────────────────────\n");
                     data.Append(GetDeviceData(dev)).Append("\r\n");
                 }
@@ -837,18 +849,27 @@ namespace dsat_adj
             var sb = new System.Text.StringBuilder();
             sb.Append("采样时间: ").Append(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff")).Append("\n");
             sb.Append(dev.GetDeviceName()).Append("\n");
-            sb.Append("AccX:").Append(dev.GetDeviceData(WitSensorKey.AccX)).Append("g \t");
-            sb.Append("AccY:").Append(dev.GetDeviceData(WitSensorKey.AccY)).Append("g \t");
-            sb.Append("AccZ:").Append(dev.GetDeviceData(WitSensorKey.AccZ)).Append("g \n");
-            sb.Append("GyroX:").Append(dev.GetDeviceData(WitSensorKey.AsX)).Append("°/s \t");
-            sb.Append("GyroY:").Append(dev.GetDeviceData(WitSensorKey.AsY)).Append("°/s \t");
-            sb.Append("GyroZ:").Append(dev.GetDeviceData(WitSensorKey.AsZ)).Append("°/s \n");
-            sb.Append("AngleX:").Append(dev.GetDeviceData(WitSensorKey.AngleX)).Append("° \t");
-            sb.Append("AngleY:").Append(dev.GetDeviceData(WitSensorKey.AngleY)).Append("° \t");
-            sb.Append("AngleZ:").Append(dev.GetDeviceData(WitSensorKey.AngleZ)).Append("° \n");
-            sb.Append("MagX:").Append(dev.GetDeviceData(WitSensorKey.HX)).Append("uT \t");
-            sb.Append("MagY:").Append(dev.GetDeviceData(WitSensorKey.HY)).Append("uT \t");
-            sb.Append("MagZ:").Append(dev.GetDeviceData(WitSensorKey.HZ)).Append("uT \n");
+            sb.Append("BLE诊断: ").Append(dev.GetConnectionDiag()).Append("\n");
+            long count = System.Threading.Interlocked.Read(ref _recordCount);
+            sb.Append("推送计数: ").Append(count).Append(" 条\n");
+            double? accX = dev.GetDeviceData(WitSensorKey.AccX);
+            if (accX == null)
+                sb.Append("AccX:等待数据...").Append("\n");
+            else
+            {
+                sb.Append("AccX:").Append(accX.Value.ToString("F3")).Append("g \t");
+                sb.Append("AccY:").Append(dev.GetDeviceData(WitSensorKey.AccY).Value.ToString("F3")).Append("g \t");
+                sb.Append("AccZ:").Append(dev.GetDeviceData(WitSensorKey.AccZ).Value.ToString("F3")).Append("g \n");
+                sb.Append("GyroX:").Append(dev.GetDeviceData(WitSensorKey.AsX).Value.ToString("F3")).Append("°/s \t");
+                sb.Append("GyroY:").Append(dev.GetDeviceData(WitSensorKey.AsY).Value.ToString("F3")).Append("°/s \t");
+                sb.Append("GyroZ:").Append(dev.GetDeviceData(WitSensorKey.AsZ).Value.ToString("F3")).Append("°/s \n");
+                sb.Append("AngleX:").Append(dev.GetDeviceData(WitSensorKey.AngleX).Value.ToString("F3")).Append("° \t");
+                sb.Append("AngleY:").Append(dev.GetDeviceData(WitSensorKey.AngleY).Value.ToString("F3")).Append("° \t");
+                sb.Append("AngleZ:").Append(dev.GetDeviceData(WitSensorKey.AngleZ).Value.ToString("F3")).Append("° \n");
+                sb.Append("MagX:").Append(dev.GetDeviceData(WitSensorKey.HX).Value.ToString("F1")).Append("uT \t");
+                sb.Append("MagY:").Append(dev.GetDeviceData(WitSensorKey.HY).Value.ToString("F1")).Append("uT \t");
+                sb.Append("MagZ:").Append(dev.GetDeviceData(WitSensorKey.HZ).Value.ToString("F1")).Append("uT \n");
+            }
             return sb.ToString();
         }
 

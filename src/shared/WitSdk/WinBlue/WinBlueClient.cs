@@ -78,9 +78,11 @@ namespace Wit.Bluetooth.WinBlue
         /// </summary>
         public void Connect()
         {
+            System.Diagnostics.Debug.WriteLine("[BLE] WinBlueClient.Connect() called, mac=" + Config.Mac);
             BluetoothDevice = bluetoothManager.GetDevice(Config.Mac);
             if (BluetoothDevice == null)
             {
+                System.Diagnostics.Debug.WriteLine("[BLE] WinBlueClient.Connect() GetDevice returned null");
                 OnReceive?.Invoke(BluetoothEvent.Disconnected, Config.Mac);
                 return;
             }
@@ -102,6 +104,7 @@ namespace Wit.Bluetooth.WinBlue
                         GattDeviceServicesResult result = asyncInfo.GetResults();
                         if (result.Services.Count > 0)
                         {
+                            System.Diagnostics.Debug.WriteLine("[BLE] WinBlueClient GATT services found: " + result.Services.Count);
                             CurrentService = result.Services[0];
                             if (CurrentService != null)
                             {
@@ -110,12 +113,19 @@ namespace Wit.Bluetooth.WinBlue
                             }
                             IsConnect = true;
                         }
+                        else
+                        {
+                            System.Diagnostics.Debug.WriteLine("[BLE] WinBlueClient GATT services count = 0");
+                        }
                     }
                     catch (Exception e)
                     {
-                        Debug.WriteLine(e.Message);
-                        Debug.WriteLine(e.StackTrace);
+                        System.Diagnostics.Debug.WriteLine("[BLE] WinBlueClient GATT exception: " + e.Message);
                     }
+                }
+                else
+                {
+                    System.Diagnostics.Debug.WriteLine("[BLE] WinBlueClient GATT async status = " + asyncStatus);
                 }
             };
         }
