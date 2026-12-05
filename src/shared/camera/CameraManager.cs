@@ -53,7 +53,7 @@ namespace dsat.Camera
         public int CaptureCount => _captureCount;
 
         /// <summary>构建指纹（部署验证用：相机日志首行会显示）。</summary>
-        public const string BuildStamp = "4eefb97-autoflush1";
+        public const string BuildStamp = "sizestable1";
 
         public string CameraIp
         {
@@ -658,8 +658,9 @@ namespace dsat.Camera
                 // 避免 Thread.Sleep 把采集时刻整体后移、破坏与 IMU 的时间对齐。
                 DateTime captureTime = DateTime.Now;
 
-                // 等待文件写入完成
-                System.Threading.Thread.Sleep(200);
+                // 等待文件写入完成：轮询直到大小连续两次不变且非零（最多2秒）。
+                // 单纯 Sleep(200) 在机器繁忙时读到的仍是 0，导致记录显示 0 bytes。
+                long fileSize = WaitFileSizeStable(e.FullPath, 2000);
 
                 string fileName = Path.GetFileName(e.FullPath);
 
@@ -669,13 +670,6 @@ namespace dsat.Camera
                     if (_processedFiles.Contains(fileName))
                         return;
                     _processedFiles.Add(fileName);
-                }
-
-                long fileSize = 0;
-                if (File.Exists(e.FullPath))
-                {
-                    FileInfo fi = new FileInfo(e.FullPath);
-                    fileSize = fi.Length;
                 }
 
                 _captureCount++;
@@ -716,6 +710,35 @@ namespace dsat.Camera
                 OnCaptureLog?.Invoke(record);
             }
             catch { }
+        }
+
+        /// <summary>
+        /// 轮询等待文件写入完成：大小连续两次读取不变且非零即返回；超时返回当前大小。
+        /// </summary>
+        private static long WaitFileSizeStable(string path, int timeoutMs)
+        {
+            long lastSize = -1;
+            int stableCount = 0;
+            int elapsed = 0;
+            while (elapsed < timeoutMs)
+            {
+                System.Threading.Thread.Sleep(100);
+                elapsed += 100;
+                if (!File.Exists(path))
+                    continue;
+                long size = new FileInfo(path).Length;
+                if (size > 0 && size == lastSize)
+                {
+                    if (++stableCount >= 2)
+                        return size;
+                }
+                else
+                {
+                    stableCount = 0;
+                    lastSize = size;
+                }
+            }
+            return File.Exists(path) ? new FileInfo(path).Length : 0;
         }
 
         public void Dispose()
