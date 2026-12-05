@@ -263,34 +263,72 @@ namespace Wit.Bluetooth.WinBlue
         {
             if (characteristic == null) return;
             if (_disposed) return;
+            // 关键：从线程池发起 CCCD 写，而不是在"发现特征"的异步回调线程内嵌套发起。
+            // 某些环境下嵌套发起的异步操作 Completed 回调永不触发（表现为 CCCD=未启用、
+            // 收=0、设备不推送数据）。
+            System.Threading.ThreadPool.QueueUserWorkItem(_ => EnableNotificationsCore(characteristic, 0));
+        }
 
-            characteristic.WriteClientCharacteristicConfigurationDescriptorAsync(CHARACTERISTIC_NOTIFICATION_TYPE).Completed = (asyncInfo, asyncStatus) =>
+        private void EnableNotificationsCore(GattCharacteristic characteristic, int attempt)
+        {
+            if (_disposed) return;
+            try
             {
-                if (asyncStatus == AsyncStatus.Completed)
+                bool completed = false;
+                var op = characteristic.WriteClientCharacteristicConfigurationDescriptorAsync(CHARACTERISTIC_NOTIFICATION_TYPE);
+                op.Completed = (asyncInfo, asyncStatus) =>
                 {
-                    GattCommunicationStatus status = asyncInfo.GetResults();
-                    CccdStatus = status.ToString();
-                    System.Diagnostics.Debug.WriteLine("[BLE] CCCD enable result: " + status);
-                    if (status == GattCommunicationStatus.Unreachable)
+                    completed = true;
+                    if (asyncStatus == AsyncStatus.Completed)
                     {
+                        GattCommunicationStatus status = asyncInfo.GetResults();
+                        CccdStatus = status.ToString();
+                        System.Diagnostics.Debug.WriteLine("[BLE] CCCD enable result: " + status + " (attempt " + attempt + ")");
+                        if (status == GattCommunicationStatus.Unreachable)
+                        {
+                            OnReceive?.Invoke(BluetoothEvent.Connecting, Config.Mac);
+                            // 有限次重试（原来是无界递归自旋）
+                            ScheduleRetry(() => EnableNotificationsCore(CurrentNotifyCharacteristic, attempt + 1), "notify-enable");
+                            return;
+                        }
+                        if (status != GattCommunicationStatus.Success)
+                        {
+                            // 非 Success 且非 Unreachable（如 Unauthorized）：静默失败，设备不会推送数据
+                            System.Diagnostics.Debug.WriteLine("[BLE] CCCD enable FAILED with " + status + " — device will not push data");
+                        }
                         OnReceive?.Invoke(BluetoothEvent.Connecting, Config.Mac);
-                        // 有限次重试（原来是无界递归自旋）
-                        ScheduleRetry(() => EnableNotifications(CurrentNotifyCharacteristic), "notify-enable");
-                        return;
                     }
-                    if (status != GattCommunicationStatus.Success)
+                    else
                     {
-                        // 非 Success 且非 Unreachable（如 Unauthorized）：静默失败，设备不会推送数据
-                        System.Diagnostics.Debug.WriteLine("[BLE] CCCD enable FAILED with " + status + " — device will not push data");
+                        CccdStatus = "async:" + asyncStatus;
+                        System.Diagnostics.Debug.WriteLine("[BLE] CCCD enable async status = " + asyncStatus);
                     }
-                    OnReceive?.Invoke(BluetoothEvent.Connecting, Config.Mac);
-                }
-                else
+                };
+
+                // 超时保护：3 秒内 Completed 未触发则重试（最多 5 次）。
+                // 覆盖"回调永不触发"的场景——换一次线程池派发再发起。
+                System.Threading.ThreadPool.QueueUserWorkItem(_ =>
                 {
-                    CccdStatus = "async:" + asyncStatus;
-                    System.Diagnostics.Debug.WriteLine("[BLE] CCCD enable async status = " + asyncStatus);
-                }
-            };
+                    System.Threading.Thread.Sleep(3000);
+                    if (_disposed || completed) return;
+                    if (attempt < 5)
+                    {
+                        CccdStatus = "超时重试" + (attempt + 1);
+                        System.Diagnostics.Debug.WriteLine("[BLE] CCCD enable timed out (attempt " + attempt + "), retrying");
+                        EnableNotificationsCore(characteristic, attempt + 1);
+                    }
+                    else
+                    {
+                        CccdStatus = "超时放弃";
+                        System.Diagnostics.Debug.WriteLine("[BLE] CCCD enable timed out after retries, giving up");
+                    }
+                });
+            }
+            catch (Exception ex)
+            {
+                CccdStatus = "异常:" + ex.Message;
+                System.Diagnostics.Debug.WriteLine("[BLE] CCCD enable exception: " + ex.Message);
+            }
         }
 
         /// <summary>
