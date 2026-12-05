@@ -261,11 +261,21 @@ namespace Wit.SDK.Modular.Sensor.Device
                     newThreadRuning = false;
                 }), null);
 
-                // 线程没有结束就一直等
-                while (newThreadRuning) {
+                // 有界等待：正常在 waitTime*repetition 内完成；线程池饥饿/回调丢失时
+                // 最多再多等 2s 就放弃返回，避免读线程在此永久自旋
+                // （表现为 BLE诊断 心跳卡死、发/收不再增长、AccX 一直等待数据）
+                int waitedMs = 0;
+                int maxWaitMs = waitTime * repetition + 2000;
+                while (newThreadRuning && waitedMs < maxWaitMs)
+                {
                     Thread.Sleep(1);
+                    waitedMs++;
                     // 防止ui线程卡住
                     ReadDataSleepManager.InvokeOnSleep();
+                }
+                if (newThreadRuning)
+                {
+                    Debug.WriteLine("[BLE] SendData 等待超时放弃：线程池任务 " + (waitTime * repetition) + "ms 内未完成（疑似线程池饥饿），读线程继续");
                 }
                 returnData = rtnData;
                 return success;
