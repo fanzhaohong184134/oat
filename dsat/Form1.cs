@@ -1318,6 +1318,7 @@ namespace dsat
         private void BWT901BLE_OnRecord(Bwt901ble BWT901BLE)
         {
             System.Threading.Interlocked.Increment(ref _recordCount);
+            AppendUiTrace("OnRecord enter #" + _recordCount + " isLogging=" + _isLogging + " loggerRecording=" + (_samplingLogger != null && _samplingLogger.IsRecording));
             string text = GetDeviceData(BWT901BLE);
             Debug.WriteLine(text);
 

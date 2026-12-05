@@ -302,6 +302,7 @@ namespace Wit.SDK.Modular.WitSensorApi.Modular.BWT901BLE
         /// <param name="deviceModel"></param>
         public void DeviceModel_OnListenKeyUpdate(DeviceModel deviceModel)
         {
+            Wit.SDK.Modular.Sensor.Modular.DataProcessor.Roles.Bwt901bleProcessor.BleTrace("OnRecord firing", "handlers=" + (OnRecord != null ? 1 : 0));
             OnRecord?.Invoke(this);
         }
 

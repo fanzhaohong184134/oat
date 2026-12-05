@@ -37,6 +37,7 @@ namespace Wit.SDK.Modular.Sensor.Modular.ProtocolResolver.Roles
         /// <param name="deviceModel"></param>
         public override void OnReceiveData(DeviceModel deviceModel, byte[] data)
         {
+            Wit.SDK.Modular.Sensor.Modular.DataProcessor.Roles.Bwt901bleProcessor.BleTrace("Resolver.OnReceiveData enter", "len=" + (data == null ? 0 : data.Length) + " head=" + (data != null && data.Length >= 2 ? data[0].ToString("X2") + "," + data[1].ToString("X2") : "?"));
             lock (lockobj)
             {
 
@@ -78,6 +79,7 @@ namespace Wit.SDK.Modular.Sensor.Modular.ProtocolResolver.Roles
                         deviceModel.SetDeviceData(new ShortKey(Identify + "_8"), Pack[8]);
                         // 诊断：成功解析一帧主动推送数据
                         System.Threading.Interlocked.Increment(ref deviceModel.ParseFrameCount);
+                        Wit.SDK.Modular.Sensor.Modular.DataProcessor.Roles.Bwt901bleProcessor.BleTrace("Resolver frame parsed", "total=" + deviceModel.ParseFrameCount);
                         ActiveByteDataBuffer.RemoveRange(0, 20);
                     }
                     else
