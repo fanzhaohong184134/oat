@@ -85,6 +85,8 @@ namespace Wit.SDK.Modular.Sensor.Modular.DataProcessor.Roles
 
             while (ReadDataThreadRuning)
             {
+                // 诊断：读线程心跳（每次循环 +1；卡在0说明线程没启动或已退出）
+                System.Threading.Interlocked.Increment(ref DeviceModel.ReadLoopTicks);
                 try
                 {
                     // 暂停读取

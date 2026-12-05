@@ -44,6 +44,7 @@ namespace Wit.SDK.Modular.Sensor.Device
 
         // ── 诊断计数器 ──
         public long ReadCmdCount;    // 读线程发出的读命令数
+        public long ReadLoopTicks;   // 读线程循环心跳数
         public long ParseFrameCount; // 解析器成功解析的数据帧数
 
         /// <summary>

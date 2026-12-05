@@ -43,6 +43,7 @@ namespace Wit.Bluetooth.WinBlue
         public long WriteOkCount;      // WriteValueAsync 成功次数
         public long WriteFailCount;     // WriteValueAsync 失败/丢弃次数
         public long NotifyCount;        // 设备通知到达次数
+        public string CccdStatus = "未启用";   // CCCD 启用通知的实际结果
 
         // 定义一个委托
         public delegate void ReceiveDataDelegate(BluetoothEvent type, string mac, byte[] data = null);
@@ -268,6 +269,8 @@ namespace Wit.Bluetooth.WinBlue
                 if (asyncStatus == AsyncStatus.Completed)
                 {
                     GattCommunicationStatus status = asyncInfo.GetResults();
+                    CccdStatus = status.ToString();
+                    System.Diagnostics.Debug.WriteLine("[BLE] CCCD enable result: " + status);
                     if (status == GattCommunicationStatus.Unreachable)
                     {
                         OnReceive?.Invoke(BluetoothEvent.Connecting, Config.Mac);
@@ -275,7 +278,17 @@ namespace Wit.Bluetooth.WinBlue
                         ScheduleRetry(() => EnableNotifications(CurrentNotifyCharacteristic), "notify-enable");
                         return;
                     }
+                    if (status != GattCommunicationStatus.Success)
+                    {
+                        // 非 Success 且非 Unreachable（如 Unauthorized）：静默失败，设备不会推送数据
+                        System.Diagnostics.Debug.WriteLine("[BLE] CCCD enable FAILED with " + status + " — device will not push data");
+                    }
                     OnReceive?.Invoke(BluetoothEvent.Connecting, Config.Mac);
+                }
+                else
+                {
+                    CccdStatus = "async:" + asyncStatus;
+                    System.Diagnostics.Debug.WriteLine("[BLE] CCCD enable async status = " + asyncStatus);
                 }
             };
         }
