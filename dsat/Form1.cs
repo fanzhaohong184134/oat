@@ -1289,23 +1289,10 @@ namespace dsat
 
                 if (bWT901BLE != null)
                 {
-                    // WinRT 的 GetGattServicesForUuidAsync 必须在 UI 线程调用，
-                    // 蓝牙回调在后台线程，需投递到 UI 线程执行 Open()
-                    try
-                    {
-                        BeginInvoke(new Action(() =>
-                        {
-                            bWT901BLE.Open();
-                            bWT901BLE.OnRecord += BWT901BLE_OnRecord;
-                        }));
-                    }
-                    catch (Exception ex)
-                    {
-                        Debug.WriteLine("[Form1] BeginInvoke Open failed: " + ex.Message);
-                        // 回退：直接调用（可能在后台线程，GATT 可能失败）
-                        bWT901BLE.Open();
-                        bWT901BLE.OnRecord += BWT901BLE_OnRecord;
-                    }
+                    // 打开这个设备（在锁外执行，避免阻塞蓝牙回调）
+                    // Open this device
+                    bWT901BLE.Open();
+                    bWT901BLE.OnRecord += BWT901BLE_OnRecord;
 
                     // 更新传感器状态灯（线程安全）
                     try
@@ -1788,7 +1775,10 @@ namespace dsat
             _cameraManager.Interval = interval;
 
             // 开始拍照
-            _cameraManager.StartCapture();
+            if (!_cameraManager.StartCapture())
+            {
+                return false;
+            }
             _isCameraSampling = true;
             return true;
         }

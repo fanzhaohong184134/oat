@@ -628,23 +628,10 @@ namespace dsat_adj
 
                 if (device != null)
                 {
-                    // WinRT 的 GetGattServicesForUuidAsync 必须在 UI 线程调用，
-                    // 蓝牙回调在后台线程，需投递到 UI 线程执行 Open()
-                    try
-                    {
-                        BeginInvoke(new Action(() =>
-                        {
-                            device.Open();
-                            device.OnRecord += Bwt901ble_OnRecord;
-                            sensorStatusLight.BackColor = Color.Green;
-                        }));
-                    }
-                    catch
-                    {
-                        // 回退：直接调用
-                        device.Open();
-                        device.OnRecord += Bwt901ble_OnRecord;
-                    }
+                    // 打开这个设备（在锁外执行，避免阻塞蓝牙回调）
+                    device.Open();
+                    device.OnRecord += Bwt901ble_OnRecord;
+                    sensorStatusLight.BackColor = Color.Green;
                 }
             }
         }

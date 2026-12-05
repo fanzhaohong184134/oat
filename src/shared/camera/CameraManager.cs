@@ -325,22 +325,22 @@ namespace dsat.Camera
         /// 命令: demo_jpeg_app.exe -i {ip} -d {interval} -f {prefix}
         /// 通过解析stdout实时获取拍照日志
         /// </summary>
-        public void StartCapture()
+        public bool StartCapture()
         {
             if (_isCapturing)
-                return;
+                return true;
 
             string exePath = GetExePath();
             if (!File.Exists(exePath))
             {
-                OnStatusChanged?.Invoke("demo_jpeg_app.exe 未找到");
-                return;
+                OnStatusChanged?.Invoke("demo_jpeg_app.exe 未找到: " + exePath);
+                return false;
             }
 
             if (!EnsureWritableSaveDirectory())
             {
                 OnStatusChanged?.Invoke("保存目录不可写: " + _saveDirectory);
-                return;
+                return false;
             }
 
             _stopRequested = false;
@@ -391,6 +391,7 @@ namespace dsat.Camera
                 WriteTextLog(string.Format("启动拍照: IP={0}, 间隔={1}s, 前缀={2}", _cameraIp, _interval, _baseFileName));
                 OnStatusChanged?.Invoke(string.Format("开始拍照: IP={0}, 间隔={1}s, 前缀={2}",
                     _cameraIp, _interval, _baseFileName));
+                return true;
             }
             catch (Exception ex)
             {
@@ -400,6 +401,7 @@ namespace dsat.Camera
                 WriteTextLog("启动拍照失败: " + ex.Message);
                 StopTextLog();
                 OnStatusChanged?.Invoke("启动拍照失败: " + ex.Message);
+                return false;
             }
         }
 
