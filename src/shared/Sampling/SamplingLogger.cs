@@ -86,7 +86,7 @@ namespace dsat.Sampling
 
                 // 创建文件写入器（UTF-8 with BOM，兼容Excel）
                 _writer = new StreamWriter(CurrentLogPath, false, Encoding.UTF8);
-                _writer.AutoFlush = false;
+                _writer.AutoFlush = true;
 
                 // 写入文件头注释
                 _writer.WriteLine("# BWT901BLE 采样日志");

@@ -58,7 +58,7 @@ namespace dsat.Camera
                 CurrentLogPath = Path.Combine(logDirectory, fileName);
 
                 _writer = new StreamWriter(CurrentLogPath, false, Encoding.UTF8);
-                _writer.AutoFlush = false;
+                _writer.AutoFlush = true;
 
                 _writer.WriteLine("# 相机拍照采样日志");
                 _writer.WriteLine("# 开始时间: {0}", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff"));
