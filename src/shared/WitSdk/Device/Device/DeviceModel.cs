@@ -42,6 +42,10 @@ namespace Wit.SDK.Modular.Sensor.Device
         /// </summary>
         public string ListenerKey { get; set; } = "";
 
+        // ── 诊断计数器 ──
+        public long ReadCmdCount;    // 读线程发出的读命令数
+        public long ParseFrameCount; // 解析器成功解析的数据帧数
+
         /// <summary>
         /// 构造方法
         /// </summary>
@@ -339,6 +343,8 @@ namespace Wit.SDK.Modular.Sensor.Device
 
             try
             {
+                // 诊断：读命令计数（读线程每发一条命令 +1）
+                System.Threading.Interlocked.Increment(ref ReadCmdCount);
                 // 发送数据
                 InvokeOnReadData(this, data, delay);
                 return true;

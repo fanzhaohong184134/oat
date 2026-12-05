@@ -76,6 +76,8 @@ namespace Wit.SDK.Modular.Sensor.Modular.ProtocolResolver.Roles
                         deviceModel.SetDeviceData(new ShortKey(Identify + "_6"), Pack[6]);
                         deviceModel.SetDeviceData(new ShortKey(Identify + "_7"), Pack[7]);
                         deviceModel.SetDeviceData(new ShortKey(Identify + "_8"), Pack[8]);
+                        // 诊断：成功解析一帧主动推送数据
+                        System.Threading.Interlocked.Increment(ref deviceModel.ParseFrameCount);
                         ActiveByteDataBuffer.RemoveRange(0, 20);
                     }
                     else

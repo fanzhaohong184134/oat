@@ -92,6 +92,11 @@ namespace Wit.SDK.Modular.WitSensorApi.Modular.BWT901BLE
                     sb.Append(" BLE_IsConnect=").Append(connector.WinBlueClient.IsConnect);
                     sb.Append(" WriteChar=").Append(connector.WinBlueClient.WriteCharacteristicReady ? "OK" : "未发现");
                     sb.Append(" NotifyChar=").Append(connector.WinBlueClient.NotifyCharacteristicReady ? "OK" : "未发现");
+                    sb.Append(" 发=").Append(DeviceModel.ReadCmdCount);
+                    sb.Append(" 写OK=").Append(connector.WinBlueClient.WriteOkCount);
+                    sb.Append(" 写败=").Append(connector.WinBlueClient.WriteFailCount);
+                    sb.Append(" 收=").Append(connector.WinBlueClient.NotifyCount);
+                    sb.Append(" 解帧=").Append(DeviceModel.ParseFrameCount);
                 }
                 else
                 {

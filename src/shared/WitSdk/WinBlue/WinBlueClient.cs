@@ -39,6 +39,11 @@ namespace Wit.Bluetooth.WinBlue
         // 通知特征是否已发现并启用（供 UI 诊断显示）
         public bool NotifyCharacteristicReady => CurrentNotifyCharacteristic != null;
 
+        // ── 数据链路计数器（供 UI 诊断定位断点）──
+        public long WriteOkCount;      // WriteValueAsync 成功次数
+        public long WriteFailCount;     // WriteValueAsync 失败/丢弃次数
+        public long NotifyCount;        // 设备通知到达次数
+
         // 定义一个委托
         public delegate void ReceiveDataDelegate(BluetoothEvent type, string mac, byte[] data = null);
 
@@ -239,6 +244,7 @@ namespace Wit.Bluetooth.WinBlue
         /// </summary>
         private void Characteristic_ValueChanged(GattCharacteristic sender, GattValueChangedEventArgs args)
         {
+            System.Threading.Interlocked.Increment(ref NotifyCount);
             if (!IsConnect) return;
             byte[] data;
             CryptographicBuffer.CopyToByteArray(args.CharacteristicValue, out data);
@@ -283,10 +289,18 @@ namespace Wit.Bluetooth.WinBlue
             {
                 _ = CurrentWriteCharacteristic.WriteValueAsync(
                     CryptographicBuffer.CreateFromByteArray(data),
-                    GattWriteOption.WriteWithResponse);
+                    GattWriteOption.WriteWithResponse).Completed = (info, status) =>
+                    {
+                        if (status == AsyncStatus.Completed
+                            && info.GetResults() == GattCommunicationStatus.Success)
+                            System.Threading.Interlocked.Increment(ref WriteOkCount);
+                        else
+                            System.Threading.Interlocked.Increment(ref WriteFailCount);
+                    };
             }
             else
             {
+                System.Threading.Interlocked.Increment(ref WriteFailCount);
                 System.Diagnostics.Debug.WriteLine("[BLE] WinBlueClient.Write dropped: CurrentWriteCharacteristic is null");
             }
         }
