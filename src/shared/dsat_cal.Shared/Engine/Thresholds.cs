@@ -28,9 +28,7 @@ namespace dsat_cal.Shared.Engine
 
         // ---- Step 0D ----
         [DataMember] public double SigmaRotLimit_mm = 0.3;      // × R
-        [DataMember] public double ClosureLimit_mm = 0.5;       // × R
-        [DataMember] public double ClosureMeanLimit_mm = 0.3;   // × R
-        [DataMember] public double AbsDevLimit_mm = 1.0;        // × R
+        [DataMember] public double AbsDevLimit_mm = 0.3;        // × R，标点到天底点误差
         [DataMember] public double PredictedErrRef_mm = 1.0;    // × R，参考线不入放行
 
         /// <summary>手工覆盖过的阈值项名（相对规范默认值），留痕进报告脚注。</summary>
@@ -61,7 +59,7 @@ namespace dsat_cal.Shared.Engine
         public void Validate()
         {
             if (FinalAccuracyReq_mm <= 0 || RmsLimitPx <= 0 || ToleranceDegB <= 0 || ToleranceDegC <= 0
-                || SigmaRotLimit_mm <= 0 || ClosureLimit_mm <= 0 || ClosureMeanLimit_mm <= 0
+                || SigmaRotLimit_mm <= 0
                 || AbsDevLimit_mm <= 0 || PredictedErrRef_mm <= 0)
                 throw new InvalidOperationException("calibration_thresholds.json 存在非正阈值（全部阈值必须 >0）。");
             if (AzimuthCountMin < 3 || AzimuthCountMin > 36)

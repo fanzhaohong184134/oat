@@ -36,7 +36,26 @@ namespace dsat_adj
         private readonly IWinBlueManager _bluetoothManager = WinBlueFactory.GetInstance();
         private readonly Dictionary<string, Bwt901ble> _foundDevices = new Dictionary<string, Bwt901ble>();
         private readonly Dictionary<string, string> _deviceMacMap = new Dictionary<string, string>();
+        private readonly object _foundDeviceLock = new object();
         private readonly CameraManager _cameraManager = new CameraManager();
+
+        /// <summary>线程安全地取当前已发现设备快照（供 UI/刷新线程遍历）。</summary>
+        private List<KeyValuePair<string, Bwt901ble>> SnapshotDevices()
+        {
+            lock (_foundDeviceLock)
+            {
+                return new List<KeyValuePair<string, Bwt901ble>>(_foundDevices);
+            }
+        }
+
+        /// <summary>线程安全地取设备数量。</summary>
+        private int DeviceCount()
+        {
+            lock (_foundDeviceLock)
+            {
+                return _foundDevices.Count;
+            }
+        }
 
         private bool _isSensorConnected;
         private bool _isCameraConnected;
@@ -522,8 +541,11 @@ namespace dsat_adj
                 }
                 _bluetoothFilterName = filterName;
 
-                _foundDevices.Clear();
-                _deviceMacMap.Clear();
+                lock (_foundDeviceLock)
+                {
+                    _foundDevices.Clear();
+                    _deviceMacMap.Clear();
+                }
                 System.Threading.Interlocked.Exchange(ref _recordCount, 0);
 
                 _isSensorConnecting = true;
@@ -542,7 +564,7 @@ namespace dsat_adj
                     timer.Dispose();
                     _isSensorConnecting = false;
 
-                    if (_foundDevices.Count > 0)
+                    if (DeviceCount() > 0)
                     {
                         _isSensorConnected = true;
                         sensorConnectButton.Text = "已连接";
@@ -570,13 +592,16 @@ namespace dsat_adj
             }
             else if (_isSensorConnected)
             {
-                for (int i = 0; i < _foundDevices.Count; i++)
+                var snapshot = SnapshotDevices();
+                foreach (var kv in snapshot)
                 {
-                    var kv = _foundDevices.ElementAt(i);
                     kv.Value.Close();
                 }
-                _foundDevices.Clear();
-                _deviceMacMap.Clear();
+                lock (_foundDeviceLock)
+                {
+                    _foundDevices.Clear();
+                    _deviceMacMap.Clear();
+                }
                 _bluetoothManager.StopScan();
 
                 _isSensorConnected = false;
@@ -590,19 +615,22 @@ namespace dsat_adj
         {
             if (deviceName != null && deviceName.Contains(_bluetoothFilterName))
             {
-                if (!_foundDevices.ContainsKey(mac))
+                lock (_foundDeviceLock)
                 {
-                    Bwt901ble device = new Bwt901ble(mac, deviceName);
-                    _foundDevices.Add(mac, device);
-                    _deviceMacMap[device.GetDeviceName()] = mac;
-                    device.Open();
-                    device.OnRecord += Bwt901ble_OnRecord;
-
-                    try
+                    if (!_foundDevices.ContainsKey(mac))
                     {
-                        sensorStatusLight.Invoke(new Action(() => sensorStatusLight.BackColor = Color.Green));
+                        Bwt901ble device = new Bwt901ble(mac, deviceName);
+                        _foundDevices.Add(mac, device);
+                        _deviceMacMap[device.GetDeviceName()] = mac;
+                        device.Open();
+                        device.OnRecord += Bwt901ble_OnRecord;
+
+                        try
+                        {
+                            sensorStatusLight.Invoke(new Action(() => sensorStatusLight.BackColor = Color.Green));
+                        }
+                        catch { }
                     }
-                    catch { }
                 }
             }
         }
@@ -722,8 +750,8 @@ namespace dsat_adj
                 string logDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "IMU_sample", "record");
                 Directory.CreateDirectory(logDir);
                 string deviceInfo = "BWT901BLE";
-                if (_foundDevices.Count > 0)
-                    deviceInfo = _foundDevices.Values.First().GetDeviceName();
+                if (DeviceCount() > 0)
+                    deviceInfo = SnapshotDevices().First().Value.GetDeviceName();
                 _samplingLogger.StartRecording(logDir, deviceInfo);
                 _isLogging = true;
                 samplingStartButton.Enabled = false;
@@ -763,33 +791,33 @@ namespace dsat_adj
 
         private void RefreshTimer_Tick(object sender, EventArgs e)
         {
-            string data = "";
+            var data = new System.Text.StringBuilder();
             bool hasOpen = false;
             long count = System.Threading.Interlocked.Read(ref _recordCount);
+            var devices = SnapshotDevices();
 
-            for (int i = 0; i < _foundDevices.Count; i++)
+            foreach (var kv in devices)
             {
-                var kv = _foundDevices.ElementAt(i);
                 Bwt901ble dev = kv.Value;
                 if (dev.IsOpen())
                 {
                     hasOpen = true;
-                    data += "═══════════════════════════════════════════\n";
-                    data += "设备: " + dev.GetDeviceName() + "  MAC: " + kv.Key + "\n";
-                    data += "推送计数: " + count + " 条\n";
-                    data += "───────────────────────────────────────────\n";
-                    data += GetDeviceData(dev) + "\r\n";
+                    data.Append("═══════════════════════════════════════════\n");
+                    data.Append("设备: ").Append(dev.GetDeviceName()).Append("  MAC: ").Append(kv.Key).Append("\n");
+                    data.Append("推送计数: ").Append(count).Append(" 条\n");
+                    data.Append("───────────────────────────────────────────\n");
+                    data.Append(GetDeviceData(dev)).Append("\r\n");
                 }
                 else
                 {
-                    data += "═══════════════════════════════════════════\n";
-                    data += "设备: " + dev.GetDeviceName() + "  MAC: " + kv.Key + "\n";
-                    data += "状态: GATT连接中... (IsOpen=False)\n";
+                    data.Append("═══════════════════════════════════════════\n");
+                    data.Append("设备: ").Append(dev.GetDeviceName()).Append("  MAC: ").Append(kv.Key).Append("\n");
+                    data.Append("状态: GATT连接中... (IsOpen=False)\n");
                 }
             }
 
-            if (_foundDevices.Count == 0 && _isSensorConnected)
-                data = "正在搜索传感器...\n";
+            if (devices.Count == 0 && _isSensorConnected)
+                data.Clear().Append("正在搜索传感器...\n");
 
             try
             {
@@ -799,7 +827,7 @@ namespace dsat_adj
 
             try
             {
-                sensorDataBox.Invoke(new Action(() => sensorDataBox.Text = data));
+                sensorDataBox.Invoke(new Action(() => sensorDataBox.Text = data.ToString()));
             }
             catch { }
         }
@@ -828,9 +856,8 @@ namespace dsat_adj
 
         private void AppliedCalibrationButton_Click(object sender, EventArgs e)
         {
-            for (int i = 0; i < _foundDevices.Count; i++)
+            foreach (var kv in SnapshotDevices())
             {
-                var kv = _foundDevices.ElementAt(i);
                 Bwt901ble dev = kv.Value;
                 if (!dev.IsOpen()) return;
                 try
@@ -848,16 +875,15 @@ namespace dsat_adj
 
         private void ChipTimeCalibrationButton_Click(object sender, EventArgs e)
         {
-            if (_foundDevices.Count == 0)
+            if (DeviceCount() == 0)
             {
                 MessageBox.Show("没有已连接的设备", "提示", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 
             DateTime now = DateTime.Now;
-            for (int i = 0; i < _foundDevices.Count; i++)
+            foreach (var kv in SnapshotDevices())
             {
-                var kv = _foundDevices.ElementAt(i);
                 Bwt901ble dev = kv.Value;
                 if (!dev.IsOpen()) continue;
                 try
@@ -878,9 +904,8 @@ namespace dsat_adj
         {
             if (!_isMagCalibrating)
             {
-                for (int i = 0; i < _foundDevices.Count; i++)
+                foreach (var kv in SnapshotDevices())
                 {
-                    var kv = _foundDevices.ElementAt(i);
                     Bwt901ble dev = kv.Value;
                     if (!dev.IsOpen()) return;
                     try
@@ -902,9 +927,8 @@ namespace dsat_adj
             }
             else
             {
-                for (int i = 0; i < _foundDevices.Count; i++)
+                foreach (var kv in SnapshotDevices())
                 {
-                    var kv = _foundDevices.ElementAt(i);
                     Bwt901ble dev = kv.Value;
                     if (!dev.IsOpen()) return;
                     try
@@ -1005,10 +1029,10 @@ namespace dsat_adj
             angleY = 0;
             angleZ = 0;
 
-            if (_foundDevices.Count == 0)
+            if (DeviceCount() == 0)
                 return false;
 
-            var first = _foundDevices.ElementAt(0).Value;
+            var first = SnapshotDevices().First().Value;
             if (first == null || !first.IsOpen())
                 return false;
 
@@ -1027,13 +1051,15 @@ namespace dsat_adj
                 _refreshTimer = null;
             }
 
-            for (int i = 0; i < _foundDevices.Count; i++)
+            foreach (var kv in SnapshotDevices())
             {
-                var kv = _foundDevices.ElementAt(i);
                 try { kv.Value.Close(); } catch { }
             }
-            _foundDevices.Clear();
-            _deviceMacMap.Clear();
+            lock (_foundDeviceLock)
+            {
+                _foundDevices.Clear();
+                _deviceMacMap.Clear();
+            }
 
             _bluetoothManager.OnDeviceFound -= BluetoothManager_OnDeviceFound;
             _bluetoothManager.StopScan();

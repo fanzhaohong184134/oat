@@ -585,8 +585,7 @@ namespace dsat_cal.UI.Wizards
             var th0d = Thresholds();   // §6.2：说明文案按生效阈值生成，符号统一 ≤
             AddStep("执行综合验证",
                 "点击『执行 0D』。放行判据全过才 PASS：σ_rot≤" + th0d.SigmaRotLimit_mm.ToString("F2")
-                + "、闭合max≤" + th0d.ClosureLimit_mm.ToString("F2")
-                + "、闭合均值≤" + th0d.ClosureMeanLimit_mm.ToString("F2") + " (mm)；预测误差为参考项不入放行。",
+                + " (mm)；预测误差为参考项不入放行。",
                 () =>
                 {
                     var pnl = new Panel { Dock = DockStyle.Fill };

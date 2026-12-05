@@ -222,12 +222,10 @@ namespace dsat_cal.Shared.Engine.Models
         [DataMember] public double AlphaBoardDeg;
         [DataMember] public List<VerifyFrame> Frames;
         [DataMember] public double SigmaRotLimit_mm = 0.3;
-        [DataMember] public double ClosureLimit_mm = 0.5;
-        [DataMember] public double ClosureMeanLimit_mm = 0.3;
         [DataMember] public CalibrationMeta Meta;   // 采集元数据(留痕，不参与解算)
 
-        // ---- 外部真值抽样(P1)：可选；提供后用产品输出 offset_sys 与真值比对，出"绝对偏差" ----
-        [DataMember] public double AbsDevLimit_mm = 1.0;        // 绝对偏差合格阈值(mm)
+        // ---- 外部真值抽样（必选）：提供后用产品输出 offset_sys 与真值比对，出"绝对偏差" ----
+        [DataMember] public double AbsDevLimit_mm = 0.3;         // 绝对偏差合格阈值(mm)，标点到天底点误差 ≤ 0.3mm
         [DataMember] public List<ExternalTruth> ExternalTruths; // 各工位外部真值(可选)
 
         // ---- 预测最终误差参考线(参考项，不入放行；§6.2 配置化) ----
@@ -255,9 +253,6 @@ namespace dsat_cal.Shared.Engine.Models
         [DataMember] public int FrameCount;
         [DataMember] public double OffsetSysE_mm;
         [DataMember] public double OffsetSysN_mm;
-        [DataMember] public double OffsetPnpE_mm;
-        [DataMember] public double OffsetPnpN_mm;
-        [DataMember] public double Closure_mm;         // |sys - pnp|
         [DataMember] public double MagHeadingErrDeg;   // 磁航向误差
         // ---- 外部真值比对(仅 HasTruth=true 时有效) ----
         [DataMember] public bool HasTruth;             // 该方位是否有外部真值
@@ -274,14 +269,10 @@ namespace dsat_cal.Shared.Engine.Models
         [DataMember] public bool Passed;
         [DataMember] public string Message;
         [DataMember] public double SigmaRot_mm;    // 旋转一致性散布
-        [DataMember] public double ClosureMax_mm;  // 各方位最大闭合偏差
-        [DataMember] public double ClosureMean_mm; // 均值
-        [DataMember] public double PredictedErr_mm;// 计入 δψ 余量的预测
+        [DataMember] public double PredictedErr_mm;// 计入 δψ 余量的预测（参考项，不入放行）
         [DataMember] public List<VerifyPerAzimuth> PerAzimuth;
         // ---- 阈值回显(报告判据列显示当次实际值，§6.2) ----
         [DataMember] public double SigmaRotLimit_mm;
-        [DataMember] public double ClosureLimit_mm;
-        [DataMember] public double ClosureMeanLimit_mm;
         [DataMember] public double PredictedErrRef_mm;  // 参考线(不入放行)
         // ---- 外部真值抽样汇总(无真值时 Count=0) ----
         [DataMember] public int ExternalTruthCount; // 参与比对的外部真值工位数
@@ -315,8 +306,6 @@ namespace dsat_cal.Shared.Engine.Models
 
         // ---- Step 0D 阈值(§6.2：报告判据列显示当次实际值) ----
         [DataMember] public double SigmaRotLimit_mm = 0.3;
-        [DataMember] public double ClosureLimit_mm = 0.5;
-        [DataMember] public double ClosureMeanLimit_mm = 0.3;
         [DataMember] public double AbsDevLimit_mm = 1.0;
 
         // ---- 约束指标来源留痕(§6.2.4：报告 §7 阈值来源行) ----

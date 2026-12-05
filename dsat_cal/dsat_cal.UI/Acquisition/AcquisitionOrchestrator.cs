@@ -95,8 +95,6 @@ namespace dsat_cal.UI.Acquisition
                 MagneticDeclinationDeg = c.MagneticDeclinationDeg,
                 AlphaBoardDeg = c.AlphaBoardDeg, Frames = new List<VerifyFrame>(),
                 SigmaRotLimit_mm = th != null ? th.SigmaRotLimit_mm : 0.3,
-                ClosureLimit_mm = th != null ? th.ClosureLimit_mm : 0.5,
-                ClosureMeanLimit_mm = th != null ? th.ClosureMeanLimit_mm : 0.3,
                 AbsDevLimit_mm = th != null ? th.AbsDevLimit_mm : 1.0,
                 PredictedErrRef_mm = th != null ? th.PredictedErrRef_mm : 1.0,
                 Meta = BuildMeta(s)

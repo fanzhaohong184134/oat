@@ -143,7 +143,6 @@ namespace dsat_cal.Shared.Engine
                 groups[f.NominalAzimuthDeg].Add(f);
             }
             var sysE = new List<double>(); var sysN = new List<double>();
-            double closureMax = 0, closureSum = 0; int azCount = 0;
 
             // 外部真值抽样：按名义方位索引(可选)
             var truthMap = new Dictionary<double, ExternalTruth>();
@@ -154,22 +153,19 @@ namespace dsat_cal.Shared.Engine
 
             foreach (var kv in groups)
             {
-                double sumSE = 0, sumSN = 0, sumPE = 0, sumPN = 0, sumMagErr = 0; int n = 0;
+                double sumSE = 0, sumSN = 0, sumMagErr = 0; int n = 0;
                 foreach (var f in kv.Value)
                 {
                     ComputeSysOffset(f, k, inp.DeltaPitch, inp.DeltaRoll, inp.PsiOffsetDeg,
                         inp.MagneticDeclinationDeg, out double dE, out double dN);
-                    sumSE += dE; sumSN += dN; sumPE += f.OffsetPnpE_mm; sumPN += f.OffsetPnpN_mm;
+                    sumSE += dE; sumSN += dN;
                     // 磁航向误差 = (AngleZ+D+ψ_offset) − 相机 X 轴真方位(α_board + θ_img)
                     double camAz = inp.AlphaBoardDeg + f.ThetaImgBoardDeg;
                     double magHead = f.ImuAngleZDeg + inp.MagneticDeclinationDeg + inp.PsiOffsetDeg;
                     sumMagErr += NormDeg(magHead - camAz);
                     n++;
                 }
-                double mSE = sumSE / n, mSN = sumSN / n, mPE = sumPE / n, mPN = sumPN / n;
-                double closure = Math.Sqrt((mSE - mPE) * (mSE - mPE) + (mSN - mPN) * (mSN - mPN));
-                closureMax = Math.Max(closureMax, closure);
-                closureSum += closure; azCount++;
+                double mSE = sumSE / n, mSN = sumSN / n;
                 sysE.Add(mSE); sysN.Add(mSN);
 
                 // 外部真值比对：用产品输出 offset_sys 与真值比较(衡量"准确性"而非"一致性")
@@ -177,8 +173,7 @@ namespace dsat_cal.Shared.Engine
                 {
                     NominalAzimuthDeg = kv.Key, FrameCount = n,
                     OffsetSysE_mm = mSE, OffsetSysN_mm = mSN,
-                    OffsetPnpE_mm = mPE, OffsetPnpN_mm = mPN,
-                    Closure_mm = closure, MagHeadingErrDeg = sumMagErr / n
+                    MagHeadingErrDeg = sumMagErr / n
                 };
                 ExternalTruth truth;
                 if (truthMap.TryGetValue(kv.Key, out truth))
@@ -199,33 +194,26 @@ namespace dsat_cal.Shared.Engine
             for (int i = 0; i < sysE.Count; i++)
                 sq += (sysE[i] - cE) * (sysE[i] - cE) + (sysN[i] - cN) * (sysN[i] - cN);
             o.SigmaRot_mm = sysE.Count > 0 ? Math.Sqrt(sq / sysE.Count) : 0;
-            o.ClosureMax_mm = closureMax;
-            o.ClosureMean_mm = azCount > 0 ? closureSum / azCount : 0;
             o.ExternalTruthCount = truthCount;
             o.MaxAbsDev_mm = absDevMax;
             o.MeanAbsDev_mm = truthCount > 0 ? absDevSum / truthCount : 0;
             o.AbsDevLimit_mm = inp.AbsDevLimit_mm;
             // 阈值回显（§6.2：报告判据列显示当次实际使用的阈值）
             o.SigmaRotLimit_mm = inp.SigmaRotLimit_mm;
-            o.ClosureLimit_mm = inp.ClosureLimit_mm;
-            o.ClosureMeanLimit_mm = inp.ClosureMeanLimit_mm;
             o.PredictedErrRef_mm = inp.PredictedErrRef_mm;
-            // 预测最终误差: 闭合均值与 δψ=1°×|offset| 主项 RSS
+            // 预测最终误差: δψ=1°×|offset| 主项（参考项，不入放行）
             double offMag = Math.Sqrt(cE * cE + cN * cN);
             double aHeading = offMag * Math.Sin(1.0 * Deg2Rad);
-            o.PredictedErr_mm = Math.Sqrt(o.ClosureMean_mm * o.ClosureMean_mm + aHeading * aHeading);
-            // 外部真值(若提供)须满足绝对偏差阈值；未提供则不参与放行判据
-            bool absOk = truthCount == 0 || o.MaxAbsDev_mm <= inp.AbsDevLimit_mm;
-            o.Passed = o.SigmaRot_mm <= inp.SigmaRotLimit_mm
-                       && o.ClosureMax_mm <= inp.ClosureLimit_mm
-                       && o.ClosureMean_mm <= inp.ClosureMeanLimit_mm
-                       && absOk;
-            o.Message = string.Format("σ_rot={0:F3}mm(阈{4:F2}), 闭合max={1:F3}mm(阈{5:F2}), 闭合均值={2:F3}mm(阈{6:F2}), 预测={3:F3}mm(参考线{7:F2}){8} ({9})",
-                o.SigmaRot_mm, o.ClosureMax_mm, o.ClosureMean_mm, o.PredictedErr_mm,
-                inp.SigmaRotLimit_mm, inp.ClosureLimit_mm, inp.ClosureMeanLimit_mm, inp.PredictedErrRef_mm,
+            o.PredictedErr_mm = aHeading;
+            // 外部真值(必选)须满足绝对偏差阈值；缺失则无法判定绝对误差 → 不放行
+            bool absOk = truthCount > 0 && o.MaxAbsDev_mm <= inp.AbsDevLimit_mm;
+            bool hasTruth = truthCount > 0;
+            o.Passed = hasTruth && o.SigmaRot_mm <= inp.SigmaRotLimit_mm && absOk;
+            o.Message = string.Format("σ_rot={0:F3}mm(阈{1:F2}), 预测={2:F3}mm(参考线{3:F2}){4} ({5})",
+                o.SigmaRot_mm, inp.SigmaRotLimit_mm, o.PredictedErr_mm, inp.PredictedErrRef_mm,
                 truthCount > 0
                     ? string.Format(", 绝对偏差max={0:F3}mm/{1}工位(阈{2:F2})", o.MaxAbsDev_mm, truthCount, inp.AbsDevLimit_mm)
-                    : "",
+                    : string.Format(", 绝对偏差=(未提供外部真值，不放行)"),
                 o.Passed ? "放行" : "未通过");
             return o;
         }

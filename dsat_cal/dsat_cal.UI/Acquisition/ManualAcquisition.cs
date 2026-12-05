@@ -41,7 +41,7 @@ namespace dsat_cal.UI.Acquisition
                 DeltaPitch = s.SimDeltaPitchDeg, DeltaRoll = s.SimDeltaRollDeg,
                 PsiOffsetDeg = s.SimPsiOffsetDeg, MagneticDeclinationDeg = decl,
                 AlphaBoardDeg = alpha, Frames = new List<VerifyFrame>(),
-                SigmaRotLimit_mm = 0.3, ClosureLimit_mm = 0.5, ClosureMeanLimit_mm = 0.3,
+                SigmaRotLimit_mm = 0.3,
                 Meta = BuildMeta(s)
             };
             B = new Step0BInput { DeviceId = s.DeviceId, ToleranceDeg = 0.05, Samples = new List<MountingSample>() };
@@ -69,8 +69,6 @@ namespace dsat_cal.UI.Acquisition
             C.ToleranceDeg = t.ToleranceDegC;
             C.AzimuthCountMin = t.AzimuthCountMin;
             D.SigmaRotLimit_mm = t.SigmaRotLimit_mm;
-            D.ClosureLimit_mm = t.ClosureLimit_mm;
-            D.ClosureMeanLimit_mm = t.ClosureMeanLimit_mm;
             D.AbsDevLimit_mm = t.AbsDevLimit_mm;
             D.PredictedErrRef_mm = t.PredictedErrRef_mm;
         }

@@ -14,6 +14,7 @@ namespace dsat.DataProcessing.PostProcessing
     public static class OffsetCalculator
     {
         private const double MinFocalAbs = 1e-9;
+        private const double DefaultHeightMm = 400.0;
 
         /// <summary>
         /// 校验运行前配置是否足以解算偏移（内参 + 高度或角标尺度）。不满足则抛异常，避免"静默零偏移"。
@@ -65,8 +66,8 @@ namespace dsat.DataProcessing.PostProcessing
             if (frame.InterpolatedImu == null)
                 throw new OffsetCalculationException("该帧缺少同步的 IMU 数据，不能参与偏移解算。");
 
-            double fx = SafeFocal(config.Fx);
-            double fy = SafeFocal(config.Fy);
+            double fx = SafeFocal(config.Fx, "Fx");
+            double fy = SafeFocal(config.Fy, "Fy");
             // 铅垂线方案：用天底点替代主点
             double cx = Safe(config.NadirU) > 0 ? Safe(config.NadirU) : Safe(config.Cx);
             double cy = Safe(config.NadirV) > 0 ? Safe(config.NadirV) : Safe(config.Cy);
@@ -77,23 +78,7 @@ namespace dsat.DataProcessing.PostProcessing
             double dx = (inputU - cx) / fx * H;
             double dy = (inputV - cy) / fy * H;
 
-            // 倾角修正: pitch 与图像右方(X_cam)对应 → 用 IMU AngleY; roll 与图像下方(Y_cam)对应 → 用 IMU AngleX。
-            // 约定与 dsat_cal.Engine.Steps.ComputeSysOffset 一致。
-            double pitchDeg = Safe(frame.InterpolatedImu.AngleY) + Safe(config.DeltaPitch);
-            double rollDeg = Safe(frame.InterpolatedImu.AngleX) + Safe(config.DeltaRoll);
-            double pitchRad = pitchDeg * Math.PI / 180.0;
-            double rollRad = rollDeg * Math.PI / 180.0;
-            dx += H * Math.Tan(pitchRad);
-            dy += H * Math.Tan(rollRad);
-
-            double psiTrue = Safe(frame.InterpolatedImu.AngleZ) + Safe(config.MagneticDeclination);
-            double headingRad = (psiTrue + Safe(config.PsiOffset)) * Math.PI / 180.0;
-
-            deltaE = dx * Math.Sin(headingRad) + dy * Math.Cos(headingRad);
-            deltaN = dx * Math.Cos(headingRad) - dy * Math.Sin(headingRad);
-
-            deltaE = Safe(deltaE);
-            deltaN = Safe(deltaN);
+            ApplyTiltAndRotation(frame, config, H, ref dx, ref dy, out deltaE, out deltaN);
         }
 
         /// <summary>
@@ -104,13 +89,14 @@ namespace dsat.DataProcessing.PostProcessing
             double scaleMmPerPixel, out double deltaE, out double deltaN)
         {
             if (frame == null) throw new ArgumentNullException("frame");
+            EnsureSolvable(config);
             if (frame.InterpolatedImu == null)
                 throw new OffsetCalculationException("该帧缺少同步的 IMU 数据，不能参与偏移解算。");
             if (Math.Abs(scaleMmPerPixel) < 1e-9)
                 throw new OffsetCalculationException("角标尺度为 0，无法解算偏移。");
 
-            double fx = SafeFocal(config.Fx);
-            double fy = SafeFocal(config.Fy);
+            double fx = SafeFocal(config.Fx, "Fx");
+            double fy = SafeFocal(config.Fy, "Fy");
             double cx = Safe(config.NadirU) > 0 ? Safe(config.NadirU) : Safe(config.Cx);
             double cy = Safe(config.NadirV) > 0 ? Safe(config.NadirV) : Safe(config.Cy);
             double inputU = Safe(u);
@@ -120,8 +106,19 @@ namespace dsat.DataProcessing.PostProcessing
             double dx = (inputU - cx) * scaleMmPerPixel;
             double dy = (inputV - cy) * scaleMmPerPixel;
 
-            // 倾角修正：用 H 近似（倾角修正量级小，H 误差影响有限）
-            double H = Safe(config.HeightH) > 0 ? Safe(config.HeightH) : 400;
+            // 倾角修正：用 H 近似（倾角修正量级小，H 误差影响有限）；H 未设置时用默认值
+            double H = Safe(config.HeightH) > 0 ? Safe(config.HeightH) : DefaultHeightMm;
+            ApplyTiltAndRotation(frame, config, H, ref dx, ref dy, out deltaE, out deltaN);
+        }
+
+        /// <summary>
+        /// 共享的倾角修正 + heading 旋转 + ENU 变换。
+        /// </summary>
+        private static void ApplyTiltAndRotation(SyncedFrame frame, CalibrationConfig config,
+            double H, ref double dx, ref double dy, out double deltaE, out double deltaN)
+        {
+            // 倾角修正: pitch 与图像右方(X_cam)对应 → 用 IMU AngleY; roll 与图像下方(Y_cam)对应 → 用 IMU AngleX。
+            // 约定与 dsat_cal.Engine.Steps.ComputeSysOffset 一致。
             double pitchDeg = Safe(frame.InterpolatedImu.AngleY) + Safe(config.DeltaPitch);
             double rollDeg = Safe(frame.InterpolatedImu.AngleX) + Safe(config.DeltaRoll);
             double pitchRad = pitchDeg * Math.PI / 180.0;
@@ -144,10 +141,11 @@ namespace dsat.DataProcessing.PostProcessing
             return (double.IsNaN(value) || double.IsInfinity(value)) ? 0.0 : value;
         }
 
-        private static double SafeFocal(double focal)
+        private static double SafeFocal(double focal, string name)
         {
             if (double.IsNaN(focal) || double.IsInfinity(focal) || Math.Abs(focal) < MinFocalAbs)
-                return 1.0;
+                throw new OffsetCalculationException(
+                    string.Format("相机内参 {0} 无效({1})，无法解算偏移。请检查 0A 标定结果。", name, focal));
             return focal;
         }
     }

@@ -207,8 +207,7 @@ namespace dsat_cal.UI.Wizards
             var t = Thresholds();
             return "当前生效阈值：0A RMS≤" + t.RmsLimitPx.ToString("F2") + "px | 0B≤" + t.ToleranceDegB.ToString("F2")
                 + "° | 0C≤" + t.ToleranceDegC.ToString("F2") + "°/≥" + t.AzimuthCountMin + "方位 | 0D σ≤"
-                + t.SigmaRotLimit_mm.ToString("F2") + "/闭合≤" + t.ClosureLimit_mm.ToString("F2") + "/"
-                + t.ClosureMeanLimit_mm.ToString("F2") + "mm | R=" + t.FinalAccuracyReq_mm.ToString("F1") + "mm\r\n"
+                + t.SigmaRotLimit_mm.ToString("F2") + "mm | R=" + t.FinalAccuracyReq_mm.ToString("F1") + "mm\r\n"
                 + "(经主界面『约束指标…』修改；文件: " + ConfigLoader.ThresholdsPathFor(ConfigPathOf()) + ")";
         }
 

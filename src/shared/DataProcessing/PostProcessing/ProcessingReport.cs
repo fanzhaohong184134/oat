@@ -49,20 +49,9 @@ namespace dsat.DataProcessing.PostProcessing
                     continue;
 
                 double dE, dN;
-                try
-                {
-                    OffsetCalculator.Calculate(frame, config, out dE, out dN);
-                }
-                catch (OffsetCalculationException)
-                {
-                    throw;
-                }
-
-                if (IsFinite(dE) && IsFinite(dN))
-                {
-                    rawE.Add(dE);
-                    rawN.Add(dN);
-                }
+                OffsetCalculator.Calculate(frame, config, out dE, out dN);
+                rawE.Add(dE);
+                rawN.Add(dN);
             }
 
             if (rawE.Count == 0)
@@ -203,9 +192,5 @@ namespace dsat.DataProcessing.PostProcessing
             return Math.Sqrt(sum / (values.Count - 1));
         }
 
-        private static bool IsFinite(double value)
-        {
-            return !double.IsNaN(value) && !double.IsInfinity(value);
-        }
     }
 }

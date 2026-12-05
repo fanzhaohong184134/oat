@@ -38,9 +38,7 @@ namespace dsat_cal.UI.Acquisition
         [DataMember] public double ToleranceDegC = 0.1;         // 0C 残差，不随 R 缩放
         [DataMember] public int AzimuthCountMin = 8;            // 0C 方位数下限，不变
         [DataMember] public double SigmaRotLimit_mm = 0.3;      // 0D，× R
-        [DataMember] public double ClosureLimit_mm = 0.5;       // 0D，× R
-        [DataMember] public double ClosureMeanLimit_mm = 0.3;   // 0D，× R
-        [DataMember] public double AbsDevLimit_mm = 1.0;        // 0D 外部真值，× R
+        [DataMember] public double AbsDevLimit_mm = 0.3;        // 0D 外部真值，× R，标点到天底点误差
         [DataMember] public double PredictedErrRef_mm = 1.0;    // 0D 参考线，× R，不入放行
         [DataMember] public List<string> Overridden = new List<string>(); // 覆盖项留痕
 
@@ -57,7 +55,7 @@ namespace dsat_cal.UI.Acquisition
         public void Validate()
         {
             if (FinalAccuracyReq_mm <= 0 || RmsLimitPx <= 0 || ToleranceDegB <= 0 || ToleranceDegC <= 0
-                || SigmaRotLimit_mm <= 0 || ClosureLimit_mm <= 0 || ClosureMeanLimit_mm <= 0
+                || SigmaRotLimit_mm <= 0
                 || AbsDevLimit_mm <= 0 || PredictedErrRef_mm <= 0)
                 throw new InvalidOperationException("约束指标存在非正阈值（全部阈值必须 >0）。");
             if (AzimuthCountMin < 3 || AzimuthCountMin > 36)
@@ -72,10 +70,10 @@ namespace dsat_cal.UI.Acquisition
                 "最终精度要求 R = {0:F1} mm\r\n" +
                 "0A  RMS ≤ {1:F2} px　　0B  偏差 ≤ {2:F2}°\r\n" +
                 "0C  残差 ≤ {3:F2}°，方位数 ≥ {4}\r\n" +
-                "0D  σ_rot ≤ {5:F2} mm，闭合 ≤ {6:F2}/{7:F2} mm\r\n" +
-                "     外部真值偏差 ≤ {8:F2} mm（参考线 {9:F1} mm）",
+                "0D  σ_rot ≤ {5:F2} mm\r\n" +
+                "     外部真值偏差 ≤ {6:F2} mm（参考线 {7:F1} mm）",
                 FinalAccuracyReq_mm, RmsLimitPx, ToleranceDegB, ToleranceDegC, AzimuthCountMin,
-                SigmaRotLimit_mm, ClosureLimit_mm, ClosureMeanLimit_mm, AbsDevLimit_mm, PredictedErrRef_mm);
+                SigmaRotLimit_mm, AbsDevLimit_mm, PredictedErrRef_mm);
         }
     }
 
@@ -125,7 +123,7 @@ namespace dsat_cal.UI.Acquisition
         [DataMember] public CameraIntrinsics Intrinsics;
         [DataMember] public double DeltaPitch, DeltaRoll, PsiOffsetDeg, MagneticDeclinationDeg, AlphaBoardDeg;
         [DataMember] public List<VerifyFrame> Frames;
-        [DataMember] public double SigmaRotLimit_mm, ClosureLimit_mm, ClosureMeanLimit_mm;
+        [DataMember] public double SigmaRotLimit_mm;
         [DataMember] public CalibrationMeta Meta;   // 采集元数据(留痕，不参与解算)
         [DataMember] public double AbsDevLimit_mm = 1.0;          // 外部真值绝对偏差合格阈值(mm)
         [DataMember] public List<ExternalTruth> ExternalTruths;   // 外部真值抽样(可选)

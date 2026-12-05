@@ -16,14 +16,14 @@ namespace dsat_cal.UI.Wizards
 
         private NumericUpDown _r;
         private NumericUpDown _rmsPx, _tolB, _tolC, _azMin;
-        private NumericUpDown _sigRot, _cloMax, _cloMean, _absDev, _predRef;
+        private NumericUpDown _sigRot, _absDev, _predRef;
         private Label _diffLabel;
         private Button _btnRecalc, _btnReset, _btnSave, _btnCancel;
 
         private static readonly string[] OverriddenNames =
         {
             "RmsLimitPx", "ToleranceDegB", "ToleranceDegC", "AzimuthCountMin",
-            "SigmaRotLimit_mm", "ClosureLimit_mm", "ClosureMeanLimit_mm", "AbsDevLimit_mm", "PredictedErrRef_mm"
+            "SigmaRotLimit_mm", "AbsDevLimit_mm", "PredictedErrRef_mm"
         };
 
         public static string PathFor(string configPath) { return Acquisition.ConfigLoader.ThresholdsPathFor(configPath); }
@@ -85,9 +85,7 @@ namespace dsat_cal.UI.Wizards
 
             AddSep("Step 0D 综合验证");
             _sigRot = new NumericUpDown(); AddRow("σ_rot ≤ (mm)", _sigRot, 0.05m, 5m, 2, "× R");
-            _cloMax = new NumericUpDown(); AddRow("闭合 max ≤ (mm)", _cloMax, 0.05m, 5m, 2, "× R");
-            _cloMean = new NumericUpDown(); AddRow("闭合均值 ≤ (mm)", _cloMean, 0.05m, 5m, 2, "× R");
-            _absDev = new NumericUpDown(); AddRow("外部真值绝对偏差 ≤ (mm)", _absDev, 0.1m, 10m, 2, "× R");
+            _absDev = new NumericUpDown(); AddRow("标点到天底点误差 ≤ (mm)", _absDev, 0.05m, 5m, 2, "× R，必选");
             _predRef = new NumericUpDown(); AddRow("预测误差参考线 (mm)", _predRef, 0.1m, 10m, 2, "参考项，不入放行");
 
             _diffLabel = new Label { Left = 16, Top = Y + 4, Width = 500, Height = 40, ForeColor = Color.DarkOrange };
@@ -120,9 +118,7 @@ namespace dsat_cal.UI.Wizards
             _tolC.Value = 0.1m;
             _azMin.Value = 8m;
             _sigRot.Value = (decimal)Math.Round(0.3 * r, 2);
-            _cloMax.Value = (decimal)Math.Round(0.5 * r, 2);
-            _cloMean.Value = (decimal)Math.Round(0.3 * r, 2);
-            _absDev.Value = (decimal)Math.Round(1.0 * r, 2);
+            _absDev.Value = (decimal)Math.Round(0.3 * r, 2);
             _predRef.Value = (decimal)Math.Round(1.0 * r, 2);
         }
 
@@ -134,8 +130,6 @@ namespace dsat_cal.UI.Wizards
             _tolC.Value = (decimal)t.ToleranceDegC;
             _azMin.Value = (decimal)t.AzimuthCountMin;
             _sigRot.Value = (decimal)t.SigmaRotLimit_mm;
-            _cloMax.Value = (decimal)t.ClosureLimit_mm;
-            _cloMean.Value = (decimal)t.ClosureMeanLimit_mm;
             _absDev.Value = (decimal)t.AbsDevLimit_mm;
             _predRef.Value = (decimal)t.PredictedErrRef_mm;
         }
@@ -150,8 +144,6 @@ namespace dsat_cal.UI.Wizards
                 ToleranceDegC = (double)_tolC.Value,
                 AzimuthCountMin = (int)_azMin.Value,
                 SigmaRotLimit_mm = (double)_sigRot.Value,
-                ClosureLimit_mm = (double)_cloMax.Value,
-                ClosureMeanLimit_mm = (double)_cloMean.Value,
                 AbsDevLimit_mm = (double)_absDev.Value,
                 PredictedErrRef_mm = (double)_predRef.Value
             };
@@ -234,8 +226,6 @@ namespace dsat_cal.UI.Wizards
             if (t.ToleranceDegC > d.ToleranceDegC) names.Add("0C 残差(" + t.ToleranceDegC.ToString("F2") + "° > 默认)");
             if (t.AzimuthCountMin < d.AzimuthCountMin) names.Add("方位数下限(" + t.AzimuthCountMin + " < 默认8)");
             if (t.SigmaRotLimit_mm > d.SigmaRotLimit_mm) names.Add("σ_rot(" + t.SigmaRotLimit_mm.ToString("F2") + "mm > 默认)");
-            if (t.ClosureLimit_mm > d.ClosureLimit_mm) names.Add("闭合max(" + t.ClosureLimit_mm.ToString("F2") + "mm > 默认)");
-            if (t.ClosureMeanLimit_mm > d.ClosureMeanLimit_mm) names.Add("闭合均值(" + t.ClosureMeanLimit_mm.ToString("F2") + "mm > 默认)");
             if (t.AbsDevLimit_mm > d.AbsDevLimit_mm) names.Add("绝对偏差(" + t.AbsDevLimit_mm.ToString("F2") + "mm > 默认)");
             if (t.PredictedErrRef_mm > d.PredictedErrRef_mm) names.Add("预测参考线(" + t.PredictedErrRef_mm.ToString("F2") + "mm > 默认)");
             return names;

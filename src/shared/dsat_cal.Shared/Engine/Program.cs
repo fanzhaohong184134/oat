@@ -198,8 +198,6 @@ namespace dsat_cal.Shared.Engine
         private static void ApplyThresholdsTo0D(Step0DInput inp)
         {
             if (inp.SigmaRotLimit_mm <= 0) inp.SigmaRotLimit_mm = Thresholds.SigmaRotLimit_mm;
-            if (inp.ClosureLimit_mm <= 0) inp.ClosureLimit_mm = Thresholds.ClosureLimit_mm;
-            if (inp.ClosureMeanLimit_mm <= 0) inp.ClosureMeanLimit_mm = Thresholds.ClosureMeanLimit_mm;
             if (inp.AbsDevLimit_mm <= 0) inp.AbsDevLimit_mm = Thresholds.AbsDevLimit_mm;
             if (inp.PredictedErrRef_mm <= 0) inp.PredictedErrRef_mm = Thresholds.PredictedErrRef_mm;
         }
@@ -454,8 +452,6 @@ namespace dsat_cal.Shared.Engine
             sup.ToleranceDegC = Thresholds.ToleranceDegC;
             sup.AzimuthCountMin = Thresholds.AzimuthCountMin;
             sup.SigmaRotLimit_mm = Thresholds.SigmaRotLimit_mm;
-            sup.ClosureLimit_mm = Thresholds.ClosureLimit_mm;
-            sup.ClosureMeanLimit_mm = Thresholds.ClosureMeanLimit_mm;
             sup.AbsDevLimit_mm = Thresholds.AbsDevLimit_mm;
             sup.FinalAccuracyReq_mm = Thresholds.FinalAccuracyReq_mm;
             sup.Overridden = Thresholds.Overridden;

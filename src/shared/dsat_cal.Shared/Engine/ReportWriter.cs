@@ -177,7 +177,7 @@ namespace dsat_cal.Shared.Engine
             sb.AppendLine();
 
             // ── 6. Step 0D 综合验证 ──
-            sb.AppendLine("## 6. Step 0D 综合验证（PnP 闭合 + 旋转不变性）");
+            sb.AppendLine("## 6. Step 0D 综合验证（旋转一致性 + 外部真值）");
             sb.AppendLine();
             sb.AppendLine("| 指标 | 值 | 判据 | 结果 |");
             sb.AppendLine("|------|----|------|------|");
@@ -185,26 +185,26 @@ namespace dsat_cal.Shared.Engine
             {
                 // 0D 阈值以本次 0D 输出回显为准(无回显时退 supplement/默认，§6.2)
                 double sigLim = d.SigmaRotLimit_mm > 0 ? d.SigmaRotLimit_mm : (sup != null ? sup.SigmaRotLimit_mm : 0.3);
-                double cloLim = d.ClosureLimit_mm > 0 ? d.ClosureLimit_mm : (sup != null ? sup.ClosureLimit_mm : 0.5);
-                double cloMeanLim = d.ClosureMeanLimit_mm > 0 ? d.ClosureMeanLimit_mm : (sup != null ? sup.ClosureMeanLimit_mm : 0.3);
                 double predRef = d.PredictedErrRef_mm > 0 ? d.PredictedErrRef_mm
                     : (sup != null ? sup.FinalAccuracyReq_mm : 1.0);
                 sb.AppendLine(string.Format(ci, "| 旋转一致性 σ_rot | {0:F3} mm | ≤{1:F2} mm | {2} |",
                     d.SigmaRot_mm, sigLim, Mark(d.SigmaRot_mm <= sigLim)));
-                sb.AppendLine(string.Format(ci, "| 闭合偏差 max / 均值 | {0:F3} / {1:F3} mm | ≤{2:F2} / ≤{3:F2} mm | {4} |",
-                    d.ClosureMax_mm, d.ClosureMean_mm, cloLim, cloMeanLim,
-                    Mark(d.ClosureMax_mm <= cloLim && d.ClosureMean_mm <= cloMeanLim)));
                 // 预测误差：参考项(T14 方案 B 定案)——只标注「优于/劣于参考线」，不参与放行
                 sb.AppendLine(string.Format(ci,
                     "| 预测最终误差 | {0:F3} mm | 参考线 ≤{1:F2} mm：{2}（参考项，含现场磁扰余量，**不参与放行**） | — |",
                     d.PredictedErr_mm, predRef, d.PredictedErr_mm <= predRef ? "优于" : "劣于"));
                 if (d.ExternalTruthCount > 0)
                 {
-                    sb.AppendLine(string.Format(ci, "| 外部真值绝对偏差 max / 均值 | {0:F3} / {1:F3} mm | ≤{2:F2} mm | {3} |",
+                    sb.AppendLine(string.Format(ci, "| 标点到天底点误差 max / 均值 | {0:F3} / {1:F3} mm | ≤{2:F2} mm | {3} |",
                         d.MaxAbsDev_mm, d.MeanAbsDev_mm, d.AbsDevLimit_mm, Mark(d.MaxAbsDev_mm <= d.AbsDevLimit_mm)));
                 }
-                sb.AppendLine(string.Format(ci, "| **放行** | | σ_rot、闭合偏差{0} 全通过 | **{1}** |",
-                    d.ExternalTruthCount > 0 ? "、外部真值绝对偏差" : "", d.Passed ? "PASS ✓" : "FAIL ✗"));
+                else
+                {
+                    sb.AppendLine(string.Format(ci, "| 标点到天底点误差 | (未提供外部真值) | ≤{0:F2} mm | ✗ 不放行 |",
+                        d.AbsDevLimit_mm > 0 ? d.AbsDevLimit_mm : 0.3));
+                }
+                sb.AppendLine(string.Format(ci, "| **放行** | | σ_rot、标点到天底点误差 全通过 | **{0}** |",
+                    d.Passed ? "PASS ✓" : "FAIL ✗"));
                 sb.AppendLine();
                 if (d.PerAzimuth != null && d.PerAzimuth.Count > 0)
                 {
@@ -213,15 +213,15 @@ namespace dsat_cal.Shared.Engine
                     sb.AppendLine("> offset 定义：**设备铅垂投影(天底点) → 靶标原点** 的水平矢量 (E,N)。");
                     sb.AppendLine("> **绝对偏差** = |产品输出 offset_sys − 外部真值|（外部真值由全站仪/激光跟踪仪实测；无真值的方位显示 —）。");
                     sb.AppendLine();
-                    sb.AppendLine("| 方位° | 帧数 | offset_sys(E,N) mm | offset_pnp(E,N) mm | 闭合 mm | 磁航向误差° | 真值(E,N) mm | 绝对偏差 mm |");
-                    sb.AppendLine("|-------|------|--------------------|--------------------|---------|-------------|--------------|-------------|");
+                    sb.AppendLine("| 方位° | 帧数 | offset_sys(E,N) mm | 磁航向误差° | 真值(E,N) mm | 绝对偏差 mm |");
+                    sb.AppendLine("|-------|------|--------------------|-------------|--------------|-------------|");
                     foreach (var p in d.PerAzimuth)
                     {
                         string truthCell = p.HasTruth ? string.Format(ci, "({0:F2},{1:F2})", p.TruthE_mm, p.TruthN_mm) : "—";
                         string devCell = p.HasTruth ? p.AbsDev_mm.ToString("F3", ci) : "—";
-                        sb.AppendLine(string.Format(ci, "| {0:F0} | {1} | ({2:F2},{3:F2}) | ({4:F2},{5:F2}) | {6:F3} | {7:F2} | {8} | {9} |",
+                        sb.AppendLine(string.Format(ci, "| {0:F0} | {1} | ({2:F2},{3:F2}) | {4:F2} | {5} | {6} |",
                             p.NominalAzimuthDeg, p.FrameCount, p.OffsetSysE_mm, p.OffsetSysN_mm,
-                            p.OffsetPnpE_mm, p.OffsetPnpN_mm, p.Closure_mm, p.MagHeadingErrDeg, truthCell, devCell));
+                            p.MagHeadingErrDeg, truthCell, devCell));
                     }
                     sb.AppendLine();
                 }
@@ -231,7 +231,7 @@ namespace dsat_cal.Shared.Engine
                 sb.AppendLine("| (无 0D 结果) | | | ⚠ 待补 |");
                 sb.AppendLine();
             }
-            sb.AppendLine("> 逐帧真值、闭合、磁航向误差曲线存档于 `device_info/<DeviceId>/factory_verification/`。");
+            sb.AppendLine("> 逐帧真值、磁航向误差曲线存档于 `device_info/<DeviceId>/factory_verification/`。");
             sb.AppendLine();
 
             // ── 7. 配置文件校验 ──

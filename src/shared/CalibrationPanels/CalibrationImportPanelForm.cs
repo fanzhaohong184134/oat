@@ -351,8 +351,8 @@ namespace dsat.CalibrationPanels
                     var ser = new DataContractJsonSerializer(typeof(VerificationReport));
                     var r = (VerificationReport)ser.ReadObject(fs);
                     return string.Format(CultureInfo.InvariantCulture,
-                        "0D 放行: {0}   σ_rot={1:F3}mm  闭合max={2:F3}mm  均值={3:F3}mm  预测={4:F3}mm",
-                        r.Passed ? "PASS ✓" : "FAIL ✗", r.SigmaRot_mm, r.ClosureMax_mm, r.ClosureMean_mm, r.PredictedErr_mm);
+                        "0D 放行: {0}   σ_rot={1:F3}mm  预测={2:F3}mm",
+                        r.Passed ? "PASS ✓" : "FAIL ✗", r.SigmaRot_mm, r.PredictedErr_mm);
                 }
             }
             catch { return null; }
@@ -364,8 +364,6 @@ namespace dsat.CalibrationPanels
 #pragma warning disable 0649
             [DataMember] public bool Passed;
             [DataMember] public double SigmaRot_mm;
-            [DataMember] public double ClosureMax_mm;
-            [DataMember] public double ClosureMean_mm;
             [DataMember] public double PredictedErr_mm;
 #pragma warning restore 0649
         }
