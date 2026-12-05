@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -18,9 +19,13 @@ namespace Wit.SDK.Modular.Sensor.Device
     public class DeviceDataSource : DeviceEvents
     {
         /// <summary>
-        /// 传感器数据
+        /// 传感器数据。
+        /// 必须用 ConcurrentDictionary：接收线程(OnDataReceived→SetDeviceData)与
+        /// UI 刷新线程(RefreshDataTh→GetDeviceData)会并发读写此字典。普通 Dictionary
+        /// 在并发读写下会发生 rehash 竞态，读取陷入无限循环（不抛异常、CPU 空转），
+        /// 表现为读数面板定格在第一帧、心跳不再增长。
         /// </summary>
-        public Dictionary<string, object> DeviceData { get; } = new Dictionary<string, object>();
+        public ConcurrentDictionary<string, object> DeviceData { get; } = new ConcurrentDictionary<string, object>();
 
         /// <summary>
         /// 设备的历史数据
@@ -35,7 +40,8 @@ namespace Wit.SDK.Modular.Sensor.Device
         /// </summary>
         public bool RemoveKey(string key)
         {
-            return DeviceData.Remove(key);
+            object removed;
+            return DeviceData.TryRemove(key, out removed);
         }
 
         /// <summary>
@@ -43,15 +49,14 @@ namespace Wit.SDK.Modular.Sensor.Device
         /// </summary>
         public bool ClearDeviceKey()
         {
-            for (int i = 0; i < DeviceData.Count; i++)
+            // 先取 key 快照再删除，避免并发修改集合
+            foreach (var key in DeviceData.Keys.ToList())
             {
-                KeyValuePair<string, object> keyvalue = DeviceData.ElementAt(i);
-
                 //如果不是保留的key值那么都清除
-                if (!InnerKeys.ADDR_KEY.Equals(keyvalue.Key))
+                if (!InnerKeys.ADDR_KEY.Equals(key))
                 {
-                    DeviceData.Remove(keyvalue.Key);
-                    i--;
+                    object removed;
+                    DeviceData.TryRemove(key, out removed);
                 }
             }
             return true;
@@ -64,14 +69,12 @@ namespace Wit.SDK.Modular.Sensor.Device
         /// <returns>数据的值,如果没有就返回null</returns>
         public string GetDeviceData(string key)
         {
-            if (DeviceData.ContainsKey(key))
+            object o;
+            if (DeviceData.TryGetValue(key, out o) && o != null)
             {
-                return DeviceData[key].ToString();
+                return o.ToString();
             }
-            else
-            {
-                return null;
-            }
+            return null;
         }
 
         /// <summary>
@@ -183,18 +186,11 @@ namespace Wit.SDK.Modular.Sensor.Device
         /// <returns></returns>
         public byte? GetDeviceData(ByteKey dataKey) {
             string key = dataKey.Key;
-            if (DeviceData.ContainsKey(key))
-            {
-                object o = DeviceData[key];
-                if (o is byte) {
-                    return (byte)o;
-                }
-                return null;
+            object o;
+            if (DeviceData.TryGetValue(key, out o) && o is byte) {
+                return (byte)o;
             }
-            else
-            {
-                return null;
-            }
+            return null;
         }
 
 
@@ -216,19 +212,12 @@ namespace Wit.SDK.Modular.Sensor.Device
         public double? GetDeviceData(DoubleKey dataKey)
         {
             string key = dataKey.Key;
-            if (DeviceData.ContainsKey(key))
+            object o;
+            if (DeviceData.TryGetValue(key, out o) && o is double)
             {
-                object o = DeviceData[key];
-                if (o is double)
-                {
-                    return (double)o;
-                }
-                return null;
+                return (double)o;
             }
-            else
-            {
-                return null;
-            }
+            return null;
         }
 
 
@@ -250,19 +239,12 @@ namespace Wit.SDK.Modular.Sensor.Device
         public float? GetDeviceData(FloatKey dataKey)
         {
             string key = dataKey.Key;
-            if (DeviceData.ContainsKey(key))
+            object o;
+            if (DeviceData.TryGetValue(key, out o) && o is float)
             {
-                object o = DeviceData[key];
-                if (o is float)
-                {
-                    return (float)o;
-                }
-                return null;
+                return (float)o;
             }
-            else
-            {
-                return null;
-            }
+            return null;
         }
 
         /// <summary>
@@ -283,19 +265,12 @@ namespace Wit.SDK.Modular.Sensor.Device
         public int? GetDeviceData(IntKey dataKey)
         {
             string key = dataKey.Key;
-            if (DeviceData.ContainsKey(key))
+            object o;
+            if (DeviceData.TryGetValue(key, out o) && o is int)
             {
-                object o = DeviceData[key];
-                if (o is int)
-                {
-                    return (int)o;
-                }
-                return null;
+                return (int)o;
             }
-            else
-            {
-                return null;
-            }
+            return null;
         }
 
 
@@ -317,19 +292,12 @@ namespace Wit.SDK.Modular.Sensor.Device
         public short? GetDeviceData(ShortKey dataKey)
         {
             string key = dataKey.Key;
-            if (DeviceData.ContainsKey(key))
+            object o;
+            if (DeviceData.TryGetValue(key, out o) && o is short)
             {
-                object o = DeviceData[key];
-                if (o is short)
-                {
-                    return (short)o;
-                }
-                return null;
+                return (short)o;
             }
-            else
-            {
-                return null;
-            }
+            return null;
         }
 
 
@@ -351,19 +319,12 @@ namespace Wit.SDK.Modular.Sensor.Device
         public string? GetDeviceData(StringKey dataKey)
         {
             string key = dataKey.Key;
-            if (DeviceData.ContainsKey(key))
+            object o;
+            if (DeviceData.TryGetValue(key, out o) && o is string)
             {
-                object o = DeviceData[key];
-                if (o is string)
-                {
-                    return (string)o;
-                }
-                return null;
+                return (string)o;
             }
-            else
-            {
-                return null;
-            }
+            return null;
         }
     }
 }

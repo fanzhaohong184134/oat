@@ -2184,6 +2184,7 @@ namespace dsat
 
         private void RenderSensorData(string data)
         {
+            AppendUiTrace("Render enter");
             dataRichTextBox.SuspendLayout();
             dataRichTextBox.Clear();
 
@@ -2267,6 +2268,7 @@ namespace dsat
                     ResetSensorAlertBanner();
                 }
             }
+            AppendUiTrace("Render exit");
         }
 
         /// <summary>
@@ -2300,17 +2302,36 @@ namespace dsat
             }
         }
 
+        /// <summary>UI 刷新线程追踪：追加到 %LOCALAPPDATA%\Wit\dsat\ble_trace.log。</summary>
+        private static void AppendUiTrace(string step)
+        {
+            try
+            {
+                string dir = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "Wit", "dsat");
+                Directory.CreateDirectory(dir);
+                File.AppendAllText(Path.Combine(dir, "ble_trace.log"),
+                    DateTime.Now.ToString("HH:mm:ss.fff") + " [UI th=" +
+                    System.Threading.Thread.CurrentThread.ManagedThreadId + "] " + step + "\n");
+            }
+            catch { }
+        }
+
         /// <summary>
         /// 刷新数据线程
         /// Refresh Data Thread
         /// </summary>
         private void RefreshDataTh()
         {
+            int _uiTick = 0;
             while (EnableRefreshDataTh)
             {
                 try
                 {
                     Thread.Sleep(100);
+                    _uiTick++;
+                    AppendUiTrace("refresh begin #" + _uiTick);
 
                     bool hasOpenDevice = false;
 
@@ -2332,6 +2353,7 @@ namespace dsat
                             sb.Append("推送计数: ").Append(currentRecordCount).Append(" 条\n");
                             sb.Append("───────────────────────────────────────────\n");
                             sb.Append(GetDeviceData(bWT901BLE)).Append("\r\n");
+                            AppendUiTrace("after GetDeviceData #" + _uiTick);
                         }
                         else
                         {
@@ -2376,6 +2398,7 @@ namespace dsat
                         {
                             RenderSensorData(deviceData);
                         }));
+                        AppendUiTrace("after BeginInvoke render #" + _uiTick);
                     }
                     catch (Exception ex)
                     {
