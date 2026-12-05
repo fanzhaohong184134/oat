@@ -10,6 +10,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "dsat_cal.UI", "dsat_cal\dsa
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "dsat_cal.Vision.Regression", "dsat_cal\dsat_cal.Vision.Regression\dsat_cal.Vision.Regression.csproj", "{D5E6F7A8-3B4C-4D5E-9F80-2A3B4C5D6E71}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "dsat.Shared", "src\shared\dsat.Shared.csproj", "{B2C3D4E5-6F7A-4B8C-9D0E-1F2A3B4C5D67}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -32,5 +34,9 @@ Global
 		{D5E6F7A8-3B4C-4D5E-9F80-2A3B4C5D6E71}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{D5E6F7A8-3B4C-4D5E-9F80-2A3B4C5D6E71}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{D5E6F7A8-3B4C-4D5E-9F80-2A3B4C5D6E71}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B2C3D4E5-6F7A-4B8C-9D0E-1F2A3B4C5D67}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B2C3D4E5-6F7A-4B8C-9D0E-1F2A3B4C5D67}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B2C3D4E5-6F7A-4B8C-9D0E-1F2A3B4C5D67}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B2C3D4E5-6F7A-4B8C-9D0E-1F2A3B4C5D67}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal
