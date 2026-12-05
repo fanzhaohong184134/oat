@@ -88,9 +88,15 @@ namespace Wit.SDK.Modular.WitSensorApi.Modular.BWT901BLE
             if (connector != null)
             {
                 if (connector.WinBlueClient != null)
+                {
                     sb.Append(" BLE_IsConnect=").Append(connector.WinBlueClient.IsConnect);
+                    sb.Append(" WriteChar=").Append(connector.WinBlueClient.WriteCharacteristicReady ? "OK" : "未发现");
+                    sb.Append(" NotifyChar=").Append(connector.WinBlueClient.NotifyCharacteristicReady ? "OK" : "未发现");
+                }
                 else
+                {
                     sb.Append(" BLE_Client=null");
+                }
             }
             else sb.Append(" Connector=null");
             return sb.ToString();

@@ -33,6 +33,12 @@ namespace Wit.Bluetooth.WinBlue
         // 存储检测到的通知特征对象。
         public GattCharacteristic CurrentNotifyCharacteristic { get; set; }
 
+        // 写特征是否已发现（供 UI 诊断显示）
+        public bool WriteCharacteristicReady => CurrentWriteCharacteristic != null;
+
+        // 通知特征是否已发现并启用（供 UI 诊断显示）
+        public bool NotifyCharacteristicReady => CurrentNotifyCharacteristic != null;
+
         // 定义一个委托
         public delegate void ReceiveDataDelegate(BluetoothEvent type, string mac, byte[] data = null);
 
