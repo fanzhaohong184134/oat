@@ -84,6 +84,7 @@ namespace Wit.SDK.Modular.WitSensorApi.Modular.BWT901BLE
         public string GetConnectionDiag()
         {
             var sb = new System.Text.StringBuilder();
+            sb.Append("[构建:ble-d5c7eea] ");
             sb.Append("IsOpen=").Append(DeviceModel.IsOpen);
             if (connector != null)
             {
