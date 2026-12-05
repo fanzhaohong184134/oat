@@ -80,6 +80,8 @@ function Build-DSAt {
     if (-not (Test-Path $sln)) { throw "Solution not found: $sln" }
 
     if ($DoBuild) {
+        $genVer = Join-Path $repoRoot "dsat\generate_version.bat"
+        if (Test-Path $genVer) { & $genVer }
         $msbuild = Resolve-MSBuild
         Write-Host "[1/5] Building dsat.sln..."
         $buildArgs = @($sln, "/t:Build", "/p:Configuration=$Config", "/verbosity:minimal")
