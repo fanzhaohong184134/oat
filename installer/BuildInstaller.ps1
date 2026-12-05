@@ -44,6 +44,28 @@ function Resolve-ISCC {
     return $null
 }
 
+# VC++ 2015-2022 运行时 DLL（原生 DLL 依赖：OpenCvSharpExtern、libcurl、websockets 等）
+function Copy-VCRuntime {
+    param([string]$StageApp)
+    $vcRuntime = @(
+        "vcruntime140.dll",
+        "vcruntime140_1.dll",
+        "msvcp140.dll",
+        "msvcp140_1.dll",
+        "msvcp140_2.dll"
+    )
+    $sysDir = Join-Path $env:SystemRoot "System32"
+    foreach ($dll in $vcRuntime) {
+        $src = Join-Path $sysDir $dll
+        if (Test-Path $src) {
+            Copy-Item $src (Join-Path $StageApp $dll) -Force
+            Write-Host "  [VC Runtime] $dll -> staged"
+        } else {
+            Write-Warning "  [VC Runtime] Not found: $src"
+        }
+    }
+}
+
 function Build-DSAt {
     param([string]$Config, [string]$Plat, [bool]$DoBuild, [bool]$DoIscc)
     $repoRoot = Split-Path -Parent $PSScriptRoot
@@ -117,6 +139,10 @@ function Build-DSAt {
 
     # Remove pdb/xml
     Get-ChildItem -Path $stageApp -Recurse -Include *.pdb,*.xml | Remove-Item -Force -ErrorAction SilentlyContinue
+
+    # VC++ runtime DLLs
+    Write-Host "[2b/5] Copying VC++ runtime DLLs..."
+    Copy-VCRuntime -StageApp $stageApp
 
     Write-Host "[3/5] Staging completed: $stageApp"
 
@@ -196,6 +222,10 @@ function Build-DSAtCal {
 
     # Remove pdb/xml
     Get-ChildItem -Path $stageApp -Recurse -Include *.pdb,*.xml | Remove-Item -Force -ErrorAction SilentlyContinue
+
+    # VC++ runtime DLLs
+    Write-Host "[2b/5] Copying VC++ runtime DLLs..."
+    Copy-VCRuntime -StageApp $stageApp
 
     Write-Host "[3/5] Staging completed: $stageApp"
 
