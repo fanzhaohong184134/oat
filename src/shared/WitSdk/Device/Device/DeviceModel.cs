@@ -242,33 +242,12 @@ namespace Wit.SDK.Modular.Sensor.Device
             // 发送数据锁
             lock (SendLock)
             {
-                byte[] rtnData = new byte[0];
-                bool success = false;
-                // 标记线程释是否结束
-                bool newThreadRuning = true;
-                // 开启线程池发送数据
-                ThreadPool.QueueUserWorkItem(new WaitCallback((p) =>
-                {
-                    try
-                    {
-                        success = SendDataTh(data, out rtnData, isWaitReturn, waitTime, repetition);
-                    }
-                    catch (Exception ex) {
-                        Debug.WriteLine(ex.Message);
-                        Debug.WriteLine(ex.StackTrace);
-                    }
-                    // 标记线程结束
-                    newThreadRuning = false;
-                }), null);
-
-                // 线程没有结束就一直等（与 edba508 已验证正常版本一致）
-                while (newThreadRuning) {
-                    Thread.Sleep(1);
-                    // 防止ui线程卡住
-                    ReadDataSleepManager.InvokeOnSleep();
-                }
-                returnData = rtnData;
-                return success;
+                // 直接在调用线程同步执行发送，不再丢给线程池 + 自旋等待。
+                // 原实现把发送工作 QueueUserWorkItem 后再自旋等线程池任务完成，
+                // 一旦线程池饥饿/任务迟迟不执行，读线程就永久卡在此自旋
+                // （表现为 BLE诊断 心跳卡死、发/收不再增长、AccX 一直等待数据）。
+                // SendDataTh 内部写走 WinRT 异步、不依赖线程池，直接调用最稳。
+                return SendDataTh(data, out returnData, isWaitReturn, waitTime, repetition);
             }
         }
 
