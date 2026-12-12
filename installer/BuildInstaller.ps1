@@ -117,19 +117,15 @@ function Build-DSAt {
         else { Write-Warning "Missing calibration bench file: $src" }
     }
 
-    # Runtime folders
-    $runtimeDirs = @("IMU_sample\record","camera_captures\record","camera_captures\log","camera_captures\preview_stream")
-    foreach ($rel in $runtimeDirs) { New-Item -ItemType Directory -Path (Join-Path $stageApp $rel) -Force | Out-Null }
-
-    # Clean runtime-generated data
-    foreach ($rel in @("logs","camera_captures\logs","device_info")) {
+    # Clean runtime-generated data（含旧 camera_captures 遗留目录——运行时数据不应入包；staging 每次重建，整目录删除即可）
+    foreach ($rel in @("logs","sensor_records","camera_captures","device_info")) {
         $p = Join-Path $stageApp $rel
         if (Test-Path $p) { Remove-Item $p -Recurse -Force -ErrorAction SilentlyContinue }
     }
-    $cameraCapturesPath = Join-Path $stageApp "camera_captures"
-    if (Test-Path $cameraCapturesPath) { Get-ChildItem -Path $cameraCapturesPath -Recurse -File | Remove-Item -Force -ErrorAction SilentlyContinue }
-    $imuRecordPath = Join-Path $stageApp "IMU_sample\record"
-    if (Test-Path $imuRecordPath) { Get-ChildItem -Path $imuRecordPath -Recurse -File | Remove-Item -Force -ErrorAction SilentlyContinue }
+
+    # Runtime folders（清理之后再建空目录）
+    $runtimeDirs = @("sensor_records","preview_stream")
+    foreach ($rel in $runtimeDirs) { New-Item -ItemType Directory -Path (Join-Path $stageApp $rel) -Force | Out-Null }
 
     # Remove legacy files
     foreach ($name in @("Wit.Example_BWT901BLE.exe","Wit.Example_BWT901BLE.exe.config")) {

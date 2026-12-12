@@ -113,7 +113,8 @@ namespace dsat.Camera
 
         private static string GetDefaultCameraSaveDirectory()
         {
-            return Path.Combine(GetDefaultRuntimeRootDirectory(), "camera_captures");
+            // 保存目录统一为 sensor_records（相机与 IMU 两个传感器的记录同目录），不再向下分子目录。
+            return Path.Combine(GetDefaultRuntimeRootDirectory(), "sensor_records");
         }
 
         private static bool CanWriteToDirectory(string directory)

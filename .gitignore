@@ -29,8 +29,8 @@ bld/[Bb]in/[Oo]bj/
 # Build logs
 *.log
 
-# Camera capture logs and images
-bin/Release/camera_captures/
+# Sensor capture logs and images
+bin/Release/sensor_records/
 
 # Installer staging / packaged output
 installer/_staging/

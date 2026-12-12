@@ -63,8 +63,6 @@ namespace dsat
             this.saveDirectoryLabel = new System.Windows.Forms.Label();
             this.saveDirectoryTextBox = new System.Windows.Forms.TextBox();
             this.browseSaveDirButton = new System.Windows.Forms.Button();
-            this.baseFileNameLabel = new System.Windows.Forms.Label();
-            this.baseFileNameTextBox = new System.Windows.Forms.TextBox();
             this.showPreviewButton = new System.Windows.Forms.Button();
             this.groupBoxCalibration = new System.Windows.Forms.GroupBox();
             this.groupBoxDataProcessing = new System.Windows.Forms.GroupBox();
@@ -347,8 +345,6 @@ namespace dsat
             this.groupBoxSettings.Controls.Add(this.saveDirectoryLabel);
             this.groupBoxSettings.Controls.Add(this.saveDirectoryTextBox);
             this.groupBoxSettings.Controls.Add(this.browseSaveDirButton);
-            this.groupBoxSettings.Controls.Add(this.baseFileNameLabel);
-            this.groupBoxSettings.Controls.Add(this.baseFileNameTextBox);
             this.groupBoxSettings.Controls.Add(this.showPreviewButton);
             this.groupBoxSettings.Dock = System.Windows.Forms.DockStyle.Fill;
             this.groupBoxSettings.Location = new System.Drawing.Point(0, 210);
@@ -452,22 +448,6 @@ namespace dsat
             this.browseSaveDirButton.Text = "...";
             this.browseSaveDirButton.UseVisualStyleBackColor = true;
             this.browseSaveDirButton.Click += new System.EventHandler(this.browseSaveDirButton_Click);
-
-            // ── baseFileNameLabel ──
-            this.baseFileNameLabel.AutoSize = true;
-            this.baseFileNameLabel.Location = new System.Drawing.Point(10, 184);
-            this.baseFileNameLabel.Name = "baseFileNameLabel";
-            this.baseFileNameLabel.Size = new System.Drawing.Size(67, 13);
-            this.baseFileNameLabel.TabIndex = 18;
-            this.baseFileNameLabel.Text = "基准文件名";
-
-            // ── baseFileNameTextBox ──
-            this.baseFileNameTextBox.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left) | System.Windows.Forms.AnchorStyles.Right)));
-            this.baseFileNameTextBox.Location = new System.Drawing.Point(90, 182);
-            this.baseFileNameTextBox.Name = "baseFileNameTextBox";
-            this.baseFileNameTextBox.Size = new System.Drawing.Size(120, 20);
-            this.baseFileNameTextBox.TabIndex = 19;
-            this.baseFileNameTextBox.Text = "photo";
 
             // ── showPreviewButton ──
             this.showPreviewButton.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left) | System.Windows.Forms.AnchorStyles.Right)));
@@ -674,8 +654,6 @@ namespace dsat
         private System.Windows.Forms.Label saveDirectoryLabel;
         private System.Windows.Forms.TextBox saveDirectoryTextBox;
         private System.Windows.Forms.Button browseSaveDirButton;
-        private System.Windows.Forms.Label baseFileNameLabel;
-        private System.Windows.Forms.TextBox baseFileNameTextBox;
         private System.Windows.Forms.Button showPreviewButton;
         private System.Windows.Forms.GroupBox groupBoxCalibration;
         private System.Windows.Forms.GroupBox groupBoxDataProcessing;

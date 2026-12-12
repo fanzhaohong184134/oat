@@ -111,7 +111,7 @@ namespace dsat.Camera
 
             string root = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Wit", "dsat");
-            return Path.Combine(root, "camera_captures", "log");
+            return Path.Combine(root, "sensor_records", "log");
         }
 
         private static void EnsureWriter()

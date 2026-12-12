@@ -10,10 +10,8 @@ This folder contains the installer packaging pipeline for `dsat`.
 - Installer supports custom install directory selection.
 - Runtime-generated data (for example, `device_info` and sample records) is cleaned from staging before packaging.
 - Installer payload includes runtime folders:
-  - `IMU_sample/record`
-  - `camera_captures/record`
-  - `camera_captures/log`
-  - `camera_captures/preview_stream`
+  - `sensor_records`
+  - `preview_stream`
 
 ## Install components
 

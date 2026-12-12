@@ -56,10 +56,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Name: "calibbench"; Description: "数字对中调节仪校准台 (出厂校验标定工具 dsat_adj)"; Flags: unchecked
 
 [Dirs]
-Name: "{app}\IMU_sample\record"
-Name: "{app}\camera_captures\record"
-Name: "{app}\camera_captures\log"
-Name: "{app}\camera_captures\preview_stream"
+Name: "{app}\sensor_records"
+Name: "{app}\preview_stream"
 
 [Files]
 ; 主程序与子工具（校准台文件由下方单独控制，默认不安装）

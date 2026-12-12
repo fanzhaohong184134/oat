@@ -243,7 +243,6 @@ namespace dsat
             groupBoxDataProcessing.Paint += GroupBoxHeader_Paint;
             groupBoxSensorData.Paint += GroupBoxHeader_Paint;
             groupBoxCameraLog.Paint += GroupBoxHeader_Paint;
-            baseFileNameTextBox.Text = _cameraManager.BaseFileName;
 
             ApplyStatusLightStyling(sensorStatusLight);
             ApplyStatusLightStyling(cameraStatusLight);
@@ -633,17 +632,6 @@ namespace dsat
             browseSaveDirButton.Dock = DockStyle.Fill;
             browseSaveDirButton.Margin = new Padding(0, 2, 0, 2);
             grid.Controls.Add(browseSaveDirButton, 2, 7);
-
-            baseFileNameLabel.AutoSize = false;
-            baseFileNameLabel.TextAlign = ContentAlignment.MiddleLeft;
-            baseFileNameLabel.Dock = DockStyle.Fill;
-            baseFileNameLabel.Margin = new Padding(0, 3, 4, 1);
-            grid.Controls.Add(baseFileNameLabel, 0, 9);
-
-            baseFileNameTextBox.Dock = DockStyle.Fill;
-            baseFileNameTextBox.Margin = new Padding(0, 2, 0, 2);
-            grid.Controls.Add(baseFileNameTextBox, 1, 9);
-            grid.SetColumnSpan(baseFileNameTextBox, 2);
 
             // 相机预览与相机参数设置并排，共享一行功能栏
             var cameraBar = new TableLayoutPanel
@@ -1668,7 +1656,7 @@ namespace dsat
             try
             {
                 _samplingLogger = new SamplingLogger();
-                string logDir = Path.Combine(GetRuntimeDataRoot(), "IMU_sample", "record");
+                string logDir = Path.Combine(GetRuntimeDataRoot(), "sensor_records");
 
                 string deviceInfo = "BWT901BLE";
                 var devices = SnapshotDevices();
@@ -1739,7 +1727,6 @@ namespace dsat
             // 读取UI设置
             string ip = cameraIpTextBox.Text.Trim();
             string saveDir = saveDirectoryTextBox.Text.Trim();
-            string baseName = baseFileNameTextBox.Text.Trim();
             string intervalStr = captureIntervalTextBox.Text.Trim();
 
             if (string.IsNullOrEmpty(ip))
@@ -1763,7 +1750,6 @@ namespace dsat
             // 配置相机管理器
             _cameraManager.CameraIp = ip;
             _cameraManager.SaveDirectory = saveDir;
-            _cameraManager.BaseFileName = string.IsNullOrEmpty(baseName) ? "photo" : baseName;
             _cameraManager.Interval = interval;
 
             // 开始拍照
@@ -2403,7 +2389,7 @@ namespace dsat
             {
                 dlg.Title = "选择IMU采样CSV文件";
                 dlg.Filter = "CSV文件 (*.csv)|*.csv|所有文件 (*.*)|*.*";
-                dlg.InitialDirectory = Path.Combine(GetRuntimeDataRoot(), "IMU_sample", "record");
+                dlg.InitialDirectory = Path.Combine(GetRuntimeDataRoot(), "sensor_records");
                 if (dlg.ShowDialog() == DialogResult.OK)
                     imuCsvTextBox.Text = dlg.FileName;
             }
@@ -2416,7 +2402,7 @@ namespace dsat
             {
                 dlg.Title = "选择相机采样CSV文件";
                 dlg.Filter = "CSV文件 (*.csv)|*.csv|所有文件 (*.*)|*.*";
-                dlg.InitialDirectory = Path.Combine(GetRuntimeDataRoot(), "camera_captures", "record");
+                dlg.InitialDirectory = Path.Combine(GetRuntimeDataRoot(), "sensor_records");
                 if (dlg.ShowDialog() == DialogResult.OK)
                     cameraCsvTextBox.Text = dlg.FileName;
             }
