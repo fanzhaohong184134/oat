@@ -80,13 +80,14 @@ namespace dsat_cal.UI.Acquisition
     [DataContract]
     public sealed class MountingSample
     {
-        [DataMember] public double PitchCamDeg, RollCamDeg, ImuAngleYDeg, ImuAngleXDeg;
+        [DataMember] public double NadirUPx, NadirVPx;  // 天底点像素(铅垂线方案，逐帧不平均)
     }
 
     [DataContract]
     public sealed class Step0BInput
     {
         [DataMember] public string DeviceId;
+        [DataMember] public CameraIntrinsics Intrinsics;   // 内参(0A 产出)：δ 由天底点像素换算
         [DataMember] public List<MountingSample> Samples;
         [DataMember] public double ToleranceDeg;
     }
@@ -126,7 +127,7 @@ namespace dsat_cal.UI.Acquisition
         [DataMember] public double SigmaRotLimit_mm;
         [DataMember] public CalibrationMeta Meta;   // 采集元数据(留痕，不参与解算)
         [DataMember] public double AbsDevLimit_mm = 1.0;          // 外部真值绝对偏差合格阈值(mm)
-        [DataMember] public List<ExternalTruth> ExternalTruths;   // 外部真值抽样(可选)
+        [DataMember] public List<ExternalTruth> ExternalTruths;   // 外部真值抽样(必选，缺失则 0D 不放行)
         [DataMember] public double PredictedErrRef_mm = 1.0;      // 预测误差参考线(mm，参考项不入放行；从 thresholds 读)
     }
 
@@ -150,7 +151,8 @@ namespace dsat_cal.UI.Acquisition
         [DataMember] public string CameraSerial;    // 相机序列号
         [DataMember] public string LensModel;       // 镜头型号
         [DataMember] public string BoardId;         // 靶标板编号
-        [DataMember] public double HeightH_mm;      // H 实测值(mm，相机到板面高度)
+        [DataMember] public double CrosshairSpacingMm;  // 角标横向/纵向十字点距(mm，出厂高精度定制，无需现场实测)
+        [DataMember] public double CrossArmMm;          // 十字长宽(mm，出厂高精度定制)
         [DataMember] public double TemperatureC;    // 环境温度(°C)
         [DataMember] public double HumidityPct;     // 环境湿度(%)
         [DataMember] public string Operator;        // 操作员

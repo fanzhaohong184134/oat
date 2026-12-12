@@ -40,6 +40,41 @@ namespace dsat_cal.UI.Acquisition
         }
 
         /// <summary>
+        /// 铅垂线帧合格判据(0B)：天底点像素有限且在图像范围内(无 PnP/RMS 判据)。
+        /// </summary>
+        public static bool IsAcceptableNadir(AcqFrame f, int imgW, int imgH, out string reason)
+        {
+            reason = null;
+            if (f == null) { reason = "空帧。"; return false; }
+            if (double.IsNaN(f.NadirUPx) || double.IsNaN(f.NadirVPx)
+                || f.NadirUPx < 0 || f.NadirUPx > imgW || f.NadirVPx < 0 || f.NadirVPx > imgH)
+            {
+                reason = string.Format("天底点像素越界/无效：({0:F1}, {1:F1})，图像 {2}×{3}。",
+                    f.NadirUPx, f.NadirVPx, imgW, imgH);
+                return false;
+            }
+            return true;
+        }
+
+        /// <summary>带重采的铅垂线采集：不合格帧重采，最多 <paramref name="maxReframes"/> 次。</summary>
+        public static AcqFrame CaptureNadirWithRetry(Func<AcqFrame> capture, AcquisitionSettings s,
+                                                    int maxReframes, Action<string> log, string tag)
+        {
+            for (int attempt = 0; attempt <= maxReframes; attempt++)
+            {
+                var f = capture();
+                if (IsAcceptableNadir(f, (int)s.IntrinsicsImageW, (int)s.IntrinsicsImageH, out var reason)) return f;
+
+                if (attempt < maxReframes)
+                    log(string.Format("  [{0}] 丢弃第 {1} 帧：{2} → 重采", tag, attempt + 1, reason));
+                else
+                    throw new InvalidOperationException(
+                        string.Format("[{0}] 连续 {1} 次铅垂线采集均不合格，最后一帧：{2}", tag, maxReframes + 1, reason));
+            }
+            throw new InvalidOperationException("unreachable");
+        }
+
+        /// <summary>
         /// 带重采的采集：不合格帧重采，最多 <paramref name="maxReframes"/> 次；
         /// 每次丢弃都通过 <paramref name="log"/> 记录丢弃原因。全部失败则抛异常。
         /// </summary>

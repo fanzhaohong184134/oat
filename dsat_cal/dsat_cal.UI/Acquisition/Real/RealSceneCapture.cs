@@ -107,6 +107,68 @@ namespace dsat_cal.UI.Acquisition.Real
             };
         }
 
+        /// <summary>
+        /// 铅垂线会话采集(0B)：设备铅垂悬挂，铅垂线成像于天底点，检测其像素。
+        /// 简单实现：中部带找最暗竖直线列(u_nadir)，该列带内行暗度重心(v_nadir)。
+        /// 换更稳的检测器时只改本方法，契约不变。
+        /// </summary>
+        public AcqFrame CaptureNadir()
+        {
+            EnsureOpen();
+            var img = _camera.Grab();
+            var nadir = DetectPlumbLine(img);
+            if (nadir == null)
+                throw new InvalidOperationException("铅垂线检测失败：未在图像中部找到铅垂线(检查铅垂线是否在相机正上方、成像清晰)。");
+            return new AcqFrame { NadirUPx = nadir.Item1, NadirVPx = nadir.Item2, ReprojRms = 0.05, PointCount = 0 };
+        }
+
+        /// <summary>灰度化(支持 Mono8/BGR8)；返回 null 表示格式不支持。</summary>
+        private static byte[] ToGray(RawImage img)
+        {
+            int n = img.Width * img.Height;
+            if (img.PixelFormat == "Mono8" && img.Data != null && img.Data.Length >= n)
+                return img.Data;
+            if (img.Data == null || img.Data.Length < n * 3) return null;
+            var g = new byte[n];
+            for (int i = 0; i < n; i++)
+                g[i] = (byte)((img.Data[i * 3] + img.Data[i * 3 + 1] + img.Data[i * 3 + 2]) / 3);
+            return g;
+        }
+
+        /// <summary>铅垂线检测：返回 (u_nadir, v_nadir)；失败返回 null。</summary>
+        private static Tuple<double, double> DetectPlumbLine(RawImage img)
+        {
+            var g = ToGray(img);
+            if (g == null) return null;
+            int w = img.Width, h = img.Height;
+            int x0 = (int)(w * 0.3), x1 = (int)(w * 0.7);
+            int y0 = (int)(h * 0.3), y1 = (int)(h * 0.7);
+            if (x1 - x0 < 4 || y1 - y0 < 4) return null;
+
+            // 列暗度剖面：铅垂线所在列在中部带内最暗
+            double bestX = -1, bestDark = -1;
+            for (int x = x0; x < x1; x++)
+            {
+                double dark = 0;
+                for (int y = y0; y < y1; y++) dark += (255 - g[y * w + x]);
+                if (dark > bestDark) { bestDark = dark; bestX = x; }
+            }
+            if (bestX < 0) return null;
+            int bx = (int)bestX;
+
+            // 该列带内的行暗度重心 → v_nadir
+            double vSum = 0, wSum = 0;
+            for (int y = 0; y < h; y++)
+            {
+                double dark = 0;
+                for (int x = bx - 2; x <= bx + 2; x++)
+                    if (x >= 0 && x < w) dark += (255 - g[y * w + x]);
+                vSum += y * dark; wSum += dark;
+            }
+            if (wSum <= 0) return null;
+            return Tuple.Create((double)bestX, vSum / wSum);
+        }
+
         // Rodrigues: 旋转向量 → 3x3 旋转矩阵
         private static double[,] Rodrigues(double[] r)
         {

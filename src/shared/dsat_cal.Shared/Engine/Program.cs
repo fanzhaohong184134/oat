@@ -206,6 +206,18 @@ namespace dsat_cal.Shared.Engine
         {
             var inp = Json.ReadFile<Step0BInput>(inputPath);
             if (deviceId == null) deviceId = inp.DeviceId;
+            // 0B 铅垂线方案需要内参(δ 由天底点像素换算)：输入缺内参时从 config 补
+            if (inp.Intrinsics == null && configPath != null)
+            {
+                var cfg = Json.ReadFile<CalibrationConfig>(configPath);
+                if (cfg != null)
+                    inp.Intrinsics = new CameraIntrinsics
+                    {
+                        Fx = cfg.Fx, Fy = cfg.Fy, Cx = cfg.Cx, Cy = cfg.Cy,
+                        K1 = cfg.K1, K2 = cfg.K2, P1 = cfg.P1, P2 = cfg.P2,
+                        ImageWidth = cfg.ImageWidth, ImageHeight = cfg.ImageHeight
+                    };
+            }
             // 阈值同源(§6.2)：输入文件缺字段被填 0 时用生效阈值兜底
             if (inp.ToleranceDeg <= 0) inp.ToleranceDeg = Thresholds.ToleranceDegB;
             var o = Steps.Run0B(inp);

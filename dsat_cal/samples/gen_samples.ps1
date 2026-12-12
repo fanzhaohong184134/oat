@@ -33,7 +33,7 @@ Write-Json ([ordered]@{
   RmsLimitPx = 0.5
 }) "$dir\0A_input.json"
 
-# ---- 0B：静止多帧安装角样本(δpitch/δroll 各帧小幅抖动) ----
+# ---- 0B：铅垂线会话安装角样本(天底点像素 = 主点 + f·tan(δ)，逐帧小幅抖动) ----
 $noiseB = @(
   @(0.000, 0.000),
   @(0.010,-0.010),
@@ -45,13 +45,17 @@ $noiseB = @(
 $samplesB = @()
 foreach($n in $noiseB){
   $samplesB += [ordered]@{
-    ImuAngleXDeg = 0.0; ImuAngleYDeg = 0.0
-    PitchCamDeg = [math]::Round($dpitch+$n[0],4)
-    RollCamDeg  = [math]::Round($droll+$n[1],4)
+    NadirUPx = [math]::Round(1224 + 2200 * [math]::Tan(($droll+$n[1]) * [math]::PI/180), 2)
+    NadirVPx = [math]::Round(1024 + 2200 * [math]::Tan(($dpitch+$n[0]) * [math]::PI/180), 2)
   }
 }
 Write-Json ([ordered]@{
   DeviceId = "AT1"
+  Intrinsics = [ordered]@{
+    Fx = 2200.0; Fy = 2200.0; Cx = 1224.0; Cy = 1024.0
+    K1 = -0.12; K2 = 0.03; P1 = 0.0; P2 = 0.0
+    ImageWidth = 2448; ImageHeight = 2048
+  }
   Samples = $samplesB
   ToleranceDeg = 0.05
 }) "$dir\0B_input.json"
@@ -82,7 +86,7 @@ Write-Json ([ordered]@{
 }) "$dir\0C_input.json"
 
 # ---- 0D：8 方位 × 每方位 3 帧综合验证 ----
-# 与 0B 样例保持一致(δpitch/δroll)，使 0D 闭合偏差只反映像素噪声
+# 与 0B 样例保持一致(δpitch/δroll)，使 0D 的 σ_rot/绝对偏差只反映像素噪声
 $noiseU  = @(0.00,0.10,-0.08,0.05,-0.06,0.09,-0.04,0.07)  # 方位级像素噪声
 $noiseU2 = @(0.03,-0.05,0.06,-0.04,0.05,-0.06,0.04,-0.03)  # 方位内第2帧噪声
 $noiseU3 = @(-0.02,0.04,-0.03,0.07,-0.05,0.02,-0.06,0.05) # 方位内第3帧噪声
@@ -130,16 +134,22 @@ Write-Json ([ordered]@{
   MagneticDeclinationDeg = $D
   AlphaBoardDeg = $alpha
   Frames = $frames
+  # 外部真值(必选)：各方位 offset 真值 = 模拟真值(带证书留痕)
+  ExternalTruths = @(
+    @{ NominalAzimuthDeg = 0;   TruthE_mm = $offE; TruthN_mm = $offN; CertNo = "SIM-TS-2026-01" }
+    @{ NominalAzimuthDeg = 90;  TruthE_mm = $offE; TruthN_mm = $offN; CertNo = "SIM-TS-2026-01" }
+    @{ NominalAzimuthDeg = 180; TruthE_mm = $offE; TruthN_mm = $offN; CertNo = "SIM-TS-2026-01" }
+    @{ NominalAzimuthDeg = 270; TruthE_mm = $offE; TruthN_mm = $offN; CertNo = "SIM-TS-2026-01" }
+  )
   SigmaRotLimit_mm = 0.3
-  ClosureLimit_mm = 0.5
-  ClosureMeanLimit_mm = 0.3
-  AbsDevLimit_mm = 1.0
+  AbsDevLimit_mm = 0.3
   PredictedErrRef_mm = 1.0
   Meta = [ordered]@{
     CameraSerial = "SIM-CAM-0001"
     LensModel = "SIM-LENS-12mm"
     BoardId = "SIM-BOARD-001"
-    HeightH_mm = 400.0
+    CrosshairSpacingMm = 40.0
+    CrossArmMm = 6.0
     TemperatureC = 25.0
     HumidityPct = 45.0
     Operator = "模拟演练"

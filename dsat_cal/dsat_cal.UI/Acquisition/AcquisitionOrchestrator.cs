@@ -30,20 +30,18 @@ namespace dsat_cal.UI.Acquisition
                 throw new InvalidOperationException("前置条件不满足，未开始 0B 采集：\r\n- " + string.Join("\r\n- ", why.ToArray()));
 
             Directory.CreateDirectory(outDir);
-            _log("▶ 0B 静止采集：等待稳态 ...");
-            if (_stage != null) { _stage.MoveTo(0); _stage.Lock(); }   // 0B 静止采集：转台可选(手动/无台场景 stage 可为 null)
+            _log("▶ 0B 铅垂线会话：设备铅垂悬挂、铅垂线成像于天底点，采集多帧 ...");
+            if (_stage != null) { _stage.MoveTo(0); _stage.Lock(); }   // 转台可选(手动/无台场景 stage 可为 null)
             try
             {
                 WaitSettle(s, "0B");   // T15：0B 采集前也等待稳态
-                var input = new Step0BInput { DeviceId = s.DeviceId, ToleranceDeg = th != null ? th.ToleranceDegB : 0.05, Samples = new List<MountingSample>() };
+                // 0B 内参：模拟源用占位；真实源从 config 读(缺失回退占位，0B 换算 δ 需要 fx/fy/cx/cy)
+                var k = s.SimulationMode ? s.SimIntrinsics() : (ConfigLoader.LoadIntrinsics(ConfigLoader.ConfigPath) ?? s.SimIntrinsics());
+                var input = new Step0BInput { DeviceId = s.DeviceId, Intrinsics = k, ToleranceDeg = th != null ? th.ToleranceDegB : 0.05, Samples = new List<MountingSample>() };
                 for (int i = 0; i < s.MountingFrames; i++)
                 {
-                    var f = FrameQuality.CaptureWithRetry(() => _scene.Capture(0), s, s.MaxReframes, _log, "0B");
-                    input.Samples.Add(new MountingSample
-                    {
-                        PitchCamDeg = f.PitchCamDeg, RollCamDeg = f.RollCamDeg,
-                        ImuAngleYDeg = f.ImuAngleYDeg, ImuAngleXDeg = f.ImuAngleXDeg
-                    });
+                    var f = FrameQuality.CaptureNadirWithRetry(() => _scene.CaptureNadir(), s, s.MaxReframes, _log, "0B");
+                    input.Samples.Add(new MountingSample { NadirUPx = f.NadirUPx, NadirVPx = f.NadirVPx });
                 }
                 string path = Path.Combine(outDir, "0B_input.json");
                 JsonUtil.Write(path, input);
@@ -105,8 +103,8 @@ namespace dsat_cal.UI.Acquisition
                 for (int k = 0; k < s.AzimuthCount; k++)
                 {
                     double phi = k * s.AzimuthStepDeg;
-                    _log(string.Format("▶ 方位 {0}/{1}: 转到 {2:F0}° ...", k + 1, s.AzimuthCount, phi));
-                    _stage.MoveTo(phi); _stage.Lock();
+                    _log(string.Format("▶ 方位 {0}/{1}: 手动转到约 {2:F0}° 后采一站 ...", k + 1, s.AzimuthCount, phi));
+                    if (_stage != null) { _stage.MoveTo(phi); _stage.Lock(); }
                     WaitSettle(s, string.Format("方位 {0}/{1}", k + 1, s.AzimuthCount));
 
                     double sumTheta = 0, sumZ = 0; int n = 0;
@@ -174,7 +172,8 @@ namespace dsat_cal.UI.Acquisition
                 CameraSerial = s.MetaCameraSerial,
                 LensModel = s.MetaLensModel,
                 BoardId = s.MetaBoardId,
-                HeightH_mm = s.MetaHeightH_mm,
+                CrosshairSpacingMm = s.MetaCrosshairSpacingMm,
+                CrossArmMm = s.MetaCrossArmMm,
                 TemperatureC = s.MetaTemperatureC,
                 HumidityPct = s.MetaHumidityPct,
                 Operator = s.MetaOperator

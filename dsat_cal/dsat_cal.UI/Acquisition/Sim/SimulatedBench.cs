@@ -82,5 +82,21 @@ namespace dsat_cal.UI.Acquisition
                 ImuAngleZDeg = angleZ
             };
         }
+
+        // ---- 铅垂线会话(0B) ----
+        /// <summary>
+        /// 铅垂线方案：设备铅垂 ⇒ 天底点像素 = 主点 + fx·tan(δ_roll) / fy·tan(δ_pitch)，叠加像素噪声。
+        /// </summary>
+        public AcqFrame CaptureNadir()
+        {
+            double fx = 2200, fy = 2200, cx = 1224, cy = 1024;
+            return new AcqFrame
+            {
+                NadirUPx = cx + fx * Math.Tan(_s.SimDeltaRollDeg * D2R) + N(_s.SimNoisePx),
+                NadirVPx = cy + fy * Math.Tan(_s.SimDeltaPitchDeg * D2R) + N(_s.SimNoisePx),
+                ReprojRms = 0.05,
+                PointCount = 0
+            };
+        }
     }
 }

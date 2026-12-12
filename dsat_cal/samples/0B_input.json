@@ -1,42 +1,42 @@
 {
-  "DeviceId": "AT1",
-  "Samples": [
-    {
-      "ImuAngleXDeg": 0.0,
-      "ImuAngleYDeg": 0.0,
-      "PitchCamDeg": 0.0267,
-      "RollCamDeg": -0.0163
-    },
-    {
-      "ImuAngleXDeg": 0.0,
-      "ImuAngleYDeg": 0.0,
-      "PitchCamDeg": 0.0367,
-      "RollCamDeg": -0.0263
-    },
-    {
-      "ImuAngleXDeg": 0.0,
-      "ImuAngleYDeg": 0.0,
-      "PitchCamDeg": 0.0167,
-      "RollCamDeg": 0.0037
-    },
-    {
-      "ImuAngleXDeg": 0.0,
-      "ImuAngleYDeg": 0.0,
-      "PitchCamDeg": 0.0317,
-      "RollCamDeg": -0.0113
-    },
-    {
-      "ImuAngleXDeg": 0.0,
-      "ImuAngleYDeg": 0.0,
-      "PitchCamDeg": 0.0217,
-      "RollCamDeg": -0.0213
-    },
-    {
-      "ImuAngleXDeg": 0.0,
-      "ImuAngleYDeg": 0.0,
-      "PitchCamDeg": 0.0347,
-      "RollCamDeg": -0.0283
-    }
-  ],
-  "ToleranceDeg": 0.05
+    "DeviceId":  "AT1",
+    "Intrinsics":  {
+                       "Fx":  2200,
+                       "Fy":  2200,
+                       "Cx":  1224,
+                       "Cy":  1024,
+                       "K1":  -0.12,
+                       "K2":  0.03,
+                       "P1":  0,
+                       "P2":  0,
+                       "ImageWidth":  2448,
+                       "ImageHeight":  2048
+                   },
+    "Samples":  [
+                    {
+                        "NadirUPx":  1223.37,
+                        "NadirVPx":  1025.03
+                    },
+                    {
+                        "NadirUPx":  1222.99,
+                        "NadirVPx":  1025.41
+                    },
+                    {
+                        "NadirUPx":  1224.14,
+                        "NadirVPx":  1024.64
+                    },
+                    {
+                        "NadirUPx":  1223.57,
+                        "NadirVPx":  1025.22
+                    },
+                    {
+                        "NadirUPx":  1223.18,
+                        "NadirVPx":  1024.83
+                    },
+                    {
+                        "NadirUPx":  1222.91,
+                        "NadirVPx":  1025.33
+                    }
+                ],
+    "ToleranceDeg":  0.05
 }

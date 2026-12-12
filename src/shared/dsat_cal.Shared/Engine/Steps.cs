@@ -52,18 +52,30 @@ namespace dsat_cal.Shared.Engine
         }
 
         // ---------- Step 0B ----------
+        /// <summary>
+        /// 铅垂线方案(§4.2a)：tan(δ_roll)≈(u_nadir−cx)/fx，tan(δ_pitch)≈(v_nadir−cy)/fy。
+        /// δ 语义仍是安装角(相机光轴相对 IMU 重力基准的固定偏差)，下游 0C/0D/现场链消费不变。
+        /// </summary>
         public static Step0BOutput Run0B(Step0BInput inp)
         {
             var o = new Step0BOutput();
             if (inp.Samples == null || inp.Samples.Count == 0)
             {
-                o.Passed = false; o.Message = "无安装角样本。"; return o;
+                o.Passed = false; o.Message = "无铅垂线样本。"; return o;
             }
+            var k = inp.Intrinsics;
+            if (k == null || k.Fx <= 0 || k.Fy <= 0)
+            {
+                o.Passed = false; o.Message = "内参非法(Fx/Fy 必须为正)：δ 需由天底点像素与内参换算。"; return o;
+            }
+            const double R2D = 180.0 / Math.PI;
             var dp = new List<double>(); var dr = new List<double>();
+            var su = new List<double>(); var sv = new List<double>();
             foreach (var s in inp.Samples)
             {
-                dp.Add(s.PitchCamDeg - s.ImuAngleYDeg);
-                dr.Add(s.RollCamDeg - s.ImuAngleXDeg);
+                dp.Add(Math.Atan2(s.NadirVPx - k.Cy, k.Fy) * R2D);
+                dr.Add(Math.Atan2(s.NadirUPx - k.Cx, k.Fx) * R2D);
+                su.Add(s.NadirUPx); sv.Add(s.NadirVPx);
             }
             double mp = Mean(dp), mr = Mean(dr);
             double maxDev = 0;
@@ -76,8 +88,9 @@ namespace dsat_cal.Shared.Engine
             o.SampleCount = inp.Samples.Count;
             o.ToleranceDeg = inp.ToleranceDeg;
             o.Passed = maxDev <= inp.ToleranceDeg;
-            o.Message = string.Format("δ_pitch={0:F4}°, δ_roll={1:F4}°, 最大偏差={2:F4}° ({3})",
-                mp, mr, maxDev, o.Passed ? "合格" : "超阈 " + inp.ToleranceDeg.ToString("F3") + "°");
+            o.Message = string.Format(
+                "δ_pitch={0:F4}°, δ_roll={1:F4}°, 最大偏差={2:F4}° (σ_u={3:F2}, σ_v={4:F2} px, {5})",
+                mp, mr, maxDev, Std(su), Std(sv), o.Passed ? "合格" : "超阈 " + inp.ToleranceDeg.ToString("F3") + "°");
             return o;
         }
 
@@ -246,6 +259,13 @@ namespace dsat_cal.Shared.Engine
         private static double Mean(List<double> v)
         {
             if (v.Count == 0) return 0; double s = 0; foreach (var x in v) s += x; return s / v.Count;
+        }
+
+        private static double Std(List<double> v)
+        {
+            if (v.Count < 2) return 0;
+            double m = Mean(v), s = 0; foreach (var x in v) s += (x - m) * (x - m);
+            return Math.Sqrt(s / (v.Count - 1));
         }
     }
 }

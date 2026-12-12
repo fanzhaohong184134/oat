@@ -43,7 +43,6 @@ namespace dsat_cal.Shared.Engine.Models
         [DataMember] public double DeltaPitch;          // Step 0B 安装角 pitch(°)
         [DataMember] public double DeltaRoll;           // Step 0B 安装角 roll(°)
         [DataMember] public double MagneticDeclination; // 磁偏角 D(°)
-        [DataMember] public double HeightH;             // 相机到地面高度 H(mm)，现场测量后填入
         // 铅垂线方案：天底点像素（0B 铅垂线标定结果）；>0 时现场算法用天底点替代主点
         [DataMember] public double NadirU;
         [DataMember] public double NadirV;
@@ -99,20 +98,19 @@ namespace dsat_cal.Shared.Engine.Models
 
     // ===================== Step 0B 安装角 =====================
 
-    /// <summary>安装角单帧样本。优先用 PnP 给出的相机光轴倾角；</summary>
+    /// <summary>安装角单帧样本(铅垂线方案)：天底点像素，逐帧不平均。</summary>
     [DataContract]
     public sealed class MountingSample
     {
-        [DataMember] public double PitchCamDeg;   // 相机光轴 pitch(由 PnP, 相对世界铅垂)
-        [DataMember] public double RollCamDeg;    // 相机光轴 roll
-        [DataMember] public double ImuAngleYDeg;  // IMU pitch = AngleY
-        [DataMember] public double ImuAngleXDeg;  // IMU roll  = AngleX
+        [DataMember] public double NadirUPx;   // 天底点像素 u(铅垂线方案)
+        [DataMember] public double NadirVPx;   // 天底点像素 v
     }
 
     [DataContract]
     public sealed class Step0BInput
     {
         [DataMember] public string DeviceId;
+        [DataMember] public CameraIntrinsics Intrinsics;   // 内参(0A 产出)：δ 由天底点像素换算
         [DataMember] public List<MountingSample> Samples;
         [DataMember] public double ToleranceDeg = 0.05; // 各次偏差合格阈值
     }
@@ -184,7 +182,8 @@ namespace dsat_cal.Shared.Engine.Models
         [DataMember] public string CameraSerial;    // 相机序列号
         [DataMember] public string LensModel;       // 镜头型号
         [DataMember] public string BoardId;         // 靶标板编号
-        [DataMember] public double HeightH_mm;      // H 实测值(mm，相机到板面高度)
+        [DataMember] public double CrosshairSpacingMm;  // 角标横向/纵向十字点距(mm，出厂高精度定制，无需现场实测)
+        [DataMember] public double CrossArmMm;          // 十字长宽(mm，出厂高精度定制)
         [DataMember] public double TemperatureC;    // 环境温度(°C)
         [DataMember] public double HumidityPct;     // 环境湿度(%)
         [DataMember] public string Operator;        // 操作员

@@ -244,12 +244,12 @@ namespace dsat_cal.UI.Wizards
 
             // 步骤2：采集帧数录入(交互前提)
             AddStep("采集参数",
-                "设备将铅垂悬挂、镜头朝下对准靶标板。录入静止采集帧数(默认 20，逐帧保留以评估离散度)。",
+                "设备铅垂悬挂、镜头朝下，铅垂线成像于天底点。录入铅垂线采集帧数(默认 20，逐帧保留以评估离散度)。",
                 () =>
                 {
                     var pnl = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Padding = new Padding(12) };
                     var nud = MakeNumeric(_settings().MountingFrames, 5, 200, 0);
-                    pnl.Controls.Add(new Label { Text = "静止采集帧数", AutoSize = true }, 0, 0);
+                    pnl.Controls.Add(new Label { Text = "铅垂线采集帧数", AutoSize = true }, 0, 0);
                     pnl.Controls.Add(nud, 1, 0);
                     pnl.Controls.Add(new Label { Text = "稳态判据: |√ΣAcc²−1g|<0.005 g 且 |Gyro|<0.3°/s（采集前请静置）", AutoSize = true, ForeColor = Color.DimGray }, 0, 1);
                     pnl.SetColumnSpan(pnl.GetControlFromPosition(0, 1), 2);
@@ -263,8 +263,8 @@ namespace dsat_cal.UI.Wizards
                 });
 
             // 步骤3：执行采集+解算
-            AddStep("静止采集与解算",
-                "点击『开始采集』。采集期间保持设备静止——任何晃动都会直接变成 δ 抖动。",
+            AddStep("铅垂线采集与解算",
+                "点击『开始采集』。设备保持铅垂静止——任何晃动都会直接变成 δ 抖动。",
                 () =>
                 {
                     var pnl = new Panel { Dock = DockStyle.Fill };
@@ -275,7 +275,7 @@ namespace dsat_cal.UI.Wizards
                         try
                         {
                             bGo.Enabled = false;
-                            txt.Text = "采集中，请保持静止 ...";
+                            txt.Text = "采集中，请保持铅垂静止 ...";
                             var s = _settings();
                             var th = Thresholds();   // §6.2：0B 阈值同源
                             // 场景由主界面工厂构造(含依赖检查与内参加载)；模拟源 SimulatedBench 同时实现 IRotaryStage
@@ -585,7 +585,7 @@ namespace dsat_cal.UI.Wizards
             var th0d = Thresholds();   // §6.2：说明文案按生效阈值生成，符号统一 ≤
             AddStep("执行综合验证",
                 "点击『执行 0D』。放行判据全过才 PASS：σ_rot≤" + th0d.SigmaRotLimit_mm.ToString("F2")
-                + " (mm)；预测误差为参考项不入放行。",
+                + " (mm) 且 外部真值绝对偏差≤" + th0d.AbsDevLimit_mm.ToString("F2") + " mm(外部真值必选，缺失不放行)；预测误差为参考项不入放行。",
                 () =>
                 {
                     var pnl = new Panel { Dock = DockStyle.Fill };

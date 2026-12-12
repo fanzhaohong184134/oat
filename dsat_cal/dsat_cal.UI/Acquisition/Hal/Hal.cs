@@ -13,6 +13,7 @@ namespace dsat_cal.UI.Acquisition
         public double PitchCamDeg;        // 相机光轴 pitch(PnP)
         public double RollCamDeg;         // 相机光轴 roll(PnP)
         public double UCorrPx, VCorrPx;   // 畸变校正后靶心像素
+        public double NadirUPx, NadirVPx; // 天底点像素(铅垂线方案 0B 用；PnP 帧由姿态换算填充)
         public double ReprojRms;           // PnP 重投影 RMS(px)，丢帧判据用
         public int PointCount;             // PnP 参与解算的角点数
         public double ImuAngleXDeg;       // IMU roll
@@ -34,5 +35,8 @@ namespace dsat_cal.UI.Acquisition
     public interface ISceneCapture
     {
         AcqFrame Capture(double nominalAzimuthDeg);
+
+        /// <summary>铅垂线会话采集：设备铅垂、天底点成像，返回天底点像素(0B 铅垂线方案)。</summary>
+        AcqFrame CaptureNadir();
     }
 }

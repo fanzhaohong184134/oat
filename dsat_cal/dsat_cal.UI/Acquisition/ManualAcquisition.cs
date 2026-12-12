@@ -54,7 +54,8 @@ namespace dsat_cal.UI.Acquisition
                 CameraSerial = s.MetaCameraSerial,
                 LensModel = s.MetaLensModel,
                 BoardId = s.MetaBoardId,
-                HeightH_mm = s.MetaHeightH_mm,
+                CrosshairSpacingMm = s.MetaCrosshairSpacingMm,
+                CrossArmMm = s.MetaCrossArmMm,
                 TemperatureC = s.MetaTemperatureC,
                 HumidityPct = s.MetaHumidityPct,
                 Operator = s.MetaOperator
@@ -95,20 +96,16 @@ namespace dsat_cal.UI.Acquisition
             _log(string.Format("  本站 {0:F0}° 采 {1} 帧；累计站数 {2}", nominalAz, n, StationCount));
         }
 
-        /// <summary>采集当前静止(追加 0B 帧)。</summary>
+        /// <summary>采集当前铅垂会话(0B)：设备铅垂悬挂，铅垂线成像于天底点，逐帧追加。</summary>
         public void CaptureMounting(int frames)
         {
             for (int i = 0; i < frames; i++)
             {
-                var f = FrameQuality.CaptureWithRetry(() => _scene.Capture(0), _s, _s.MaxReframes, _log, "0B");
-                B.Samples.Add(new MountingSample
-                {
-                    PitchCamDeg = f.PitchCamDeg, RollCamDeg = f.RollCamDeg,
-                    ImuAngleYDeg = f.ImuAngleYDeg, ImuAngleXDeg = f.ImuAngleXDeg
-                });
+                var f = FrameQuality.CaptureNadirWithRetry(() => _scene.CaptureNadir(), _s, _s.MaxReframes, _log, "0B");
+                B.Samples.Add(new MountingSample { NadirUPx = f.NadirUPx, NadirVPx = f.NadirVPx });
                 MountingFrameCount++;
             }
-            _log(string.Format("  0B 静止追加 {0} 帧；累计 {1}", frames, MountingFrameCount));
+            _log(string.Format("  0B 铅垂会话追加 {0} 帧；累计 {1}", frames, MountingFrameCount));
         }
 
         public void SaveRotation(string outDir, out string p0c, out string p0d)
