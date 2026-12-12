@@ -19,7 +19,6 @@ namespace dsat_cal.UI
         private readonly NumericUpDown _framesPerAz = new NumericUpDown();
         private readonly NumericUpDown _settleSec = new NumericUpDown();
         private readonly ComboBox _dataSource = new ComboBox();
-        private readonly TextBox _stagePort = new TextBox();
         private readonly TextBox _cameraIp = new TextBox();
         private readonly TextBox _imuName = new TextBox();
         // 台基准量(真实数据源使用，T1)
@@ -36,7 +35,8 @@ namespace dsat_cal.UI
         private readonly TextBox _metaCamera = new TextBox();
         private readonly TextBox _metaLens = new TextBox();
         private readonly TextBox _metaBoard = new TextBox();
-        private readonly NumericUpDown _metaH = new NumericUpDown();
+        private readonly NumericUpDown _metaCross = new NumericUpDown();
+        private readonly NumericUpDown _metaCrossArm = new NumericUpDown();
         private readonly NumericUpDown _metaTemp = new NumericUpDown();
         private readonly NumericUpDown _metaHum = new NumericUpDown();
         private readonly TextBox _metaOperator = new TextBox();
@@ -253,16 +253,15 @@ namespace dsat_cal.UI
             const int x = 6, w = 500;
             int y = 8;
 
-            // G1 设备与路径
-            var g1 = new GroupBox { Text = "设备与路径", Left = x, Top = y, Width = w, Height = 138 };
+            // G1 设备与路径（配置文件 calibration_config.json 为最终产出：由设备根目录自动派生，
+            // 右侧 0A→0D 全部通过后由引擎写入，不在输入区手工指定）
+            var g1 = new GroupBox { Text = "设备与路径", Left = x, Top = y, Width = w, Height = 104 };
             int yy = 22;
             AddLabeled(g1, "设备编号", _deviceId, 12, ref yy, "AT1");
             AddLabeled(g1, "设备根目录", _deviceRoot, 12, ref yy, "");
             AddBrowseFolder(g1, _deviceRoot);
             AddLabeled(g1, "校准引擎", _enginePath, 12, ref yy, "");
             AddBrowseFile(g1, _enginePath, "可执行程序|*.exe");
-            AddLabeled(g1, "配置文件", _configPath, 12, ref yy, "");
-            AddBrowseFile(g1, _configPath, "JSON|*.json");
             _leftPanel.Controls.Add(g1);
             y += g1.Height + 4;
 
@@ -272,8 +271,6 @@ namespace dsat_cal.UI
             _dataSource.DropDownStyle = ComboBoxStyle.DropDownList;
             _dataSource.Items.AddRange(new object[] { "模拟(无硬件)", "真实(硬件驱动)" });
             _dataSource.SelectedIndex = 0;
-            LayoutTextField(g2, "旋转台串口", _stagePort, 232, 20, 80);
-            _stagePort.Text = "COM3";
             LayoutTextField(g2, "相机IP", _cameraIp, 12, 48, 110);
             _cameraIp.Text = "192.168.0.38";
             LayoutTextField(g2, "IMU名称", _imuName, 232, 48, 100);
@@ -337,14 +334,16 @@ namespace dsat_cal.UI
             y += g5.Height + 4;
 
             // G6 采集元数据
-            var g6 = new GroupBox { Text = "采集元数据(固化进 0D 输入，留痕不参与解算)", Left = x, Top = y, Width = w, Height = 96 };
+            var g6 = new GroupBox { Text = "采集元数据(固化进 0D 输入，留痕不参与解算)", Left = x, Top = y, Width = w, Height = 122 };
             // 标签宽度按实际字体测量后紧贴输入框，杜绝右侧输入框压住标题尾部
             LayoutTextField(g6, "相机序列号", _metaCamera, 12, 18, 140);
             LayoutTextField(g6, "镜头型号", _metaLens, 250, 18, 150);
             LayoutTextField(g6, "板编号", _metaBoard, 12, 46, 140);
             LayoutTextField(g6, "操作员", _metaOperator, 250, 46, 150);
-            LayoutTextField(g6, "H实测mm", _metaH, 12, 72, 66);
-            _metaH.Minimum = 0; _metaH.Maximum = 10000; _metaH.DecimalPlaces = 1; _metaH.Value = 0;
+            LayoutTextField(g6, "角标点距mm", _metaCross, 12, 72, 66);
+            _metaCross.Minimum = 0; _metaCross.Maximum = 1000; _metaCross.DecimalPlaces = 3; _metaCross.Value = 40m;
+            LayoutTextField(g6, "十字长宽mm", _metaCrossArm, 12, 98, 66);
+            _metaCrossArm.Minimum = 0; _metaCrossArm.Maximum = 100; _metaCrossArm.DecimalPlaces = 1; _metaCrossArm.Value = 6m;
             LayoutTextField(g6, "温度°C", _metaTemp, 180, 72, 66);
             _metaTemp.Minimum = -50; _metaTemp.Maximum = 60; _metaTemp.DecimalPlaces = 1;
             LayoutTextField(g6, "湿度%", _metaHum, 348, 72, 66);
@@ -489,14 +488,14 @@ namespace dsat_cal.UI
             }
             else if (i == 1)
             {
-                var bMount = new Button { Text = "采集 0B(静止)", Left = 16, Top = 24, Width = 130, Height = 28 };
+                var bMount = new Button { Text = "采集 0B(铅垂线)", Left = 16, Top = 24, Width = 130, Height = 28 };
                 bMount.Click += (s, e) => RunAcquireMounting();
-                var bMan = new Button { Text = "追加0B(静止)", Left = 156, Top = 24, Width = 110, Height = 28 };
+                var bMan = new Button { Text = "追加0B(铅垂线)", Left = 156, Top = 24, Width = 110, Height = 28 };
                 bMan.Click += (s, e) => ManualMounting();
                 var bGen = new Button { Text = "生成0B", Left = 276, Top = 24, Width = 90, Height = 28 };
                 bGen.Click += (s, e) => ManualSaveMounting();
                 var tip = new Label { Left = 16, Top = 66, Width = 590, Height = 70,
-                    Text = "旋转台静止多帧采集(自动)，或无旋转台时人工固定位置逐次追加(手动)。\r\n生成 0B 输入 JSON 后点下方『执行 0B』解算安装角并写入 config。" };
+                    Text = "铅垂线会话(0B)：设备铅垂悬挂、铅垂线成像于天底点，逐帧采集天底点像素。\r\n生成 0B 输入 JSON 后点下方『执行 0B』解算安装角(δ 由天底点像素换算)并写入 config。" };
                 tip.ForeColor = Color.DimGray;
                 acq.Controls.Add(bMount); acq.Controls.Add(bMan); acq.Controls.Add(bGen); acq.Controls.Add(tip);
             }
@@ -506,7 +505,7 @@ namespace dsat_cal.UI
                 bRot.Click += (s, e) => RunAcquireRotation();
                 var lbAz = new Label { Left = 176, Top = 28, Width = 70, Text = "名义方位°" };
                 _manualAz.Left = 250; _manualAz.Top = 24; _manualAz.Width = 60;
-                _manualAz.Minimum = 0; _manualAz.Maximum = 360; _manualAz.Value = 0;
+                _manualAz.Minimum = 0; _manualAz.Maximum = 360; _manualAz.Value = 0; _manualAz.Increment = 45;
                 var bStation = new Button { Text = "采集本站", Left = 318, Top = 24, Width = 90, Height = 28 };
                 bStation.Click += (s, e) => ManualStation();
                 var bGen = new Button { Text = "生成0C/0D", Left = 416, Top = 24, Width = 100, Height = 28 };
@@ -514,7 +513,7 @@ namespace dsat_cal.UI
                 var bReset = new Button { Text = "重置会话", Left = 526, Top = 24, Width = 90, Height = 28 };
                 bReset.Click += (s, e) => ManualReset();
                 var tip = new Label { Left = 16, Top = 66, Width = 590, Height = 70,
-                    Text = "自动：旋转台按左栏 G3 网格 step-and-stare；手动：人工转/挪到各位置，改『名义方位』逐站采集。\r\n生成 0C 输入 JSON 后点下方『执行 0C』解算航向偏置并写入 config。" };
+                    Text = "自动：旋转台按左栏 G3 网格 step-and-stare；手动：无法电动转台时人工转/挪到各位置，改『名义方位』逐站采集(大致 8 个方向：0/45/90/135/180/225/270/315°，每次转多少度无法精确确定，各方向都转一下即可)。\r\n生成 0C 输入 JSON 后点下方『执行 0C』解算航向偏置并写入 config。" };
                 tip.ForeColor = Color.DimGray;
                 acq.Controls.Add(bRot); acq.Controls.Add(lbAz); acq.Controls.Add(_manualAz);
                 acq.Controls.Add(bStation); acq.Controls.Add(bGen); acq.Controls.Add(bReset); acq.Controls.Add(tip);
@@ -524,7 +523,7 @@ namespace dsat_cal.UI
                 var bOpen = new Button { Text = "打开最新报告", Left = 16, Top = 24, Width = 130, Height = 28 };
                 bOpen.Click += (s, e) => OpenLatestReport();
                 var tip = new Label { Left = 16, Top = 66, Width = 590, Height = 70,
-                    Text = "0D 无独立采集：复用 0C 同批多方位数据做综合验证。\r\n确认 0A/0B/0C 已写入 config 后，选择 0D 输入 JSON 执行，生成放行结果与出厂报告。" };
+                    Text = "0D 无独立采集：复用 0C 同批多方位数据做综合验证(σ_rot 旋转一致性 + 外部真值绝对偏差，外部真值必选)。\r\n确认 0A/0B/0C 已写入 config 后，选择 0D 输入 JSON 执行，生成放行结果与出厂报告。" };
                 tip.ForeColor = Color.DimGray;
                 acq.Controls.Add(bOpen); acq.Controls.Add(tip);
             }
@@ -883,7 +882,8 @@ namespace dsat_cal.UI
                 MetaCameraSerial = _metaCamera.Text,
                 MetaLensModel = _metaLens.Text,
                 MetaBoardId = _metaBoard.Text,
-                MetaHeightH_mm = (double)_metaH.Value,
+                MetaCrosshairSpacingMm = (double)_metaCross.Value,
+                MetaCrossArmMm = (double)_metaCrossArm.Value,
                 MetaTemperatureC = (double)_metaTemp.Value,
                 MetaHumidityPct = (double)_metaHum.Value,
                 MetaOperator = _metaOperator.Text
@@ -931,12 +931,9 @@ namespace dsat_cal.UI
 
         private Acquisition.IRotaryStage MakeStage(Acquisition.AcquisitionSettings s, Acquisition.ISceneCapture scene)
         {
-            if (_dataSource.SelectedIndex == 1)
-            {
-                Log("旋转台串口 " + _stagePort.Text + "(可用实现)。", Color.DimGray);
-                return new Acquisition.Real.RealRotaryStage(_stagePort.Text);
-            }
-            return (Acquisition.IRotaryStage)scene; // 模拟台同时实现两接口
+            if (s.SimulationMode) return (Acquisition.IRotaryStage)scene; // 模拟台同时实现两接口(演练)
+            // 真实源无电动旋转台(现场只能手动转)，stage=null：多方位采集用手动挪位采样。
+            return null;
         }
 
         private void MakeBench(Acquisition.AcquisitionSettings s, out Acquisition.IRotaryStage stage, out Acquisition.ISceneCapture scene)
@@ -1075,24 +1072,14 @@ namespace dsat_cal.UI
         private void RunSelfTest()
         {
             Log("▶ 连接自检 ...", Color.Black);
-            bool real = _dataSource.SelectedIndex == 1;
 
             // 1) 内参
             var k = Acquisition.ConfigLoader.LoadIntrinsics(_configPath.Text);
             if (k != null) Log(string.Format("✔ 内参已加载 (fx={0:F1}, cx={1:F1})", k.Fx, k.Cx), Color.Green);
             else Log("✖ 未找到内参(calibration_config.json)，请先完成 Step 0A。", Color.DarkOrange);
 
-            // 2) 旋转台
-            if (real)
-            {
-                try
-                {
-                    using (var st = new Acquisition.Real.RealRotaryStage(_stagePort.Text))
-                        Log("✔ 旋转台串口 " + _stagePort.Text + " 打开成功，STAT=" + st.IsSettled(), Color.Green);
-                }
-                catch (Exception ex) { Log("✖ 旋转台 " + _stagePort.Text + "：" + ex.Message, Color.Firebrick); }
-            }
-            else Log("· 数据源=模拟：旋转台/相机/IMU 均为模拟。", Color.DimGray);
+            // 2) 旋转台：无电动旋转台，跳过(多方位采集用手动挪位采样)
+            Log("· 无电动旋转台：多方位采集请用手动挪位采样(各方向都转一下)。", Color.DimGray);
 
             // 3) 场景采集一帧(相机+PnP+IMU)
             try

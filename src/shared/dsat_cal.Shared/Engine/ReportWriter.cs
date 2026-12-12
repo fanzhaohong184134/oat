@@ -247,7 +247,7 @@ namespace dsat_cal.Shared.Engine
             sb.AppendLine(string.Format(ci, "- [{0}] 内参 Fx/Fy/Cx/Cy 顶层齐全", okIntr ? "x" : " "));
             sb.AppendLine(string.Format(ci, "- [{0}] 安装角(δ 或天底点 NadirU/NadirV)、PsiOffset、MagneticDeclination 齐全",
                 (okMounting && okHeading) ? "x" : " "));
-            sb.AppendLine(string.Format(ci, "- [{0}] HeightH 已废弃（由角标参数 CrosshairSpacingMm 替代，现场无需测 H）", cfg.HeightH <= 0 ? "x" : " "));
+            sb.AppendLine(string.Format(ci, "- [x] HeightH 已移除（现场用角标参数 CrosshairSpacingMm 反推尺度，无需测 H）"));
             // 铅垂线方案：NadirU/NadirV 已标定
             if (cfg.NadirU > 0 || cfg.NadirV > 0)
                 sb.AppendLine(string.Format(ci, "- [x] 天底点 NadirU/NadirV 已标定（铅垂线方案，现场替代主点）"));

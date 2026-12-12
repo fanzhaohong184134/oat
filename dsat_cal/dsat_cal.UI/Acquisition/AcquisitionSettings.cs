@@ -31,6 +31,8 @@ namespace dsat_cal.UI.Acquisition
         public double BoardSquareMm = 20.0;  // 方格边长(mm)，即 marker 中心间距
         public double BoardMarkerMm = 15.0;  // marker 黑色方块边长(mm)
         public int IntrinsicsImageCount = 15;// 0A 采集图像数(不同角度/距离)
+        public int IntrinsicsImageW = 2448;  // 图像宽(铅垂线帧越界判据用)
+        public int IntrinsicsImageH = 2048;   // 图像高
 
         // ---- 真实硬件连接参数 ----
         public string CameraIp = "192.168.0.38";   // WiFi 相机 IP
@@ -45,7 +47,8 @@ namespace dsat_cal.UI.Acquisition
         public string MetaCameraSerial = "";   // 相机序列号
         public string MetaLensModel = "";      // 镜头型号
         public string MetaBoardId = "";        // 靶标板编号
-        public double MetaHeightH_mm = 0;      // H 实测值(mm)
+        public double MetaCrosshairSpacingMm = 40.0; // 角标横向/纵向十字点距(mm，出厂高精度定制)
+        public double MetaCrossArmMm = 6.0;          // 十字长宽(mm，出厂高精度定制)
         public double MetaTemperatureC = 0;    // 环境温度(°C)
         public double MetaHumidityPct = 0;     // 环境湿度(%)
         public string MetaOperator = "";       // 操作员

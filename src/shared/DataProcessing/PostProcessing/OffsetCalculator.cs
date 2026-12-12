@@ -71,10 +71,12 @@ namespace dsat.DataProcessing.PostProcessing
             // 铅垂线方案：用天底点替代主点
             double cx = Safe(config.NadirU) > 0 ? Safe(config.NadirU) : Safe(config.Cx);
             double cy = Safe(config.NadirV) > 0 ? Safe(config.NadirV) : Safe(config.Cy);
-            double H = Safe(config.HeightH);
             double inputU = Safe(u);
             double inputV = Safe(v);
 
+            // H 已从配置移除：此 legacy 重载暂用默认高度兜底（倾角修正量级小）；
+            // 正式链路走带 scaleMmPerPixel 的重载（现场由角标像素间距反推尺度）。
+            double H = DefaultHeightMm;
             double dx = (inputU - cx) / fx * H;
             double dy = (inputV - cy) / fy * H;
 
@@ -106,8 +108,8 @@ namespace dsat.DataProcessing.PostProcessing
             double dx = (inputU - cx) * scaleMmPerPixel;
             double dy = (inputV - cy) * scaleMmPerPixel;
 
-            // 倾角修正：用 H 近似（倾角修正量级小，H 误差影响有限）；H 未设置时用默认值
-            double H = Safe(config.HeightH) > 0 ? Safe(config.HeightH) : DefaultHeightMm;
+            // 倾角修正：H 已从配置移除，用默认值近似（倾角修正量级小，误差影响有限）
+            double H = DefaultHeightMm;
             ApplyTiltAndRotation(frame, config, H, ref dx, ref dy, out deltaE, out deltaN);
         }
 

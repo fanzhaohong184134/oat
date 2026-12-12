@@ -163,7 +163,7 @@ namespace dsat.CalibrationPanels
                 string.Format(CultureInfo.InvariantCulture, "安装角 δ_pitch={0:F4}°  δ_roll={1:F4}°\r\n", imp.DeltaPitch, imp.DeltaRoll) +
                 string.Format(CultureInfo.InvariantCulture, "航向 ψ_offset={0:F4}°  (板真方位 α={1:F2}°)\r\n", imp.PsiOffset, imp.AlphaBoard) +
                 string.Format(CultureInfo.InvariantCulture, "磁偏角 D={0:F4}°\r\n", imp.MagneticDeclination) +
-                string.Format(CultureInfo.InvariantCulture, "高度 H={0:F1} mm  (现场由定制角标反推，无需录入)\r\n", imp.HeightH) +
+                string.Format(CultureInfo.InvariantCulture, "角标间距={0:F1} mm  (现场反推尺度，无需录入 H)\r\n", imp.CrosshairSpacingMm) +
                 string.Format(CultureInfo.InvariantCulture, "0D 验证: {0}\r\n", imp.Verified
                     ? "✓ 已通过 (" + (string.IsNullOrEmpty(imp.VerifiedAtUtc) ? "?" : imp.VerifiedAtUtc) + ")"
                     : "✗ 未通过/未执行") +
@@ -197,7 +197,7 @@ namespace dsat.CalibrationPanels
             sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "{0} 安装角 δ  pitch={1:F4}° roll={2:F4}°", Mark(okDelta), cfg.DeltaPitch, cfg.DeltaRoll));
             sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "{0} 航向 ψ_offset={1:F4}°{2}", Mark(okPsi, true), cfg.PsiOffset, okPsi ? "" : "  (为0，如未做0C可现场校核)"));
             sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "{0} 磁偏角 D={1:F4}°{2}", Mark(okDdecl, true), dv, okDdecl ? "" : "  (为0，请确认测站磁偏角)"));
-            sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "{0} 高度 H={1:F1} mm  (现场由定制角标反推，无需录入)", Mark(true), cfg.HeightH));
+            sb.AppendLine(string.Format(CultureInfo.InvariantCulture, "{0} 角标间距={1:F1} mm  (现场反推尺度，无需 H)", Mark(true), cfg.CrosshairSpacingMm));
             sb.AppendLine("──────────────────────────");
 
             bool complete = okK;
