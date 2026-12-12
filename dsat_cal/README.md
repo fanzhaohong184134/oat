@@ -45,7 +45,7 @@ dsat_cal.Engine.exe --step 0D --input samples\0D_input.json --output out.json --
 | 0A | 相机内参 | 重投影 RMS < 0.5 px |
 | 0B | 安装角 δ_pitch/δ_roll | 各次偏差 ≤ 0.05° |
 | 0C | 航向 ψ_offset（≥8 方位） | 残差 < 0.1° |
-| 0D | 综合验证（PnP 闭合 + 旋转不变性） | σ_rot<0.3mm 且 闭合<0.5mm |
+| 0D | 综合验证（旋转一致性 + 外部真值） | σ_rot<0.3mm 且 外部真值绝对偏差≤0.3mm（必选） |
 
 ## 采集编排（旋转采集只 0C/0D 需要，且共用一次采集）
 
@@ -58,7 +58,7 @@ dsat_cal.Engine.exe --step 0D --input samples\0D_input.json --output out.json --
 
 ## 数据源切换与真实驱动骨架
 
-界面「采集编排」有**数据源下拉（模拟 / 真实）**与旋转台串口输入：
+界面「数据源与硬件」有**数据源下拉（模拟 / 真实）**（无电动旋转台，界面无旋转台串口配置；多方位采集用手动挪位采样）：
 
 - **模拟**：无硬件，按已知真值合成，端到端可跑通。
 - **真实**：使用 `Acquisition/Real` 下的驱动：
