@@ -74,7 +74,6 @@
     <Compile Include="Wizards\StepWizards.cs" />
     <Compile Include="Wizards\SupplementForm.cs" />
     <Compile Include="Wizards\ThresholdsForm.cs" />
-    <Compile Include="Wizards\PlumbLineWizard.cs" />
     <Compile Include="Wizards\GroundPlaneNadirWizard.cs" />
   </ItemGroup>
   <ItemGroup>

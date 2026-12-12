@@ -41,14 +41,14 @@ namespace dsat_adj
         private readonly NumericUpDown _alphaBoard = new NumericUpDown();
         private readonly NumericUpDown _declination = new NumericUpDown();
         private readonly ComboBox _dataSource = new ComboBox();
-        private readonly TextBox _stagePort = new TextBox();
         private readonly TextBox _cameraIp = new TextBox();
         private readonly TextBox _imuName = new TextBox();
         // 采集元数据(固化进 0D 输入)
         private readonly TextBox _metaCamera = new TextBox();
         private readonly TextBox _metaLens = new TextBox();
         private readonly TextBox _metaBoard = new TextBox();
-        private readonly NumericUpDown _metaH = new NumericUpDown();
+        private readonly NumericUpDown _metaCross = new NumericUpDown();
+        private readonly NumericUpDown _metaCrossArm = new NumericUpDown();
         private readonly NumericUpDown _metaTemp = new NumericUpDown();
         private readonly NumericUpDown _metaHum = new NumericUpDown();
         private readonly TextBox _metaOperator = new TextBox();
@@ -161,7 +161,7 @@ namespace dsat_adj
             AddNumericDec(grpAcq, "α板方位°", _alphaBoard, 30, 0, 360, 12, 56, 2);
             AddNumericDec(grpAcq, "磁偏角D°", _declination, -6.5m, -30m, 30m, 172, 56, 3);
 
-            var bMount = CreateButton("采集 0B(静止)", 120, false);
+            var bMount = CreateButton("采集 0B(铅垂线)", 120, false);
             bMount.Location = new Point(612, 18);
             bMount.Height = 28;
             bMount.Click += (s, e) => RunAcquireMounting();
@@ -178,9 +178,6 @@ namespace dsat_adj
             _dataSource.DropDownStyle = ComboBoxStyle.DropDownList;
             _dataSource.Items.AddRange(new object[] { "模拟(无硬件)", "真实(硬件驱动)" });
             _dataSource.SelectedIndex = 0;
-
-            var lbPort = new Label { Left = 506, Top = 60, Width = 84, Text = "旋转台串口" };
-            _stagePort.Left = 592; _stagePort.Top = 57; _stagePort.Width = 70; _stagePort.Text = "COM3";
 
             var atip = new Label
             {
@@ -207,7 +204,6 @@ namespace dsat_adj
             _imuName.BorderStyle = BorderStyle.FixedSingle; _imuName.BackColor = ThemeInputBack; _imuName.ForeColor = ThemeText;
 
             grpAcq.Controls.Add(lbSrc); grpAcq.Controls.Add(_dataSource);
-            grpAcq.Controls.Add(lbPort); grpAcq.Controls.Add(_stagePort);
             grpAcq.Controls.Add(atip); grpAcq.Controls.Add(bSelfTest);
             grpAcq.Controls.Add(lbIp); grpAcq.Controls.Add(_cameraIp);
             grpAcq.Controls.Add(lbImu); grpAcq.Controls.Add(_imuName);
@@ -229,7 +225,7 @@ namespace dsat_adj
             bStation.Location = new Point(156, 19); bStation.Height = 28;
             bStation.Click += (s, e) => ManualStation();
 
-            var bManMount = CreateButton("追加0B(静止)", 110, false);
+            var bManMount = CreateButton("追加0B(铅垂线)", 110, false);
             bManMount.Location = new Point(292, 19); bManMount.Height = 28;
             bManMount.Click += (s, e) => ManualMounting();
 
@@ -301,7 +297,7 @@ namespace dsat_adj
             var grpMeta = CreateGroupBox("采集元数据(固化进 0D 输入，留痕不参与解算)");
             grpMeta.Location = new Point(4, y);
             grpMeta.Width = 940;
-            grpMeta.Height = 78;
+            grpMeta.Height = 102;
             scroll.Controls.Add(grpMeta);
 
             var lbCam = new Label { Left = 12, Top = 18, Width = 70, Text = "相机序列号", ForeColor = ThemeText };
@@ -316,7 +312,8 @@ namespace dsat_adj
             var lbOper = new Label { Left = 598, Top = 18, Width = 56, Text = "操作员", ForeColor = ThemeText };
             _metaOperator.Left = 656; _metaOperator.Top = 15; _metaOperator.Width = 130;
             _metaOperator.BorderStyle = BorderStyle.FixedSingle; _metaOperator.BackColor = ThemeInputBack; _metaOperator.ForeColor = ThemeText;
-            AddNumericDec(grpMeta, "H实测mm", _metaH, 0m, 0m, 10000m, 12, 48, 1);
+            AddNumericDec(grpMeta, "角标点距mm", _metaCross, 40m, 0m, 1000m, 12, 48, 3);
+            AddNumericDec(grpMeta, "十字长宽mm", _metaCrossArm, 6m, 0m, 100m, 12, 74, 1);
             AddNumericDec(grpMeta, "温度°C", _metaTemp, 25m, -50m, 60m, 190, 48, 1);
             AddNumericDec(grpMeta, "湿度%", _metaHum, 50m, 0m, 100m, 330, 48, 1);
 
@@ -487,7 +484,8 @@ namespace dsat_adj
                 MetaCameraSerial = _metaCamera.Text,
                 MetaLensModel = _metaLens.Text,
                 MetaBoardId = _metaBoard.Text,
-                MetaHeightH_mm = (double)_metaH.Value,
+                MetaCrosshairSpacingMm = (double)_metaCross.Value,
+                MetaCrossArmMm = (double)_metaCrossArm.Value,
                 MetaTemperatureC = (double)_metaTemp.Value,
                 MetaHumidityPct = (double)_metaHum.Value,
                 MetaOperator = _metaOperator.Text
@@ -552,12 +550,9 @@ namespace dsat_adj
 
         private IRotaryStage MakeStage(AcquisitionSettings s, ISceneCapture scene)
         {
-            if (_dataSource.SelectedIndex == 1)
-            {
-                Log("旋转台串口 " + _stagePort.Text + "(可用实现)。", Color.DimGray);
-                return new dsat_cal.UI.Acquisition.Real.RealRotaryStage(_stagePort.Text);
-            }
-            return (IRotaryStage)scene;
+            if (s.SimulationMode) return (IRotaryStage)scene; // 模拟台同时实现两接口(演练)
+            // 真实源无电动旋转台(现场只能手动转)，stage=null：多方位采集用手动挪位采样。
+            return null;
         }
 
         // ── 四步执行 ──
@@ -723,7 +718,7 @@ namespace dsat_adj
                 var s = BuildSettings();
                 MakeBench(s, out stage, out scene);
                 var orch = new AcquisitionOrchestrator(stage, scene, m => Log(m, Color.Black));
-                Log("▶ 采集 0B(静止多帧) ...", Color.Black);
+                Log("▶ 采集 0B(铅垂线会话) ...", Color.Black);
                 string path = orch.AcquireMounting(s, AcqDir(), LoadThresholdsSafe());
                 SetStatus("0B 采集完成", Color.Green);
                 Log("✔ 0B 输入已生成：" + path + "  → 点『Step 0B』选它执行", Color.Green);
@@ -861,7 +856,7 @@ namespace dsat_adj
             if (_manual == null || _manual.MountingFrameCount == 0)
             {
                 SetStatus("尚无 0B 帧", Color.DarkOrange);
-                Log("请先『追加0B(静止)』。", Color.DarkOrange);
+                Log("请先『追加0B(铅垂线)』。", Color.DarkOrange);
                 return;
             }
             string p = _manual.SaveMounting(AcqDir());
@@ -947,22 +942,13 @@ namespace dsat_adj
         private void RunSelfTest()
         {
             Log("▶ 连接自检 ...", Color.Black);
-            bool real = _dataSource.SelectedIndex == 1;
 
             var k = ConfigLoader.LoadIntrinsics(_configPath.Text);
             if (k != null) Log(string.Format("✔ 内参已加载 (fx={0:F1}, cx={1:F1})", k.Fx, k.Cx), Color.Green);
             else Log("✖ 未找到内参(calibration_config.json)，请先完成 Step 0A。", Color.DarkOrange);
 
-            if (real)
-            {
-                try
-                {
-                    using (var st = new dsat_cal.UI.Acquisition.Real.RealRotaryStage(_stagePort.Text))
-                        Log("✔ 旋转台串口 " + _stagePort.Text + " 打开成功，STAT=" + st.IsSettled(), Color.Green);
-                }
-                catch (Exception ex) { Log("✖ 旋转台 " + _stagePort.Text + "：" + ex.Message, Color.Firebrick); }
-            }
-            else Log("· 数据源=模拟：旋转台/相机/IMU 均为模拟。", Color.DimGray);
+            // 旋转台：无电动旋转台，跳过(多方位采集用手动挪位采样)
+            Log("· 无电动旋转台：多方位采集请用手动挪位采样(各方向都转一下)。", Color.DimGray);
 
             ISceneCapture selftestScene = null;
             try
