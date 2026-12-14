@@ -31,11 +31,13 @@ namespace dsat
         {
             // ── 实例化所有控件 ──
             this.mainSplitContainer = new System.Windows.Forms.SplitContainer();
-            this.splitContainer = new System.Windows.Forms.SplitContainer();
+            this.rightPanel = new System.Windows.Forms.Panel();
             this.groupBoxSensorData = new System.Windows.Forms.GroupBox();
             this.dataRichTextBox = new System.Windows.Forms.RichTextBox();
             this.groupBoxCameraLog = new System.Windows.Forms.GroupBox();
             this.cameraLogRichTextBox = new System.Windows.Forms.RichTextBox();
+            this.groupBoxDataPlot = new System.Windows.Forms.GroupBox();
+            this.dataPlotPictureBox = new System.Windows.Forms.PictureBox();
             this.leftPanel = new System.Windows.Forms.Panel();
             this.groupBoxConnection = new System.Windows.Forms.GroupBox();
             this.sensorStatusLight = new System.Windows.Forms.Panel();
@@ -82,12 +84,11 @@ namespace dsat
             this.mainSplitContainer.Panel1.SuspendLayout();
             this.mainSplitContainer.Panel2.SuspendLayout();
             this.mainSplitContainer.SuspendLayout();
-            ((System.ComponentModel.ISupportInitialize)(this.splitContainer)).BeginInit();
-            this.splitContainer.Panel1.SuspendLayout();
-            this.splitContainer.Panel2.SuspendLayout();
-            this.splitContainer.SuspendLayout();
             this.groupBoxSensorData.SuspendLayout();
             this.groupBoxCameraLog.SuspendLayout();
+            this.groupBoxDataPlot.SuspendLayout();
+            this.dataRichTextBox.SuspendLayout();
+            this.cameraLogRichTextBox.SuspendLayout();
             this.leftPanel.SuspendLayout();
             this.groupBoxConnection.SuspendLayout();
             this.groupBoxSampling.SuspendLayout();
@@ -111,28 +112,24 @@ namespace dsat
             this.mainSplitContainer.Panel1.Controls.Add(this.leftPanel);
             this.mainSplitContainer.Panel1MinSize = 200;
 
-            // ── mainSplitContainer.Panel2: 右侧面板 ──
-            this.mainSplitContainer.Panel2.Controls.Add(this.splitContainer);
+            // ── mainSplitContainer.Panel2: 右侧面板（三个可关闭分区：传感器数据 / 相机日志 / 数据处理） ──
+            this.mainSplitContainer.Panel2.Controls.Add(this.rightPanel);
 
             // ================================================================
-            // splitContainer (右侧上下分割: 传感器数据 / 相机日志)
+            // rightPanel (右侧容器，运行时按开关重建三个分区的分割结构)
             // ================================================================
-            this.splitContainer.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.splitContainer.Location = new System.Drawing.Point(240, 0);
-            this.splitContainer.Name = "splitContainer";
-            this.splitContainer.Orientation = System.Windows.Forms.Orientation.Horizontal;
-            this.splitContainer.Size = new System.Drawing.Size(784, 600);
-            this.splitContainer.SplitterDistance = 250;
-            this.splitContainer.TabIndex = 1;
-
-            // ── splitContainer.Panel1: 传感器数据 ──
-            this.splitContainer.Panel1.Controls.Add(this.groupBoxSensorData);
-
-            // ── splitContainer.Panel2: 相机拍照日志 ──
-            this.splitContainer.Panel2.Controls.Add(this.groupBoxCameraLog);
+            this.rightPanel.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.rightPanel.Location = new System.Drawing.Point(240, 0);
+            this.rightPanel.Name = "rightPanel";
+            this.rightPanel.Size = new System.Drawing.Size(784, 600);
+            this.rightPanel.TabIndex = 1;
+            this.rightPanel.BackColor = System.Drawing.Color.White;
+            this.rightPanel.Controls.Add(this.groupBoxSensorData);
+            this.rightPanel.Controls.Add(this.groupBoxCameraLog);
+            this.rightPanel.Controls.Add(this.groupBoxDataPlot);
 
             // ================================================================
-            // groupBoxSensorData
+            // groupBoxSensorData (传感器数据)
             // ================================================================
             this.groupBoxSensorData.Controls.Add(this.dataRichTextBox);
             this.groupBoxSensorData.Dock = System.Windows.Forms.DockStyle.Fill;
@@ -154,7 +151,7 @@ namespace dsat
             this.dataRichTextBox.Text = "";
 
             // ================================================================
-            // groupBoxCameraLog
+            // groupBoxCameraLog (相机拍照日志)
             // ================================================================
             this.groupBoxCameraLog.Controls.Add(this.cameraLogRichTextBox);
             this.groupBoxCameraLog.Dock = System.Windows.Forms.DockStyle.Fill;
@@ -174,6 +171,26 @@ namespace dsat
             this.cameraLogRichTextBox.Size = new System.Drawing.Size(778, 326);
             this.cameraLogRichTextBox.TabIndex = 0;
             this.cameraLogRichTextBox.Text = "";
+
+            // ================================================================
+            // groupBoxDataPlot (数据处理：时间-投影偏移曲线 + 右下角坐标显示)
+            // ================================================================
+            this.groupBoxDataPlot.Controls.Add(this.dataPlotPictureBox);
+            this.groupBoxDataPlot.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.groupBoxDataPlot.Location = new System.Drawing.Point(0, 0);
+            this.groupBoxDataPlot.Name = "groupBoxDataPlot";
+            this.groupBoxDataPlot.Size = new System.Drawing.Size(784, 200);
+            this.groupBoxDataPlot.TabIndex = 0;
+            this.groupBoxDataPlot.TabStop = false;
+            this.groupBoxDataPlot.Text = "数据处理";
+
+            // ── dataPlotPictureBox ──
+            this.dataPlotPictureBox.Dock = System.Windows.Forms.DockStyle.Fill;
+            this.dataPlotPictureBox.Location = new System.Drawing.Point(3, 17);
+            this.dataPlotPictureBox.Name = "dataPlotPictureBox";
+            this.dataPlotPictureBox.Size = new System.Drawing.Size(778, 180);
+            this.dataPlotPictureBox.TabIndex = 0;
+            this.dataPlotPictureBox.TabStop = false;
 
             // ================================================================
             // leftPanel (左侧纵向分区面板，各区块之间可鼠标拖拽调整高度)
@@ -596,12 +613,12 @@ namespace dsat
             this.Load += new System.EventHandler(this.Form1_Load);
 
             // ── 恢复布局 ──
-            this.splitContainer.Panel1.ResumeLayout(false);
-            this.splitContainer.Panel2.ResumeLayout(false);
-            ((System.ComponentModel.ISupportInitialize)(this.splitContainer)).EndInit();
-            this.splitContainer.ResumeLayout(false);
             this.groupBoxSensorData.ResumeLayout(false);
             this.groupBoxCameraLog.ResumeLayout(false);
+            this.groupBoxDataPlot.ResumeLayout(false);
+            this.dataRichTextBox.ResumeLayout(false);
+            this.cameraLogRichTextBox.ResumeLayout(false);
+            this.rightPanel.ResumeLayout(false);
             this.leftPanel.ResumeLayout(false);
             this.groupBoxConnection.ResumeLayout(false);
             this.groupBoxConnection.PerformLayout();
@@ -622,11 +639,13 @@ namespace dsat
         #endregion
 
         private System.Windows.Forms.SplitContainer mainSplitContainer;
-        private System.Windows.Forms.SplitContainer splitContainer;
+        private System.Windows.Forms.Panel rightPanel;
         private System.Windows.Forms.GroupBox groupBoxSensorData;
         private System.Windows.Forms.RichTextBox dataRichTextBox;
         private System.Windows.Forms.GroupBox groupBoxCameraLog;
         private System.Windows.Forms.RichTextBox cameraLogRichTextBox;
+        private System.Windows.Forms.GroupBox groupBoxDataPlot;
+        private System.Windows.Forms.PictureBox dataPlotPictureBox;
         private System.Windows.Forms.Panel leftPanel;
         private System.Windows.Forms.GroupBox groupBoxConnection;
         private System.Windows.Forms.Label sensorLabel;

@@ -231,7 +231,7 @@ namespace dsat
             _previewForm = new FloatingPreviewForm();
 
             // 设置默认保存目录
-            saveDirectoryTextBox.Text = _cameraManager.SaveDirectory;
+            saveDirectoryTextBox.Text = _cameraManager.SensorRecordsRoot;
             cameraIpTextBox.Text = _cameraManager.CameraIp;
             captureIntervalTextBox.Text = _cameraManager.Interval.ToString();
 
@@ -241,8 +241,6 @@ namespace dsat
             groupBoxSettings.Paint += GroupBoxHeader_Paint;
             groupBoxCalibration.Paint += GroupBoxHeader_Paint;
             groupBoxDataProcessing.Paint += GroupBoxHeader_Paint;
-            groupBoxSensorData.Paint += GroupBoxHeader_Paint;
-            groupBoxCameraLog.Paint += GroupBoxHeader_Paint;
 
             ApplyStatusLightStyling(sensorStatusLight);
             ApplyStatusLightStyling(cameraStatusLight);
@@ -257,6 +255,8 @@ namespace dsat
             leftPanel.Resize += (s, args) => ApplyAdaptiveLeftLayout();
             InitializeAlertBanners();
             InitializeLogLegends();
+            BuildRightSections();
+            RebuildRightLayout();
 
             // 开启数据刷新线程
             // Enable data refresh thread
@@ -348,11 +348,181 @@ namespace dsat
 
             ResetCameraAlertBanner();
             ResetSensorAlertBanner();
+        }
 
-            groupBoxCameraLog.Controls.Add(_cameraAlertPanel);
-            groupBoxCameraLog.Controls.SetChildIndex(_cameraAlertPanel, 0);
+        // ===================== 右侧分区（传感器数据 / 相机日志 / 数据处理） =====================
+
+        private readonly GroupBox[] _rightGroups = new GroupBox[3];
+        private CheckBox _showSensorSectionCheckBox;          // 采样记录：IMU → 传感器数据分区
+        private CheckBox _showCameraSectionCheckBox;          // 采样记录：相机 → 相机日志分区
+        private CheckBox _showProcessingSectionCheckBox;     // 数据处理：显示数据处理分区
+        private Button _sensorCloseButton, _cameraCloseButton, _plotCloseButton;
+
+        /// <summary>构建三个右侧分区（原 GroupBox 不动，仅在右上角叠加关闭按钮）。</summary>
+        private void BuildRightSections()
+        {
+            _rightGroups[0] = groupBoxSensorData;
+            _rightGroups[1] = groupBoxCameraLog;
+            _rightGroups[2] = groupBoxDataPlot;
+
+            _sensorCloseButton = MakeSectionCloseButton(groupBoxSensorData, () => _showSensorSectionCheckBox.Checked = false);
+            _cameraCloseButton = MakeSectionCloseButton(groupBoxCameraLog, () => _showCameraSectionCheckBox.Checked = false);
+            _plotCloseButton = MakeSectionCloseButton(groupBoxDataPlot, () => _showProcessingSectionCheckBox.Checked = false);
+
+            groupBoxSensorData.Resize += (s, e) => PositionSectionCloseButton(_sensorCloseButton, groupBoxSensorData);
+            groupBoxCameraLog.Resize += (s, e) => PositionSectionCloseButton(_cameraCloseButton, groupBoxCameraLog);
+            groupBoxDataPlot.Resize += (s, e) => PositionSectionCloseButton(_plotCloseButton, groupBoxDataPlot);
+
+            groupBoxDataPlot.Paint += GroupBoxHeader_Paint;
+            groupBoxSensorData.Paint += GroupBoxHeader_Paint;
+            groupBoxCameraLog.Paint += GroupBoxHeader_Paint;
+
+            // 告警条挂在对应分区内容顶部
             groupBoxSensorData.Controls.Add(_sensorAlertPanel);
             groupBoxSensorData.Controls.SetChildIndex(_sensorAlertPanel, 0);
+            groupBoxCameraLog.Controls.Add(_cameraAlertPanel);
+            groupBoxCameraLog.Controls.SetChildIndex(_cameraAlertPanel, 0);
+        }
+
+        private static Button MakeSectionCloseButton(GroupBox host, Action closeAction)
+        {
+            var btn = new Button
+            {
+                Text = "✕",
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.Transparent,
+                ForeColor = ThemeText,
+                Font = new Font("Microsoft YaHei UI", 8F, FontStyle.Bold),
+                Size = new Size(22, 18)
+            };
+            btn.FlatAppearance.BorderSize = 0;
+            btn.Click += (s, e) => closeAction();
+            host.Controls.Add(btn);
+            return btn;
+        }
+
+        /// <summary>
+        /// 按左侧开关重建右侧布局：可见分区用 SplitContainer 链均分高度（可拖拽调节），
+        /// 只剩一个时整块铺满；全部关闭时折叠右侧，左侧自由扩展。
+        /// </summary>
+        private void RebuildRightLayout()
+        {
+            // 关闭按钮跟随各分区右上角（分区 Dock=Fill 时按右下角定位）
+            PositionSectionCloseButton(_sensorCloseButton, groupBoxSensorData);
+            PositionSectionCloseButton(_cameraCloseButton, groupBoxCameraLog);
+            PositionSectionCloseButton(_plotCloseButton, groupBoxDataPlot);
+
+            // 清掉旧的分割容器（先摘除分区再 Dispose，避免连带释放 GroupBox）
+            var oldSplits = new List<SplitContainer>();
+            CollectRightSplits(rightPanel, oldSplits);
+            foreach (var sp in oldSplits)
+            {
+                sp.Panel1.Controls.Clear();
+                sp.Panel2.Controls.Clear();
+                rightPanel.Controls.Remove(sp);
+                sp.Dispose();
+            }
+            foreach (var g in _rightGroups) rightPanel.Controls.Remove(g);
+
+            // 数据处理勾选时：整个右侧就是「数据处理」一个大框；IMU/相机开关灰掉不可点
+            if (_showProcessingSectionCheckBox.Checked)
+            {
+                _showSensorSectionCheckBox.Enabled = false;
+                _showCameraSectionCheckBox.Enabled = false;
+                groupBoxDataPlot.Dock = DockStyle.Fill;
+                rightPanel.Controls.Add(groupBoxDataPlot);
+                mainSplitContainer.Panel2Collapsed = false;
+                return;
+            }
+            _showSensorSectionCheckBox.Enabled = true;
+            _showCameraSectionCheckBox.Enabled = true;
+
+            var visible = new List<GroupBox>();
+            if (_showSensorSectionCheckBox.Checked) visible.Add(_rightGroups[0]);
+            if (_showCameraSectionCheckBox.Checked) visible.Add(_rightGroups[1]);
+
+            if (visible.Count == 0)
+            {
+                mainSplitContainer.Panel2Collapsed = true;   // 全关：右侧不显示，左边铺满
+                return;
+            }
+            mainSplitContainer.Panel2Collapsed = false;
+
+            foreach (var g in visible) rightPanel.Controls.Add(g);
+
+            if (visible.Count == 1)
+            {
+                visible[0].Dock = DockStyle.Fill;
+                return;
+            }
+
+            // 多个分区：SplitContainer 链，第 k 个分割条上方有 k+1 个分区
+            SplitContainer split = null;
+            for (int i = 0; i < visible.Count; i++)
+            {
+                var section = visible[i];
+                section.Dock = DockStyle.Fill;
+
+                if (i == 0)
+                {
+                    split = NewRightSplit();
+                    split.Panel1.Controls.Add(section);
+                    rightPanel.Controls.Add(split);
+                }
+                else if (i == visible.Count - 1)
+                {
+                    split.Panel2.Controls.Add(section);
+                }
+                else
+                {
+                    var next = NewRightSplit();
+                    split.Panel2.Controls.Add(next);
+                    split = next;
+                }
+            }
+
+            // 均分高度：每个分割条的距离 = 单个分区高度 h/n（嵌套分割条的实际可用高度更小，
+            // 直接按整高算会被钳到 MinSize，导致分区被挤成一条缝、看起来像某个窗口消失）
+            BeginInvoke((Action)(() =>
+            {
+                int n = visible.Count;
+                int h = rightPanel.ClientSize.Height;
+                if (h <= 0) return;
+                int sectionH = Math.Max(60, h / n);
+                var splits = new List<SplitContainer>();
+                CollectRightSplits(rightPanel, splits);
+                foreach (var sp in splits)
+                {
+                    sp.SplitterDistance = Math.Min(sp.Height - 60, sectionH);
+                }
+            }));
+        }
+
+        private static void PositionSectionCloseButton(Button btn, GroupBox host)
+        {
+            if (host == null || btn == null) return;
+            btn.Location = new Point(host.ClientSize.Width - btn.Width - 4, 2);
+        }
+
+        private static SplitContainer NewRightSplit()
+        {
+            return new SplitContainer
+            {
+                Dock = DockStyle.Fill,
+                Orientation = Orientation.Horizontal,
+                SplitterWidth = 6,
+                Panel1MinSize = 60,
+                Panel2MinSize = 60
+            };
+        }
+
+        private static void CollectRightSplits(Control parent, List<SplitContainer> sink)
+        {
+            foreach (Control c in parent.Controls)
+            {
+                var split = c as SplitContainer;
+                if (split != null) { sink.Add(split); CollectRightSplits(split.Panel1, sink); CollectRightSplits(split.Panel2, sink); }
+            }
         }
 
         private void ResetCameraAlertBanner()
@@ -500,7 +670,7 @@ namespace dsat
                 Name = "samplingGridLayout",
                 Dock = DockStyle.Fill,
                 ColumnCount = 2,
-                RowCount = 4,
+                RowCount = 5,
                 Margin = new Padding(0),
                 Padding = new Padding(6, 2, 6, 4)
             };
@@ -510,6 +680,7 @@ namespace dsat
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, Dpi(32)));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, Dpi(30)));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, Dpi(22)));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, Dpi(36)));
             grid.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
             groupBoxSampling.Controls.Add(grid);
@@ -540,6 +711,47 @@ namespace dsat
             logCountLabel.Dock = DockStyle.Fill;
             logCountLabel.Margin = new Padding(4, 2, 0, 0);
             grid.Controls.Add(logCountLabel, 1, 2);
+
+            // 显示开关行：显示采样状态(IMU / 相机) → 控制右侧对应分区（整行一个面板，标签+两勾选框全宽排布）
+            var displayPanel = new Panel { Dock = DockStyle.Fill, BackColor = Color.Transparent };
+            var showStatusLabel = new Label
+            {
+                AutoSize = true,
+                Text = "显示采样状态",
+                ForeColor = ThemeText,
+                Location = new Point(0, 3)
+            };
+            _showSensorSectionCheckBox = new CheckBox
+            {
+                AutoSize = true,
+                Text = "IMU",
+                Checked = true,
+                ForeColor = ThemeText
+            };
+            _showCameraSectionCheckBox = new CheckBox
+            {
+                AutoSize = true,
+                Text = "相机",
+                Checked = true,
+                ForeColor = ThemeText
+            };
+            displayPanel.Controls.Add(showStatusLabel);
+            displayPanel.Controls.Add(_showSensorSectionCheckBox);
+            displayPanel.Controls.Add(_showCameraSectionCheckBox);
+            _showSensorSectionCheckBox.CheckedChanged += (s, e) => RebuildRightLayout();
+            _showCameraSectionCheckBox.CheckedChanged += (s, e) => RebuildRightLayout();
+            // 显式定位：标签靠左、IMU 紧跟、相机靠右（面板宽度变化时重算，避免互相遮挡/裁切）
+            displayPanel.Resize += (s, e) =>
+            {
+                int y = Math.Max(3, (displayPanel.ClientSize.Height - 20) / 2);
+                showStatusLabel.Location = new Point(0, y);
+                _showSensorSectionCheckBox.Location = new Point(showStatusLabel.Right + 8, y);
+                _showCameraSectionCheckBox.Location = new Point(
+                    Math.Max(_showSensorSectionCheckBox.Right + 8,
+                        displayPanel.ClientSize.Width - _showCameraSectionCheckBox.Width - 2), y);
+            };
+            grid.Controls.Add(displayPanel, 0, 3);
+            grid.SetColumnSpan(displayPanel, 2);
         }
 
         private void BuildSettingsGridLayout()
@@ -670,7 +882,7 @@ namespace dsat
                 Name = "dataProcessingGridLayout",
                 Dock = DockStyle.Fill,
                 ColumnCount = 3,
-                RowCount = 6,
+                RowCount = 7,
                 Margin = new Padding(0),
                 Padding = new Padding(6, 2, 6, 4)
             };
@@ -681,6 +893,7 @@ namespace dsat
 
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, Dpi(24)));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, Dpi(24)));
+            grid.RowStyles.Add(new RowStyle(SizeType.Absolute, Dpi(22)));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, Dpi(22)));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, Dpi(22)));
             grid.RowStyles.Add(new RowStyle(SizeType.Absolute, Dpi(32)));
@@ -740,15 +953,29 @@ namespace dsat
             grid.Controls.Add(_metadataOnlyCheckBox, 0, 3);
             grid.SetColumnSpan(_metadataOnlyCheckBox, 3);
 
+            _showProcessingSectionCheckBox = new CheckBox
+            {
+                AutoSize = false,
+                Dock = DockStyle.Fill,
+                Text = "显示数据处理",
+                Checked = false,
+                ForeColor = ThemeText,
+                BackColor = Color.Transparent,
+                Margin = new Padding(0, 1, 0, 0)
+            };
+            _showProcessingSectionCheckBox.CheckedChanged += (s, e) => RebuildRightLayout();
+            grid.Controls.Add(_showProcessingSectionCheckBox, 0, 4);
+            grid.SetColumnSpan(_showProcessingSectionCheckBox, 3);
+
             processButton.Dock = DockStyle.Fill;
             processButton.Margin = new Padding(0, 4, 0, 1);
-            grid.Controls.Add(processButton, 0, 4);
+            grid.Controls.Add(processButton, 0, 5);
             grid.SetColumnSpan(processButton, 3);
 
             reportLabel.Dock = DockStyle.Fill;
             reportLabel.AutoEllipsis = true;
             reportLabel.Margin = new Padding(0, 2, 0, 0);
-            grid.Controls.Add(reportLabel, 0, 5);
+            grid.Controls.Add(reportLabel, 0, 6);
             grid.SetColumnSpan(reportLabel, 3);
         }
 
@@ -843,7 +1070,7 @@ namespace dsat
             if (_leftSectionHeightsUserAdjusted) return;
 
             int[] desiredHeights = groups.Select(g => CalculateGroupMinimumHeight(g)).ToArray();
-            int[] floorHeights = { Dpi(94), Dpi(78), Dpi(300), Dpi(122), Dpi(186) };
+            int[] floorHeights = { Dpi(94), Dpi(92), Dpi(300), Dpi(122), Dpi(64) };
             int available = Math.Max(0, leftPanel.ClientSize.Height);
             if (available <= 0) return;
 
@@ -885,7 +1112,7 @@ namespace dsat
             else if (totalTarget < available)
             {
                 int extra = available - totalTarget;
-                double[] weights = { 0.85, 1.15, 1.2, 0.8, 2.5 };
+                double[] weights = { 0.85, 1.3, 1.2, 0.8, 0.5 };
                 double weightSum = weights.Sum();
 
                 for (int i = 0; i < targetHeights.Length; i++)
@@ -955,7 +1182,7 @@ namespace dsat
 
             leftPanel.BackColor = ThemeAppBackground;
             mainSplitContainer.BackColor = ThemeAppBackground;
-            splitContainer.BackColor = ThemeAppBackground;
+            rightPanel.BackColor = ThemeAppBackground;
 
             ApplyThemeRecursive(this, uiFont, sectionFont, codeFont);
 
@@ -2167,6 +2394,112 @@ namespace dsat
             box.SelectionColor = box.ForeColor;
         }
 
+        /// <summary>
+        /// 右侧「数据处理」图：时间(X) - X投影偏移 / Y投影偏移(两条曲线)。
+        /// 右下角显示最新一帧有照片的角标中心点 X,Y 像素坐标。
+        /// </summary>
+        private void RenderCenterPointPlot(List<dsat.DataProcessing.PostProcessing.ProcessingReport.CenterPointSample> samples)
+        {
+            if (dataPlotPictureBox == null || dataPlotPictureBox.Width <= 0) return;
+
+            using (var bmp = new Bitmap(dataPlotPictureBox.Width, dataPlotPictureBox.Height))
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.Clear(Color.White);
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+
+                int left = 46, top = 14, right = 12, bottom = 56;
+                int w = bmp.Width - left - right;
+                int h = bmp.Height - top - bottom;
+                if (w < 40 || h < 40)
+                {
+                    dataPlotPictureBox.Image = bmp;
+                    dataPlotPictureBox.Invalidate();
+                    return;
+                }
+
+                var samples2 = samples.FindAll(s => s != null);
+                if (samples2.Count == 0)
+                {
+                    g.DrawString("暂无数据：完成数据处理后在此绘制时间-投影偏移曲线", _codeFontOrUi(), new SolidBrush(ThemeText), new RectangleF(8, top, w, h));
+                    dataPlotPictureBox.Image = bmp;
+                    dataPlotPictureBox.Invalidate();
+                    return;
+                }
+
+                double minT = samples2[0].Time.Ticks, maxT = samples2[samples2.Count - 1].Time.Ticks;
+                if (maxT <= minT) maxT = minT + 1;
+                double minY = double.MaxValue, maxY = double.MinValue;
+                foreach (var s in samples2)
+                {
+                    minY = Math.Min(minY, Math.Min(s.XOffset, s.YOffset));
+                    maxY = Math.Max(maxY, Math.Max(s.XOffset, s.YOffset));
+                }
+                if (maxY - minY < 1e-9) { minY -= 1; maxY += 1; }
+                double padY = (maxY - minY) * 0.1;
+                minY -= padY; maxY += padY;
+
+                // 坐标轴
+                g.DrawLine(new Pen(ThemeBorder, 1), left, top, left, top + h);
+                g.DrawLine(new Pen(ThemeBorder, 1), left, top + h, left + w, top + h);
+                g.DrawString("投影偏移(px)", _sectionFontOrUi(), new SolidBrush(ThemeTitle), 4, top - 2);
+                g.DrawString("时间", _uiFontOrUi(), new SolidBrush(ThemeText), left + w / 2 - 16, top + h + 30);
+
+                double tSpan = maxT - minT;
+                Func<double, int> X = t => left + (int)((t - minT) / tSpan * w);
+                Func<double, int> Y = v => top + h - (int)((v - minY) / (maxY - minY) * h);
+
+                // 两条曲线：X 偏移(蓝) / Y 偏移(红)
+                Pen penX = new Pen(Color.FromArgb(48, 94, 127), 1.6f);
+                Pen penY = new Pen(Color.FromArgb(189, 97, 22), 1.6f);
+                PointF[] ptsX = new PointF[samples2.Count];
+                PointF[] ptsY = new PointF[samples2.Count];
+                for (int i = 0; i < samples2.Count; i++)
+                {
+                    ptsX[i] = new PointF(X(samples2[i].Time.Ticks), Y(samples2[i].XOffset));
+                    ptsY[i] = new PointF(X(samples2[i].Time.Ticks), Y(samples2[i].YOffset));
+                }
+                g.DrawLines(penX, ptsX);
+                g.DrawLines(penY, ptsY);
+
+                // 图例
+                g.DrawString("● X偏移", _uiFontOrUi(), new SolidBrush(Color.FromArgb(48, 94, 127)), left + 8, top + 4);
+                g.DrawString("● Y偏移", _uiFontOrUi(), new SolidBrush(Color.FromArgb(189, 97, 22)), left + 80, top + 4);
+
+                // 右下角：最新一帧有照片的角标中心点 X,Y 坐标
+                var last = samples2[samples2.Count - 1];
+                string coordText = string.Format("最新: T={0:HH:mm:ss}  X={1:F1}px  Y={2:F1}px",
+                    last.Time, last.U, last.V);
+                using (var path = new GraphicsPath())
+                {
+                    path.AddString(coordText, _uiFontOrUi().FontFamily, (int)FontStyle.Bold, 9f,
+                        new RectangleF(bmp.Width - 230, bmp.Height - 30, 222, 20), StringFormat.GenericDefault);
+                    g.FillPath(new SolidBrush(Color.FromArgb(230, 248, 250, 247)), path);
+                    g.DrawPath(new Pen(ThemeBorder, 1), path);
+                }
+
+                dataPlotPictureBox.Image = bmp;
+                dataPlotPictureBox.Invalidate();
+            }
+        }
+
+        private Font _uiFontCache, _sectionFontCache, _codeFontCache;
+
+        private Font _uiFontOrUi()
+        {
+            return _uiFontCache ?? (_uiFontCache = new Font("Microsoft YaHei UI", 9F, FontStyle.Regular, GraphicsUnit.Point));
+        }
+
+        private Font _sectionFontOrUi()
+        {
+            return _sectionFontCache ?? (_sectionFontCache = new Font("Microsoft YaHei UI", 9.5F, FontStyle.Bold, GraphicsUnit.Point));
+        }
+
+        private Font _codeFontOrUi()
+        {
+            return _codeFontCache ?? (_codeFontCache = new Font("Consolas", 9F, FontStyle.Regular, GraphicsUnit.Point));
+        }
+
         private void RenderSensorData(string data)
         {
             dataRichTextBox.SuspendLayout();
@@ -2459,6 +2792,9 @@ namespace dsat
                 reportLabel.Text = string.Format("ΔE={0:+0.00;-0.00}mm ΔN={1:+0.00;-0.00}mm\n偏移={2:F2}mm 方位={3:F1}° 有效帧={4}/{5}",
                     report.DeltaE, report.DeltaN, report.DeltaH, report.Azimuth, report.ValidFrames, report.TotalFrames);
                 reportLabel.ForeColor = Color.DarkGreen;
+
+                // 右侧「数据处理」图：时间-X投影/Y投影偏移曲线 + 右下角最新坐标
+                RenderCenterPointPlot(report.PerFrameCenters);
 
                 bool magneticOnlyMode = Math.Abs(config.PsiOffset) < 1e-6;
                 string magneticOnlyTip = magneticOnlyMode
