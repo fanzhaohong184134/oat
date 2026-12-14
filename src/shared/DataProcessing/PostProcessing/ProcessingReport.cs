@@ -34,6 +34,18 @@ namespace dsat.DataProcessing.PostProcessing
         public List<double> PerFrameDeltaE { get; set; } = new List<double>();
         public List<double> PerFrameDeltaN { get; set; } = new List<double>();
 
+        /// <summary>逐帧角标中心点（时间 + 去畸变像素坐标 + 相对天底点/主点的投影偏移），供右侧曲线图使用。</summary>
+        public List<CenterPointSample> PerFrameCenters { get; set; } = new List<CenterPointSample>();
+
+        public class CenterPointSample
+        {
+            public DateTime Time;
+            public double U;          // 角标中心点像素 u（去畸变后）
+            public double V;          // 角标中心点像素 v（去畸变后）
+            public double XOffset;    // X 投影偏移 = U − 天底点/主点 u
+            public double YOffset;    // Y 投影偏移 = V − 天底点/主点 v
+        }
+
         public static ProcessingReport Generate(List<SyncedFrame> stableFrames, CalibrationConfig config)
         {
             var report = new ProcessingReport();
@@ -41,6 +53,10 @@ namespace dsat.DataProcessing.PostProcessing
 
             var rawE = new List<double>();
             var rawN = new List<double>();
+
+            // 天底点/主点：投影偏移的参考点（铅垂线方案用 NadirU/NadirV，否则主点 Cx/Cy）
+            double refU = Math.Abs(config.NadirU) > 0 ? config.NadirU : config.Cx;
+            double refV = Math.Abs(config.NadirV) > 0 ? config.NadirV : config.Cy;
 
             foreach (var frame in stableFrames)
             {
@@ -52,6 +68,15 @@ namespace dsat.DataProcessing.PostProcessing
                 OffsetCalculator.Calculate(frame, config, out dE, out dN);
                 rawE.Add(dE);
                 rawN.Add(dN);
+
+                report.PerFrameCenters.Add(new CenterPointSample
+                {
+                    Time = frame.Camera.Timestamp,
+                    U = frame.TargetU,
+                    V = frame.TargetV,
+                    XOffset = frame.TargetU - refU,
+                    YOffset = frame.TargetV - refV
+                });
             }
 
             if (rawE.Count == 0)
