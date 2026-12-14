@@ -86,11 +86,18 @@ namespace dsat.Camera
                 }
                 else
                 {
-                    SessionDirectory = null;
-                    _saveDirectory = value;
+                    // 在用户指定的根目录下自动创建时间戳会话目录
+                    string stamp = DateTime.Now.ToString("yyyyMMddHHmmss");
+                    SessionDirectory = Path.Combine(value, stamp);
+                    Directory.CreateDirectory(Path.Combine(SessionDirectory, "camera"));
+                    Directory.CreateDirectory(Path.Combine(SessionDirectory, "imu"));
+                    _saveDirectory = Path.Combine(SessionDirectory, "camera");
                 }
             }
         }
+
+        /// <summary>记录根目录：sensor_records（时间戳会话目录在其下自动生成）。</summary>
+        public string SensorRecordsRoot => Path.Combine(GetDefaultRuntimeRootDirectory(), "sensor_records");
 
         /// <summary>会话目录：sensor_records\{yyyyMMddHHmmss}（内含 camera / imu 两个子目录）。</summary>
         public string SessionDirectory { get; private set; }
