@@ -16,8 +16,9 @@
 3. 完成安装后可从开始菜单启动 `dsat`
 
 ### 3.2 目录结构（安装后）
-- `sensor_records`：相机采样 CSV、照片与 IMU 采样记录（保存目录默认值，两传感器同目录）
-- `sensor_records\log`：相机文本日志
+- `sensor_records\{yyyyMMddHHmmss}`：每次会话自动创建的时间戳目录（年月日时分秒），内含：
+  - `camera`：相机采样 CSV、照片与文本日志
+  - `imu`：IMU 采样记录
 - `preview_stream`：相机预览帧
 - `device_info/AT1`：标定输入输出归档
 

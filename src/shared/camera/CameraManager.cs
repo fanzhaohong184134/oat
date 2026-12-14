@@ -76,8 +76,24 @@ namespace dsat.Camera
         public string SaveDirectory
         {
             get => _saveDirectory;
-            set => _saveDirectory = string.IsNullOrWhiteSpace(value) ? GetDefaultCameraSaveDirectory() : value;
+            set
+            {
+                if (string.IsNullOrWhiteSpace(value))
+                {
+                    // 清空=回到默认：新建一个时间戳会话目录
+                    SessionDirectory = CreateSensorSessionFolder();
+                    _saveDirectory = Path.Combine(SessionDirectory, "camera");
+                }
+                else
+                {
+                    SessionDirectory = null;
+                    _saveDirectory = value;
+                }
+            }
         }
+
+        /// <summary>会话目录：sensor_records\{yyyyMMddHHmmss}（内含 camera / imu 两个子目录）。</summary>
+        public string SessionDirectory { get; private set; }
 
         public string CsvLogPath
         {
@@ -88,7 +104,8 @@ namespace dsat.Camera
 
         public CameraManager()
         {
-            _saveDirectory = GetDefaultCameraSaveDirectory();
+            SessionDirectory = CreateSensorSessionFolder();
+            _saveDirectory = Path.Combine(SessionDirectory, "camera");
         }
 
         private static string GetDefaultRuntimeRootDirectory()
@@ -111,10 +128,24 @@ namespace dsat.Camera
             return baseDirectory;
         }
 
+        /// <summary>
+        /// 创建会话目录：sensor_records\{yyyyMMddHHmmss}（年月日时分秒），并预建 camera / imu 两个子目录。
+        /// 相机记录写入 camera，IMU 记录由采样器写入 imu。
+        /// </summary>
+        public static string CreateSensorSessionFolder()
+        {
+            string root = Path.Combine(GetDefaultRuntimeRootDirectory(), "sensor_records");
+            string stamp = DateTime.Now.ToString("yyyyMMddHHmmss");
+            string session = Path.Combine(root, stamp);
+            Directory.CreateDirectory(Path.Combine(session, "camera"));
+            Directory.CreateDirectory(Path.Combine(session, "imu"));
+            return session;
+        }
+
         private static string GetDefaultCameraSaveDirectory()
         {
-            // 保存目录统一为 sensor_records（相机与 IMU 两个传感器的记录同目录），不再向下分子目录。
-            return Path.Combine(GetDefaultRuntimeRootDirectory(), "sensor_records");
+            // 保存目录：sensor_records\{时间戳会话}\camera（IMU 记录放同级 imu 子目录）
+            return Path.Combine(CreateSensorSessionFolder(), "camera");
         }
 
         private static bool CanWriteToDirectory(string directory)
@@ -144,7 +175,10 @@ namespace dsat.Camera
             if (CanWriteToDirectory(current))
                 return true;
 
-            string fallback = GetDefaultCameraSaveDirectory();
+            // 回退到同一会话的 camera 目录（会话目录不可写则新建会话）
+            string fallback = SessionDirectory != null
+                ? Path.Combine(SessionDirectory, "camera")
+                : GetDefaultCameraSaveDirectory();
             if (string.Equals(current, fallback, StringComparison.OrdinalIgnoreCase))
                 return false;
 

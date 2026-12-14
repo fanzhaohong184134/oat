@@ -770,7 +770,7 @@ namespace dsat
 
             groupBoxCalibration.Controls.Add(grid);
 
-            importCalibButton = new Button { Text = "导入出厂校准 / 现场参数(H·D)" };
+            importCalibButton = new Button { Text = "导入出厂校准" };
             StyleActionButton(importCalibButton, false);
             importCalibButton.Dock = DockStyle.Fill;
             importCalibButton.Margin = new Padding(0, 2, 0, 2);
@@ -1656,7 +1656,8 @@ namespace dsat
             try
             {
                 _samplingLogger = new SamplingLogger();
-                string logDir = Path.Combine(GetRuntimeDataRoot(), "sensor_records");
+                // IMU 记录写入相机会话目录的 imu 子目录：sensor_records\{时间戳}\imu
+                string logDir = Path.Combine(_cameraManager.SessionDirectory, "imu");
 
                 string deviceInfo = "BWT901BLE";
                 var devices = SnapshotDevices();
