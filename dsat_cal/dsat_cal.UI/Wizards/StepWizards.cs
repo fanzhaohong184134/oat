@@ -177,7 +177,7 @@ namespace dsat_cal.UI.Wizards
                 },
                 v =>
                 {
-                    var r = MessageBox.Show(this, "确认把以上内参写入 calibration_config.json？\r\n(写后 0B/0C/0D 的 PnP 全部使用该内参)",
+                    var r = MessageBox.Show(this, "确认把以上内参写入 calibration_config.json？\r\n(写后 0B 天底点换算/0C/0D 全部使用该内参)",
                         "写入确认", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                     if (r != DialogResult.Yes) return "已取消写入：归档保留，config 未变。";
                     try
@@ -224,7 +224,7 @@ namespace dsat_cal.UI.Wizards
         public ZeroBWizardForm(Func<AcquisitionSettings> settings, Func<EngineRunner> runner,
                                Func<string> deviceRoot, Action<string, Color> log,
                                Func<Acquisition.IRotaryStage, Acquisition.ISceneCapture> sceneFactory)
-            : base("Step 0B 安装角标定", log)
+            : base("Step 0B 天底点标定", log)
         {
             _settings = settings; _runner = runner; _deviceRoot = deviceRoot; _log = log; _sceneFactory = sceneFactory;
         }

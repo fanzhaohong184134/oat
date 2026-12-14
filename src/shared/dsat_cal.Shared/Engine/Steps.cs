@@ -78,13 +78,14 @@ namespace dsat_cal.Shared.Engine
                 su.Add(s.NadirUPx); sv.Add(s.NadirVPx);
             }
             double mp = Mean(dp), mr = Mean(dr);
+            double mu = Mean(su), mv = Mean(sv);   // 天底点像素均值：0B 的主交付量
             double maxDev = 0;
             for (int i = 0; i < dp.Count; i++)
             {
                 maxDev = Math.Max(maxDev, Math.Abs(dp[i] - mp));
                 maxDev = Math.Max(maxDev, Math.Abs(dr[i] - mr));
             }
-            o.DeltaPitch = mp; o.DeltaRoll = mr; o.MaxDeviationDeg = maxDev;
+            o.DeltaPitch = mp; o.DeltaRoll = mr; o.NadirU = mu; o.NadirV = mv; o.MaxDeviationDeg = maxDev;
             o.SampleCount = inp.Samples.Count;
             o.ToleranceDeg = inp.ToleranceDeg;
             o.Passed = maxDev <= inp.ToleranceDeg;

@@ -223,7 +223,12 @@ namespace dsat_cal.Shared.Engine
             var o = Steps.Run0B(inp);
             outputJson = Json.ToJson(o); summary = o.Message;
             if (o.Passed && configPath != null)
-                UpdateConfig(configPath, inp.DeviceId, cfg => { cfg.DeltaPitch = o.DeltaPitch; cfg.DeltaRoll = o.DeltaRoll; cfg.HasMounting = true; });
+                UpdateConfig(configPath, inp.DeviceId, cfg =>
+                {
+                    cfg.NadirU = o.NadirU; cfg.NadirV = o.NadirV;   // 主交付量：现场算法用天底点替代主点
+                    cfg.DeltaPitch = o.DeltaPitch; cfg.DeltaRoll = o.DeltaRoll;
+                    cfg.HasMounting = true;
+                });
             return o.Passed;
         }
 
@@ -344,8 +349,8 @@ namespace dsat_cal.Shared.Engine
             {
                 var o = Json.ReadFile<Step0BOutput>(inputPath);
                 if (!o.Passed) { Console.Error.WriteLine("该 0B 输出为未通过判据，拒绝写入 config。"); return 2; }
-                UpdateConfig(configPath, deviceId, cfg => { cfg.DeltaPitch = o.DeltaPitch; cfg.DeltaRoll = o.DeltaRoll; cfg.HasMounting = true; });
-                Console.WriteLine("已把 0B 安装角写入 config。");
+                UpdateConfig(configPath, deviceId, cfg => { cfg.NadirU = o.NadirU; cfg.NadirV = o.NadirV; cfg.DeltaPitch = o.DeltaPitch; cfg.DeltaRoll = o.DeltaRoll; cfg.HasMounting = true; });
+                Console.WriteLine("已把 0B 天底点坐标(均值) + 安装角写入 config。");
                 return 0;
             }
 

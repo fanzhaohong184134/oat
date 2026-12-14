@@ -434,7 +434,7 @@ namespace dsat_cal.UI
         private void BuildStepStrip()
         {
             _stepStrip.Bounds = new Rectangle(0, 34, 650, 48);
-            var names = new[] { "0A 相机内参", "0B 安装角", "0C 航向", "0D 综合验证" };
+            var names = new[] { "0A 相机内参", "0B 天底点标定", "0C 航向", "0D 综合验证" };
             int cw = 152;
             for (int i = 0; i < 4; i++)
             {
@@ -463,7 +463,7 @@ namespace dsat_cal.UI
         private void BuildStepPanel(int i)
         {
             string step = new[] { "0A", "0B", "0C", "0D" }[i];
-            string title = new[] { "Step 0A 相机内参", "Step 0B 安装角", "Step 0C 航向", "Step 0D 综合验证" }[i];
+            string title = new[] { "Step 0A 相机内参", "Step 0B 天底点标定", "Step 0C 航向", "Step 0D 综合验证" }[i];
             var p = new Panel { Width = 650, Height = 786 };
             _stepPanels[i] = p;
 
@@ -490,14 +490,10 @@ namespace dsat_cal.UI
             {
                 var bMount = new Button { Text = "采集 0B(铅垂线)", Left = 16, Top = 24, Width = 130, Height = 28 };
                 bMount.Click += (s, e) => RunAcquireMounting();
-                var bMan = new Button { Text = "追加0B(铅垂线)", Left = 156, Top = 24, Width = 110, Height = 28 };
-                bMan.Click += (s, e) => ManualMounting();
-                var bGen = new Button { Text = "生成0B", Left = 276, Top = 24, Width = 90, Height = 28 };
-                bGen.Click += (s, e) => ManualSaveMounting();
                 var tip = new Label { Left = 16, Top = 66, Width = 590, Height = 70,
-                    Text = "铅垂线会话(0B)：设备铅垂悬挂、铅垂线成像于天底点，逐帧采集天底点像素。\r\n生成 0B 输入 JSON 后点下方『执行 0B』解算安装角(δ 由天底点像素换算)并写入 config。" };
+                    Text = "铅垂线会话(0B)：设备铅垂悬挂、铅垂线成像于天底点，固定姿态采帧(不转方向——天底点像素与方位角无关)。\r\n写入 config 的主要是天底点坐标均值(现场算法替代主点)，δ 安装角由像素换算一并写入。" };
                 tip.ForeColor = Color.DimGray;
-                acq.Controls.Add(bMount); acq.Controls.Add(bMan); acq.Controls.Add(bGen); acq.Controls.Add(tip);
+                acq.Controls.Add(bMount); acq.Controls.Add(tip);
             }
             else if (i == 2)
             {
@@ -581,7 +577,7 @@ namespace dsat_cal.UI
             // 第 2 行：四个步骤向导
             var gSteps = new GroupBox { Text = "② 分步向导(前置检查→交互录入→采集→结果确认→写 config)", Left = 12, Top = 152, Width = 626, Height = 130 };
             var bW0A = new Button { Text = "向导 0A 相机内参", Left = 16, Top = 26, Width = 140, Height = 32 };
-            var bW0B = new Button { Text = "向导 0B 安装角", Left = 166, Top = 26, Width = 140, Height = 32 };
+            var bW0B = new Button { Text = "向导 0B 天底点标定", Left = 166, Top = 26, Width = 140, Height = 32 };
             var bW0C = new Button { Text = "向导 0C 航向", Left = 316, Top = 26, Width = 140, Height = 32 };
             var bW0D = new Button { Text = "向导 0D 综合验证", Left = 466, Top = 26, Width = 146, Height = 32 };
             var bSup = new Button { Text = "报告补充信息…", Left = 16, Top = 68, Width = 140, Height = 30 };
@@ -971,12 +967,6 @@ namespace dsat_cal.UI
             catch (Exception ex) { SetStatus("采集异常: " + ex.Message, Color.Firebrick); Log("异常: " + ex.Message, Color.Firebrick); }
         }
 
-        private void ManualMounting()
-        {
-            try { EnsureManual(); _manual.CaptureMounting((int)_framesPerAz.Value); SetStatus("0B 累计 " + _manual.MountingFrameCount + " 帧", Color.Green); }
-            catch (Exception ex) { SetStatus("采集异常: " + ex.Message, Color.Firebrick); Log("异常: " + ex.Message, Color.Firebrick); }
-        }
-
         private void ManualSaveRotation()
         {
             if (_manual == null || _manual.StationCount == 0) { SetStatus("尚无手动站点", Color.DarkOrange); Log("请先『采集本站(0C/0D)』至少 3 站。", Color.DarkOrange); return; }
@@ -985,14 +975,6 @@ namespace dsat_cal.UI
             Log("✔ 0C 输入：" + p0c, Color.Green);
             Log("✔ 0D 输入：" + p0d, Color.Green);
             Log("→ 用『Step 0C』『Step 0D』选对应文件执行", Color.Green); Log("", Color.Black);
-        }
-
-        private void ManualSaveMounting()
-        {
-            if (_manual == null || _manual.MountingFrameCount == 0) { SetStatus("尚无 0B 帧", Color.DarkOrange); Log("请先『追加0B(静止)』。", Color.DarkOrange); return; }
-            string p = _manual.SaveMounting(AcqDir());
-            SetStatus("已生成 0B(" + _manual.MountingFrameCount + " 帧)", Color.Green);
-            Log("✔ 0B 输入：" + p + "  → 点『Step 0B』执行", Color.Green); Log("", Color.Black);
         }
 
         private void ManualReset()

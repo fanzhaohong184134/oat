@@ -21,10 +21,10 @@ namespace dsat_cal.UI.Acquisition
             _stage = stage; _scene = scene; _log = log;
         }
 
-        /// <summary>0B 安装角：设备铅垂静止，采集多帧 → Step0BInput。</summary>
+        /// <summary>0B 天底点标定：设备铅垂静止（不转——天底点像素与方位角无关），采集多帧 → Step0BInput。</summary>
         public string AcquireMounting(AcquisitionSettings s, string outDir, CalibrationThresholds th = null)
         {
-            // 0B 需要 PnP 倾角 ⇒ 真实源必须有内参；缺失直接阻断(占位内参解出的 δ 全错)。
+            // 0B 铅垂线方案需内参(fx/fy/cx/cy 换算 δ) ⇒ 真实源必须有内参；缺失直接阻断(占位内参解出的 δ 全错)。
             var why = ConfigLoader.CheckPrerequisites(s, "0B");
             if (why.Count > 0)
                 throw new InvalidOperationException("前置条件不满足，未开始 0B 采集：\r\n- " + string.Join("\r\n- ", why.ToArray()));

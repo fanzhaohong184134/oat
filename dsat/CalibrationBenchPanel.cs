@@ -122,7 +122,7 @@ namespace dsat_adj
             scroll.Controls.Add(grpSteps);
 
             AddStepButton(grpSteps, "Step 0A 相机内参", "0A", 12);
-            AddStepButton(grpSteps, "Step 0B 安装角", "0B", 232);
+            AddStepButton(grpSteps, "Step 0B 天底点标定", "0B", 232);
             AddStepButton(grpSteps, "Step 0C 航向", "0C", 452);
             AddStepButton(grpSteps, "Step 0D 综合验证", "0D", 672);
 
@@ -225,25 +225,16 @@ namespace dsat_adj
             bStation.Location = new Point(156, 19); bStation.Height = 28;
             bStation.Click += (s, e) => ManualStation();
 
-            var bManMount = CreateButton("追加0B(铅垂线)", 110, false);
-            bManMount.Location = new Point(292, 19); bManMount.Height = 28;
-            bManMount.Click += (s, e) => ManualMounting();
-
-            var bGenCD = CreateButton("生成0C/0D", 100, false);
-            bGenCD.Location = new Point(408, 19); bGenCD.Height = 28;
+            var bGenCD = CreateButton("生成0C/0D", 130, false);
+            bGenCD.Location = new Point(292, 19); bGenCD.Height = 28;
             bGenCD.Click += (s, e) => ManualSaveRotation();
 
-            var bGenB = CreateButton("生成0B", 80, false);
-            bGenB.Location = new Point(514, 19); bGenB.Height = 28;
-            bGenB.Click += (s, e) => ManualSaveMounting();
-
-            var bReset = CreateButton("重置会话", 90, false);
-            bReset.Location = new Point(600, 19); bReset.Height = 28;
+            var bReset = CreateButton("重置会话", 130, false);
+            bReset.Location = new Point(428, 19); bReset.Height = 28;
             bReset.Click += (s, e) => ManualReset();
 
             grpMan.Controls.Add(lbMa); grpMan.Controls.Add(_manualAz);
-            grpMan.Controls.Add(bStation); grpMan.Controls.Add(bManMount);
-            grpMan.Controls.Add(bGenCD); grpMan.Controls.Add(bGenB); grpMan.Controls.Add(bReset);
+            grpMan.Controls.Add(bStation); grpMan.Controls.Add(bGenCD); grpMan.Controls.Add(bReset);
 
             var mtip = new Label
             {
@@ -820,21 +811,6 @@ namespace dsat_adj
             }
         }
 
-        private void ManualMounting()
-        {
-            try
-            {
-                EnsureManual();
-                _manual.CaptureMounting((int)_framesPerAz.Value);
-                SetStatus("0B 累计 " + _manual.MountingFrameCount + " 帧", Color.Green);
-            }
-            catch (Exception ex)
-            {
-                SetStatus("采集异常: " + ex.Message, Color.Firebrick);
-                Log("异常: " + ex.Message, Color.Firebrick);
-            }
-        }
-
         private void ManualSaveRotation()
         {
             if (_manual == null || _manual.StationCount == 0)
@@ -849,19 +825,6 @@ namespace dsat_adj
             Log("✔ 0C 输入：" + p0c, Color.Green);
             Log("✔ 0D 输入：" + p0d, Color.Green);
             Log("→ 用『Step 0C』『Step 0D』选对应文件执行", Color.Green); Log("", Color.Black);
-        }
-
-        private void ManualSaveMounting()
-        {
-            if (_manual == null || _manual.MountingFrameCount == 0)
-            {
-                SetStatus("尚无 0B 帧", Color.DarkOrange);
-                Log("请先『追加0B(铅垂线)』。", Color.DarkOrange);
-                return;
-            }
-            string p = _manual.SaveMounting(AcqDir());
-            SetStatus("已生成 0B(" + _manual.MountingFrameCount + " 帧)", Color.Green);
-            Log("✔ 0B 输入：" + p + "  → 点『Step 0B』执行", Color.Green); Log("", Color.Black);
         }
 
         private void ManualReset()

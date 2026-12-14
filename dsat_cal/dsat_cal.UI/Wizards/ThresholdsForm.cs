@@ -76,7 +76,7 @@ namespace dsat_cal.UI.Wizards
             AddSep("Step 0A 相机内参");
             _rmsPx = new NumericUpDown(); AddRow("重投影 RMS ≤ (px)", _rmsPx, 0.01m, 5m, 2, "不随 R 缩放");
 
-            AddSep("Step 0B 安装角");
+            AddSep("Step 0B 天底点标定");
             _tolB = new NumericUpDown(); AddRow("最大偏差 ≤ (°)", _tolB, 0.005m, 1m, 3, "随 R 近似放大");
 
             AddSep("Step 0C 航向");

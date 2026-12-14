@@ -274,7 +274,7 @@ namespace dsat_adj
             magCalibrationButton.Click += MagCalibrationButton_Click;
             grid.Controls.Add(magCalibrationButton, 0, 0);
 
-            // 出厂标定项：相机标定 / 安装角标定 / 航向标定 按 Step 0A→0B→0C 自上而下排列
+            // 出厂标定项：相机标定 / 天底点标定 / 航向标定 按 Step 0A→0B→0C 自上而下排列
             cameraCalibButton = CreateButton("Step 0A 相机标定", 102, false);
             cameraCalibButton.Dock = DockStyle.Fill;
             cameraCalibButton.Click += CameraCalibButton_Click;
@@ -285,7 +285,7 @@ namespace dsat_adj
             chipTimeCalibrationButton.Click += ChipTimeCalibrationButton_Click;
             grid.Controls.Add(chipTimeCalibrationButton, 0, 1);
 
-            mountingCalibButton = CreateButton("Step 0B 安装角标定", 102, false);
+            mountingCalibButton = CreateButton("Step 0B 天底点标定", 102, false);
             mountingCalibButton.Dock = DockStyle.Fill;
             mountingCalibButton.Click += MountingCalibButton_Click;
             grid.Controls.Add(mountingCalibButton, 1, 1);
@@ -300,7 +300,7 @@ namespace dsat_adj
             instrumentCalibButton.Click += InstrumentCalibButton_Click;
             grid.Controls.Add(instrumentCalibButton, 1, 2);
 
-            importCalibButton = CreateButton("导入出厂校准 / 现场参数(H·D)", 0, false);
+            importCalibButton = CreateButton("导入出厂校准", 0, false);
             importCalibButton.Dock = DockStyle.Fill;
             importCalibButton.Click += ImportCalibButton_Click;
             grid.Controls.Add(importCalibButton, 0, 3);

@@ -16,10 +16,8 @@ namespace dsat_cal.UI.Acquisition
 
         public readonly Step0CInput C;
         public readonly Step0DInput D;
-        public readonly Step0BInput B;
 
         public int StationCount { get; private set; }
-        public int MountingFrameCount { get; private set; }
 
         public ManualAcquisition(ISceneCapture scene, AcquisitionSettings s, Action<string> log)
         {
@@ -44,7 +42,6 @@ namespace dsat_cal.UI.Acquisition
                 SigmaRotLimit_mm = 0.3,
                 Meta = BuildMeta(s)
             };
-            B = new Step0BInput { DeviceId = s.DeviceId, ToleranceDeg = 0.05, Samples = new List<MountingSample>() };
         }
 
         private static CalibrationMeta BuildMeta(AcquisitionSettings s)
@@ -66,7 +63,6 @@ namespace dsat_cal.UI.Acquisition
         public void ApplyThresholds(Acquisition.CalibrationThresholds t)
         {
             if (t == null) return;
-            B.ToleranceDeg = t.ToleranceDegB;
             C.ToleranceDeg = t.ToleranceDegC;
             C.AzimuthCountMin = t.AzimuthCountMin;
             D.SigmaRotLimit_mm = t.SigmaRotLimit_mm;
@@ -96,18 +92,6 @@ namespace dsat_cal.UI.Acquisition
             _log(string.Format("  本站 {0:F0}° 采 {1} 帧；累计站数 {2}", nominalAz, n, StationCount));
         }
 
-        /// <summary>采集当前铅垂会话(0B)：设备铅垂悬挂，铅垂线成像于天底点，逐帧追加。</summary>
-        public void CaptureMounting(int frames)
-        {
-            for (int i = 0; i < frames; i++)
-            {
-                var f = FrameQuality.CaptureNadirWithRetry(() => _scene.CaptureNadir(), _s, _s.MaxReframes, _log, "0B");
-                B.Samples.Add(new MountingSample { NadirUPx = f.NadirUPx, NadirVPx = f.NadirVPx });
-                MountingFrameCount++;
-            }
-            _log(string.Format("  0B 铅垂会话追加 {0} 帧；累计 {1}", frames, MountingFrameCount));
-        }
-
         public void SaveRotation(string outDir, out string p0c, out string p0d)
         {
             Directory.CreateDirectory(outDir);
@@ -115,14 +99,6 @@ namespace dsat_cal.UI.Acquisition
             p0d = Path.Combine(outDir, "0D_input.json");
             JsonUtil.Write(p0c, C);
             JsonUtil.Write(p0d, D);
-        }
-
-        public string SaveMounting(string outDir)
-        {
-            Directory.CreateDirectory(outDir);
-            string p = Path.Combine(outDir, "0B_input.json");
-            JsonUtil.Write(p, B);
-            return p;
         }
 
         /// <summary>释放底层场景(真实源=相机/IMU 连接；T15)。</summary>

@@ -122,6 +122,8 @@ namespace dsat_cal.Shared.Engine.Models
         [DataMember] public string Message;
         [DataMember] public double DeltaPitch;      // 稳健均值(°)
         [DataMember] public double DeltaRoll;
+        [DataMember] public double NadirU;          // 天底点像素 u 均值(现场算法替代主点的交付量)
+        [DataMember] public double NadirV;
         [DataMember] public double MaxDeviationDeg; // 各次相对均值最大偏差
         [DataMember] public int SampleCount;
         [DataMember] public double ToleranceDeg;    // 回显当次实际阈值
