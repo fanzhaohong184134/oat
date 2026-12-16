@@ -221,6 +221,9 @@ namespace dsat_cal.Shared.Engine.Models
         [DataMember] public double MagneticDeclinationDeg;
         [DataMember] public double AlphaBoardDeg;
         [DataMember] public List<VerifyFrame> Frames;
+        [DataMember] public double ScaleMmPerPixel;   // 角标反推尺度(mm/px)，对点方案核心参数
+        [DataMember] public double NadirU;            // 天底点像素 u（0B 产出，对点方案做原点）
+        [DataMember] public double NadirV;            // 天底点像素 v
         [DataMember] public double SigmaRotLimit_mm = 0.3;
         [DataMember] public CalibrationMeta Meta;   // 采集元数据(留痕，不参与解算)
 

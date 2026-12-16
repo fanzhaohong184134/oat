@@ -170,7 +170,8 @@ namespace dsat_cal.Shared.Engine
                 double sumSE = 0, sumSN = 0, sumMagErr = 0; int n = 0;
                 foreach (var f in kv.Value)
                 {
-                    ComputeSysOffset(f, k, inp.DeltaPitch, inp.DeltaRoll, inp.PsiOffsetDeg,
+                    ComputeSysOffset(f, inp.ScaleMmPerPixel, inp.NadirU, inp.NadirV,
+                        inp.DeltaPitch, inp.DeltaRoll, inp.PsiOffsetDeg,
                         inp.MagneticDeclinationDeg, out double dE, out double dN);
                     sumSE += dE; sumSN += dN;
                     // 磁航向误差 = (AngleZ+D+ψ_offset) − 相机 X 轴真方位(α_board + θ_img)
@@ -244,14 +245,19 @@ namespace dsat_cal.Shared.Engine
         ///   N = dx·cos h − dy·sin h
         /// (注意与"以 Y_cam 为基准"的旧式矩阵相差 90°, 勿混用。)
         /// </remarks>
-        public static void ComputeSysOffset(VerifyFrame f, CameraIntrinsics k,
+        /// <summary>对点方案产品链：天底点做原点 + 角标尺度反推，替代 PnP 的 (u−cx)/fx×H。</summary>
+        public static void ComputeSysOffset(VerifyFrame f, double scaleMmPerPixel,
+            double nadirU, double nadirV,
             double deltaPitch, double deltaRoll, double psiOffset, double magDecl,
             out double dE, out double dN)
         {
-            double dx = (f.UCorrPx - k.Cx) / k.Fx * f.H_mm;
-            double dy = (f.VCorrPx - k.Cy) / k.Fy * f.H_mm;
-            dx += f.H_mm * Math.Tan((f.ImuAngleYDeg + deltaPitch) * Deg2Rad);
-            dy += f.H_mm * Math.Tan((f.ImuAngleXDeg + deltaRoll) * Deg2Rad);
+            // 对点方案：dx = (u − NadirU) × scale，替代 (u−Cx)/fx × H
+            double dx = (f.UCorrPx - nadirU) * scaleMmPerPixel;
+            double dy = (f.VCorrPx - nadirV) * scaleMmPerPixel;
+            // 倾角修正：H 已废弃，用默认 400mm 近似（倾角修正量级小，与 OffsetCalculator 一致）
+            const double H = 400.0;
+            dx += H * Math.Tan((f.ImuAngleYDeg + deltaPitch) * Deg2Rad);
+            dy += H * Math.Tan((f.ImuAngleXDeg + deltaRoll) * Deg2Rad);
             double heading = (f.ImuAngleZDeg + magDecl + psiOffset) * Deg2Rad;
             dE = dx * Math.Sin(heading) + dy * Math.Cos(heading);
             dN = dx * Math.Cos(heading) - dy * Math.Sin(heading);

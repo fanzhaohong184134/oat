@@ -172,6 +172,14 @@ namespace dsat_cal.Shared.Engine
                 parts.Add(string.Format("δpitch={0:F4}° δroll={1:F4}°", cfg.DeltaPitch, cfg.DeltaRoll));
             }
 
+            // 天底点(0B)：对点方案做原点
+            if (cfg.HasMounting)
+            {
+                inp.NadirU = cfg.NadirU;
+                inp.NadirV = cfg.NadirV;
+                parts.Add(string.Format("NadirU={0:F1} NadirV={1:F1}", cfg.NadirU, cfg.NadirV));
+            }
+
             // 航向偏置(0C)
             if (cfg.HasHeading)
             {

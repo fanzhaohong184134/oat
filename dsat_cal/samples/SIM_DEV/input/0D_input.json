@@ -1,301 +1,304 @@
 {
-  "DeviceId": "AT1",
-  "Intrinsics": {
-    "Fx": 2200,
-    "Fy": 2200,
-    "Cx": 1224,
-    "Cy": 1024,
-    "K1": -0.12,
-    "K2": 0.03,
-    "P1": 0,
-    "P2": 0,
-    "ImageWidth": 2448,
-    "ImageHeight": 2048
-  },
-  "DeltaPitch": 0.0267,
-  "DeltaRoll": -0.0163,
-  "PsiOffsetDeg": 12.34,
-  "MagneticDeclinationDeg": -6.5,
-  "AlphaBoardDeg": 30,
-  "Frames": [
-    {
-      "NominalAzimuthDeg": 0,
-      "UCorrPx": 1255.9284,
-      "VCorrPx": 1076.5423,
-      "H_mm": 400,
-      "ImuAngleXDeg": 0,
-      "ImuAngleYDeg": 0,
-      "ImuAngleZDeg": 0,
-      "ThetaImgBoardDeg": -24.16
-    },
-    {
-      "NominalAzimuthDeg": 0,
-      "UCorrPx": 1255.9584,
-      "VCorrPx": 1076.5573,
-      "H_mm": 400,
-      "ImuAngleXDeg": 0,
-      "ImuAngleYDeg": 0,
-      "ImuAngleZDeg": 0,
-      "ThetaImgBoardDeg": -24.16
-    },
-    {
-      "NominalAzimuthDeg": 0,
-      "UCorrPx": 1255.9084,
-      "VCorrPx": 1076.5323,
-      "H_mm": 400,
-      "ImuAngleXDeg": 0,
-      "ImuAngleYDeg": 0,
-      "ImuAngleZDeg": 0,
-      "ThetaImgBoardDeg": -24.16
-    },
-    {
-      "NominalAzimuthDeg": 45,
-      "UCorrPx": 1283.0869,
-      "VCorrPx": 1038.0846,
-      "H_mm": 400,
-      "ImuAngleXDeg": 0,
-      "ImuAngleYDeg": 0,
-      "ImuAngleZDeg": 45,
-      "ThetaImgBoardDeg": 20.84
-    },
-    {
-      "NominalAzimuthDeg": 45,
-      "UCorrPx": 1282.9369,
-      "VCorrPx": 1038.0096,
-      "H_mm": 400,
-      "ImuAngleXDeg": 0,
-      "ImuAngleYDeg": 0,
-      "ImuAngleZDeg": 45,
-      "ThetaImgBoardDeg": 20.84
-    },
-    {
-      "NominalAzimuthDeg": 45,
-      "UCorrPx": 1283.0269,
-      "VCorrPx": 1038.0546,
-      "H_mm": 400,
-      "ImuAngleXDeg": 0,
-      "ImuAngleYDeg": 0,
-      "ImuAngleZDeg": 45,
-      "ThetaImgBoardDeg": 20.84
-    },
-    {
-      "NominalAzimuthDeg": 90,
-      "UCorrPx": 1274.8112,
-      "VCorrPx": 991.6323,
-      "H_mm": 400,
-      "ImuAngleXDeg": 0,
-      "ImuAngleYDeg": 0,
-      "ImuAngleZDeg": 90,
-      "ThetaImgBoardDeg": 65.84
-    },
-    {
-      "NominalAzimuthDeg": 90,
-      "UCorrPx": 1274.9512,
-      "VCorrPx": 991.7023,
-      "H_mm": 400,
-      "ImuAngleXDeg": 0,
-      "ImuAngleYDeg": 0,
-      "ImuAngleZDeg": 90,
-      "ThetaImgBoardDeg": 65.84
-    },
-    {
-      "NominalAzimuthDeg": 90,
-      "UCorrPx": 1274.8612,
-      "VCorrPx": 991.6573,
-      "H_mm": 400,
-      "ImuAngleXDeg": 0,
-      "ImuAngleYDeg": 0,
-      "ImuAngleZDeg": 90,
-      "ThetaImgBoardDeg": 65.84
-    },
-    {
-      "NominalAzimuthDeg": 135,
-      "UCorrPx": 1236.4335,
-      "VCorrPx": 964.6387,
-      "H_mm": 400,
-      "ImuAngleXDeg": 0,
-      "ImuAngleYDeg": 0,
-      "ImuAngleZDeg": 135,
-      "ThetaImgBoardDeg": 110.84
-    },
-    {
-      "NominalAzimuthDeg": 135,
-      "UCorrPx": 1236.3435,
-      "VCorrPx": 964.5937,
-      "H_mm": 400,
-      "ImuAngleXDeg": 0,
-      "ImuAngleYDeg": 0,
-      "ImuAngleZDeg": 135,
-      "ThetaImgBoardDeg": 110.84
-    },
-    {
-      "NominalAzimuthDeg": 135,
-      "UCorrPx": 1236.4535,
-      "VCorrPx": 964.6487,
-      "H_mm": 400,
-      "ImuAngleXDeg": 0,
-      "ImuAngleYDeg": 0,
-      "ImuAngleZDeg": 135,
-      "ThetaImgBoardDeg": 110.84
-    },
-    {
-      "NominalAzimuthDeg": 180,
-      "UCorrPx": 1189.9612,
-      "VCorrPx": 972.6795,
-      "H_mm": 400,
-      "ImuAngleXDeg": 0,
-      "ImuAngleYDeg": 0,
-      "ImuAngleZDeg": 180,
-      "ThetaImgBoardDeg": 155.84
-    },
-    {
-      "NominalAzimuthDeg": 180,
-      "UCorrPx": 1190.0712,
-      "VCorrPx": 972.7345,
-      "H_mm": 400,
-      "ImuAngleXDeg": 0,
-      "ImuAngleYDeg": 0,
-      "ImuAngleZDeg": 180,
-      "ThetaImgBoardDeg": 155.84
-    },
-    {
-      "NominalAzimuthDeg": 180,
-      "UCorrPx": 1189.9712,
-      "VCorrPx": 972.6845,
-      "H_mm": 400,
-      "ImuAngleXDeg": 0,
-      "ImuAngleYDeg": 0,
-      "ImuAngleZDeg": 180,
-      "ThetaImgBoardDeg": 155.84
-    },
-    {
-      "NominalAzimuthDeg": 225,
-      "UCorrPx": 1163.0527,
-      "VCorrPx": 1011.2621,
-      "H_mm": 400,
-      "ImuAngleXDeg": 0,
-      "ImuAngleYDeg": 0,
-      "ImuAngleZDeg": 225,
-      "ThetaImgBoardDeg": 200.84
-    },
-    {
-      "NominalAzimuthDeg": 225,
-      "UCorrPx": 1162.9027,
-      "VCorrPx": 1011.1871,
-      "H_mm": 400,
-      "ImuAngleXDeg": 0,
-      "ImuAngleYDeg": 0,
-      "ImuAngleZDeg": 225,
-      "ThetaImgBoardDeg": 200.84
-    },
-    {
-      "NominalAzimuthDeg": 225,
-      "UCorrPx": 1162.9827,
-      "VCorrPx": 1011.2271,
-      "H_mm": 400,
-      "ImuAngleXDeg": 0,
-      "ImuAngleYDeg": 0,
-      "ImuAngleZDeg": 225,
-      "ThetaImgBoardDeg": 200.84
-    },
-    {
-      "NominalAzimuthDeg": 270,
-      "UCorrPx": 1171.0184,
-      "VCorrPx": 1057.5594,
-      "H_mm": 400,
-      "ImuAngleXDeg": 0,
-      "ImuAngleYDeg": 0,
-      "ImuAngleZDeg": 270,
-      "ThetaImgBoardDeg": 245.84
-    },
-    {
-      "NominalAzimuthDeg": 270,
-      "UCorrPx": 1171.0984,
-      "VCorrPx": 1057.5994,
-      "H_mm": 400,
-      "ImuAngleXDeg": 0,
-      "ImuAngleYDeg": 0,
-      "ImuAngleZDeg": 270,
-      "ThetaImgBoardDeg": 245.84
-    },
-    {
-      "NominalAzimuthDeg": 270,
-      "UCorrPx": 1170.9984,
-      "VCorrPx": 1057.5494,
-      "H_mm": 400,
-      "ImuAngleXDeg": 0,
-      "ImuAngleYDeg": 0,
-      "ImuAngleZDeg": 270,
-      "ThetaImgBoardDeg": 245.84
-    },
-    {
-      "NominalAzimuthDeg": 315,
-      "UCorrPx": 1209.636,
-      "VCorrPx": 1084.673,
-      "H_mm": 400,
-      "ImuAngleXDeg": 0,
-      "ImuAngleYDeg": 0,
-      "ImuAngleZDeg": 315,
-      "ThetaImgBoardDeg": 290.84
-    },
-    {
-      "NominalAzimuthDeg": 315,
-      "UCorrPx": 1209.536,
-      "VCorrPx": 1084.623,
-      "H_mm": 400,
-      "ImuAngleXDeg": 0,
-      "ImuAngleYDeg": 0,
-      "ImuAngleZDeg": 315,
-      "ThetaImgBoardDeg": 290.84
-    },
-    {
-      "NominalAzimuthDeg": 315,
-      "UCorrPx": 1209.616,
-      "VCorrPx": 1084.663,
-      "H_mm": 400,
-      "ImuAngleXDeg": 0,
-      "ImuAngleYDeg": 0,
-      "ImuAngleZDeg": 315,
-      "ThetaImgBoardDeg": 290.84
-    }
-  ],
-  "ExternalTruths": [
-    {
-      "NominalAzimuthDeg": 0,
-      "CertNo": "SIM-TS-2026-01",
-      "TruthE_mm": 10,
-      "TruthN_mm": 5
-    },
-    {
-      "NominalAzimuthDeg": 90,
-      "CertNo": "SIM-TS-2026-01",
-      "TruthE_mm": 10,
-      "TruthN_mm": 5
-    },
-    {
-      "NominalAzimuthDeg": 180,
-      "CertNo": "SIM-TS-2026-01",
-      "TruthE_mm": 10,
-      "TruthN_mm": 5
-    },
-    {
-      "NominalAzimuthDeg": 270,
-      "CertNo": "SIM-TS-2026-01",
-      "TruthE_mm": 10,
-      "TruthN_mm": 5
-    }
-  ],
-  "SigmaRotLimit_mm": 0.3,
-  "AbsDevLimit_mm": 0.3,
-  "PredictedErrRef_mm": 1,
-  "Meta": {
-    "CameraSerial": "SIM-CAM-0001",
-    "LensModel": "SIM-LENS-12mm",
-    "BoardId": "SIM-BOARD-001",
-    "CrosshairSpacingMm": 40,
-    "CrossArmMm": 6,
-    "TemperatureC": 25,
-    "HumidityPct": 45,
-    "Operator": "模拟演练"
-  }
+    "DeviceId":  "AT1",
+    "Intrinsics":  {
+                       "Fx":  2200,
+                       "Fy":  2200,
+                       "Cx":  1224,
+                       "Cy":  1024,
+                       "K1":  -0.12,
+                       "K2":  0.03,
+                       "P1":  0,
+                       "P2":  0,
+                       "ImageWidth":  2448,
+                       "ImageHeight":  2048
+                   },
+    "DeltaPitch":  0.0267,
+    "DeltaRoll":  -0.0163,
+    "PsiOffsetDeg":  12.34,
+    "MagneticDeclinationDeg":  -6.5,
+    "AlphaBoardDeg":  30,
+    "ScaleMmPerPixel":  0.2,
+    "NadirU":  1223.37,
+    "NadirV":  1025.03,
+    "Frames":  [
+                   {
+                       "NominalAzimuthDeg":  0,
+                       "UCorrPx":  1252.3958,
+                       "VCorrPx":  1072.7957,
+                       "H_mm":  400,
+                       "ImuAngleXDeg":  0,
+                       "ImuAngleYDeg":  0,
+                       "ImuAngleZDeg":  0,
+                       "ThetaImgBoardDeg":  -24.16
+                   },
+                   {
+                       "NominalAzimuthDeg":  0,
+                       "UCorrPx":  1252.4258,
+                       "VCorrPx":  1072.8107,
+                       "H_mm":  400,
+                       "ImuAngleXDeg":  0,
+                       "ImuAngleYDeg":  0,
+                       "ImuAngleZDeg":  0,
+                       "ThetaImgBoardDeg":  -24.16
+                   },
+                   {
+                       "NominalAzimuthDeg":  0,
+                       "UCorrPx":  1252.3758,
+                       "VCorrPx":  1072.7857,
+                       "H_mm":  400,
+                       "ImuAngleXDeg":  0,
+                       "ImuAngleYDeg":  0,
+                       "ImuAngleZDeg":  0,
+                       "ThetaImgBoardDeg":  -24.16
+                   },
+                   {
+                       "NominalAzimuthDeg":  45,
+                       "UCorrPx":  1277.0945,
+                       "VCorrPx":  1037.8387,
+                       "H_mm":  400,
+                       "ImuAngleXDeg":  0,
+                       "ImuAngleYDeg":  0,
+                       "ImuAngleZDeg":  45,
+                       "ThetaImgBoardDeg":  20.84
+                   },
+                   {
+                       "NominalAzimuthDeg":  45,
+                       "UCorrPx":  1276.9445,
+                       "VCorrPx":  1037.7637,
+                       "H_mm":  400,
+                       "ImuAngleXDeg":  0,
+                       "ImuAngleYDeg":  0,
+                       "ImuAngleZDeg":  45,
+                       "ThetaImgBoardDeg":  20.84
+                   },
+                   {
+                       "NominalAzimuthDeg":  45,
+                       "UCorrPx":  1277.0345,
+                       "VCorrPx":  1037.8087,
+                       "H_mm":  400,
+                       "ImuAngleXDeg":  0,
+                       "ImuAngleYDeg":  0,
+                       "ImuAngleZDeg":  45,
+                       "ThetaImgBoardDeg":  20.84
+                   },
+                   {
+                       "NominalAzimuthDeg":  90,
+                       "UCorrPx":  1269.5547,
+                       "VCorrPx":  995.6012,
+                       "H_mm":  400,
+                       "ImuAngleXDeg":  0,
+                       "ImuAngleYDeg":  0,
+                       "ImuAngleZDeg":  90,
+                       "ThetaImgBoardDeg":  65.84
+                   },
+                   {
+                       "NominalAzimuthDeg":  90,
+                       "UCorrPx":  1269.6947,
+                       "VCorrPx":  995.6712,
+                       "H_mm":  400,
+                       "ImuAngleXDeg":  0,
+                       "ImuAngleYDeg":  0,
+                       "ImuAngleZDeg":  90,
+                       "ThetaImgBoardDeg":  65.84
+                   },
+                   {
+                       "NominalAzimuthDeg":  90,
+                       "UCorrPx":  1269.6047,
+                       "VCorrPx":  995.6262,
+                       "H_mm":  400,
+                       "ImuAngleXDeg":  0,
+                       "ImuAngleYDeg":  0,
+                       "ImuAngleZDeg":  90,
+                       "ThetaImgBoardDeg":  65.84
+                   },
+                   {
+                       "NominalAzimuthDeg":  135,
+                       "UCorrPx":  1234.6778,
+                       "VCorrPx":  971.0675,
+                       "H_mm":  400,
+                       "ImuAngleXDeg":  0,
+                       "ImuAngleYDeg":  0,
+                       "ImuAngleZDeg":  135,
+                       "ThetaImgBoardDeg":  110.84
+                   },
+                   {
+                       "NominalAzimuthDeg":  135,
+                       "UCorrPx":  1234.5878,
+                       "VCorrPx":  971.0225,
+                       "H_mm":  400,
+                       "ImuAngleXDeg":  0,
+                       "ImuAngleYDeg":  0,
+                       "ImuAngleZDeg":  135,
+                       "ThetaImgBoardDeg":  110.84
+                   },
+                   {
+                       "NominalAzimuthDeg":  135,
+                       "UCorrPx":  1234.6978,
+                       "VCorrPx":  971.0775,
+                       "H_mm":  400,
+                       "ImuAngleXDeg":  0,
+                       "ImuAngleYDeg":  0,
+                       "ImuAngleZDeg":  135,
+                       "ThetaImgBoardDeg":  110.84
+                   },
+                   {
+                       "NominalAzimuthDeg":  180,
+                       "UCorrPx":  1192.4202,
+                       "VCorrPx":  978.3723,
+                       "H_mm":  400,
+                       "ImuAngleXDeg":  0,
+                       "ImuAngleYDeg":  0,
+                       "ImuAngleZDeg":  180,
+                       "ThetaImgBoardDeg":  155.84
+                   },
+                   {
+                       "NominalAzimuthDeg":  180,
+                       "UCorrPx":  1192.5302,
+                       "VCorrPx":  978.4273,
+                       "H_mm":  400,
+                       "ImuAngleXDeg":  0,
+                       "ImuAngleYDeg":  0,
+                       "ImuAngleZDeg":  180,
+                       "ThetaImgBoardDeg":  155.84
+                   },
+                   {
+                       "NominalAzimuthDeg":  180,
+                       "UCorrPx":  1192.4302,
+                       "VCorrPx":  978.3773,
+                       "H_mm":  400,
+                       "ImuAngleXDeg":  0,
+                       "ImuAngleYDeg":  0,
+                       "ImuAngleZDeg":  180,
+                       "ThetaImgBoardDeg":  155.84
+                   },
+                   {
+                       "NominalAzimuthDeg":  225,
+                       "UCorrPx":  1167.9715,
+                       "VCorrPx":  1013.4542,
+                       "H_mm":  400,
+                       "ImuAngleXDeg":  0,
+                       "ImuAngleYDeg":  0,
+                       "ImuAngleZDeg":  225,
+                       "ThetaImgBoardDeg":  200.84
+                   },
+                   {
+                       "NominalAzimuthDeg":  225,
+                       "UCorrPx":  1167.8215,
+                       "VCorrPx":  1013.3792,
+                       "H_mm":  400,
+                       "ImuAngleXDeg":  0,
+                       "ImuAngleYDeg":  0,
+                       "ImuAngleZDeg":  225,
+                       "ThetaImgBoardDeg":  200.84
+                   },
+                   {
+                       "NominalAzimuthDeg":  225,
+                       "UCorrPx":  1167.9015,
+                       "VCorrPx":  1013.4192,
+                       "H_mm":  400,
+                       "ImuAngleXDeg":  0,
+                       "ImuAngleYDeg":  0,
+                       "ImuAngleZDeg":  225,
+                       "ThetaImgBoardDeg":  200.84
+                   },
+                   {
+                       "NominalAzimuthDeg":  270,
+                       "UCorrPx":  1175.2013,
+                       "VCorrPx":  1055.5368,
+                       "H_mm":  400,
+                       "ImuAngleXDeg":  0,
+                       "ImuAngleYDeg":  0,
+                       "ImuAngleZDeg":  270,
+                       "ThetaImgBoardDeg":  245.84
+                   },
+                   {
+                       "NominalAzimuthDeg":  270,
+                       "UCorrPx":  1175.2813,
+                       "VCorrPx":  1055.5768,
+                       "H_mm":  400,
+                       "ImuAngleXDeg":  0,
+                       "ImuAngleYDeg":  0,
+                       "ImuAngleZDeg":  270,
+                       "ThetaImgBoardDeg":  245.84
+                   },
+                   {
+                       "NominalAzimuthDeg":  270,
+                       "UCorrPx":  1175.1813,
+                       "VCorrPx":  1055.5268,
+                       "H_mm":  400,
+                       "ImuAngleXDeg":  0,
+                       "ImuAngleYDeg":  0,
+                       "ImuAngleZDeg":  270,
+                       "ThetaImgBoardDeg":  245.84
+                   },
+                   {
+                       "NominalAzimuthDeg":  315,
+                       "UCorrPx":  1210.3182,
+                       "VCorrPx":  1080.1905,
+                       "H_mm":  400,
+                       "ImuAngleXDeg":  0,
+                       "ImuAngleYDeg":  0,
+                       "ImuAngleZDeg":  315,
+                       "ThetaImgBoardDeg":  290.84
+                   },
+                   {
+                       "NominalAzimuthDeg":  315,
+                       "UCorrPx":  1210.2182,
+                       "VCorrPx":  1080.1405,
+                       "H_mm":  400,
+                       "ImuAngleXDeg":  0,
+                       "ImuAngleYDeg":  0,
+                       "ImuAngleZDeg":  315,
+                       "ThetaImgBoardDeg":  290.84
+                   },
+                   {
+                       "NominalAzimuthDeg":  315,
+                       "UCorrPx":  1210.2982,
+                       "VCorrPx":  1080.1805,
+                       "H_mm":  400,
+                       "ImuAngleXDeg":  0,
+                       "ImuAngleYDeg":  0,
+                       "ImuAngleZDeg":  315,
+                       "ThetaImgBoardDeg":  290.84
+                   }
+               ],
+    "ExternalTruths":  [
+                           {
+                               "NominalAzimuthDeg":  0,
+                               "CertNo":  "SIM-TS-2026-01",
+                               "TruthE_mm":  10,
+                               "TruthN_mm":  5
+                           },
+                           {
+                               "NominalAzimuthDeg":  90,
+                               "CertNo":  "SIM-TS-2026-01",
+                               "TruthE_mm":  10,
+                               "TruthN_mm":  5
+                           },
+                           {
+                               "NominalAzimuthDeg":  180,
+                               "CertNo":  "SIM-TS-2026-01",
+                               "TruthE_mm":  10,
+                               "TruthN_mm":  5
+                           },
+                           {
+                               "NominalAzimuthDeg":  270,
+                               "CertNo":  "SIM-TS-2026-01",
+                               "TruthE_mm":  10,
+                               "TruthN_mm":  5
+                           }
+                       ],
+    "SigmaRotLimit_mm":  0.3,
+    "AbsDevLimit_mm":  0.3,
+    "PredictedErrRef_mm":  1,
+    "Meta":  {
+                 "CameraSerial":  "SIM-CAM-0001",
+                 "LensModel":  "SIM-LENS-12mm",
+                 "BoardId":  "SIM-BOARD-001",
+                 "CrosshairSpacingMm":  40,
+                 "CrossArmMm":  6,
+                 "TemperatureC":  25,
+                 "HumidityPct":  45,
+                 "Operator":  "模拟演练"
+             }
 }

@@ -114,6 +114,8 @@
 | `PsiOffsetDeg` | ψ_offset（同上） |
 | `MagneticDeclinationDeg` | D（同上） |
 | `AlphaBoardDeg` | 板真方位（同上） |
+| `ScaleMmPerPixel` | 角标反推尺度（mm/px），对点方案核心参数 |
+| `NadirU` / `NadirV` | 天底点像素（0B 产出，对点方案做原点，实际解算以 config 覆盖后为准） |
 | `Frames[]` | 逐帧验证样本（见下） |
 | `ExternalTruths[]` | 外部真值抽样（必选，缺失则不放行） |
 | `SigmaRotLimit_mm` | σ_rot 合格阈值（默认 0.3 mm） |

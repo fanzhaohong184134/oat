@@ -14,6 +14,8 @@ $alpha = 30.0; $D = -6.5; $psiTrue = 12.34
 $dpitch = 0.0267; $droll = -0.0163
 $fx=2200.0;$fy=2200.0;$cx=1224.0;$cy=1024.0;$Hmm=400.0
 $offE=10.0;$offN=5.0
+$scale=0.2  # 40mm / 200px
+$nadirU=1223.37; $nadirV=1025.03
 
 function Write-Json($obj, $path) {
   # ConvertTo-Json 缩进 2 空格，与引擎输出格式一致
@@ -105,8 +107,9 @@ for($i=0;$i -lt $phis.Count;$i++){
   # 每个方位 3 帧，帧间像素噪声不同（均值逼近真值）
   $us = @($noiseU[$i], $noiseU2[$i], $noiseU3[$i])
   for($f=0;$f -lt 3;$f++){
-    $u = $cx + $dxm*$fx/$Hmm + $us[$f]
-    $v = $cy + $dym*$fy/$Hmm + ($us[$f]*0.5)
+    # 对点方案：u = NadirU + dxm / scale（替代 PnP 的 cx + dxm*fx/H）
+    $u = $nadirU + $dxm/$scale + $us[$f]
+    $v = $nadirV + $dym/$scale + ($us[$f]*0.5)
     $frames += [ordered]@{
       NominalAzimuthDeg = $phi
       UCorrPx = [math]::Round($u,4)
@@ -131,6 +134,9 @@ Write-Json ([ordered]@{
   PsiOffsetDeg = $psiTrue
   MagneticDeclinationDeg = $D
   AlphaBoardDeg = $alpha
+  ScaleMmPerPixel = $scale
+  NadirU = $nadirU
+  NadirV = $nadirV
   Frames = $frames
   # 外部真值(必选)：各方位 offset 真值 = 模拟真值(带证书留痕)
   ExternalTruths = @(
