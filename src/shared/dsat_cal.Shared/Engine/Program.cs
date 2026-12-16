@@ -59,6 +59,9 @@ namespace dsat_cal.Shared.Engine
                 string deviceRoot = a.ContainsKey("device-root") ? a["device-root"] : null;
                 string deviceId = a.ContainsKey("device-id") ? a["device-id"] : null;
                 string reportPath = a.ContainsKey("report") ? a["report"] : null;
+                // APPLY_CONFIG 专用的原始输入 JSON(0C 输入)：UI 流程里输入与输出不同目录，
+                // 供 0C 分支回读 α_board/D，避免写 0 进 config 使 0D heading 整体偏移。
+                string inputJsonPath = a.ContainsKey("input-json") ? a["input-json"] : null;
                 // T4 结果确认流程：UI 先带 --no-config 执行(只解算+归档)，用户在界面确认结果
                 // 后再用 APPLY_CONFIG 把已归档的输出回填 config。直接跑(不带开关)保持旧语义。
                 bool noConfig = a.ContainsKey("no-config") &&
@@ -75,7 +78,7 @@ namespace dsat_cal.Shared.Engine
                     case "0B": passed = Do0B(inputPath, out outputJson, out summary, noConfig ? null : configPath, ref deviceId); break;
                     case "0C": passed = Do0C(inputPath, out outputJson, out summary, noConfig ? null : configPath, ref deviceId); break;
                     case "0D": passed = Do0D(inputPath, out outputJson, out summary, configPath, ref deviceId, reportPath, deviceRoot, out effectiveInputJson); break;
-                    case "APPLY_CONFIG": return DoApplyConfig(inputPath, configPath, ref deviceId);
+                    case "APPLY_CONFIG": return DoApplyConfig(inputPath, configPath, ref deviceId, inputJsonPath);
                     case "REPORT": return DoReport(inputPath, configPath, deviceRoot, deviceId, reportPath);
                     default: Console.Error.WriteLine("未知步骤: " + step); return 1;
                 }
@@ -302,6 +305,9 @@ namespace dsat_cal.Shared.Engine
                 {
                     cfg.Verified = true;
                     cfg.VerifiedAtUtc = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
+                    // 同步角标间距到 config（dsat 导入时用 CrosshairSpacingMm 反推尺度）
+                    if (inp.Meta != null)
+                        cfg.CrosshairSpacingMm = inp.Meta.CrosshairSpacingMm;
                 });
             }
             else if (!o.Passed && configPath != null && File.Exists(configPath))
@@ -322,7 +328,7 @@ namespace dsat_cal.Shared.Engine
         /// UI 结果确认流程的落盘步骤：--input 指向 0A/0B/0C 的输出 JSON(归档或 0X_output.json)，
         /// 按该步骤合格时的同逻辑回填 calibration_config.json。输出 JSON 的 Passed=false 时拒绝写入。
         /// </summary>
-        private static int DoApplyConfig(string inputPath, string configPath, ref string deviceId)
+        private static int DoApplyConfig(string inputPath, string configPath, ref string deviceId, string inputJsonPath = null)
         {
             if (configPath == null) { Console.Error.WriteLine("APPLY_CONFIG 需要 --config。"); return 1; }
 
@@ -358,9 +364,10 @@ namespace dsat_cal.Shared.Engine
             {
                 var o = Json.ReadFile<Step0COutput>(inputPath);
                 if (!o.Passed) { Console.Error.WriteLine("该 0C 输出为未通过判据，拒绝写入 config。"); return 2; }
-                // 0C 还需要 α_board/D(来自输入 JSON)；从同目录 0C_input*.json 找不到时用 config 现值
+                // 0C 还需要 α_board/D(来自输入 JSON)：优先用 --input-json 指定的原始输入，
+                // 其次找输出同目录/上一级的 0C_input*.json，都找不到时用 config 现值
                 double alpha = 0, decl = 0;
-                TryRead0CBounds(inputPath, out alpha, out decl);
+                TryRead0CBounds(inputJsonPath, inputPath, out alpha, out decl);
                 UpdateConfig(configPath, deviceId, cfg =>
                 {
                     cfg.PsiOffset = o.PsiOffsetDeg;
@@ -375,20 +382,37 @@ namespace dsat_cal.Shared.Engine
             return 1;
         }
 
-        /// <summary>从 0C 输出旁的输入文件(0C_input*.json)回读 α_board 与 D。</summary>
-        private static void TryRead0CBounds(string outputPath, out double alphaDeg, out double declDeg)
+        /// <summary>回读 0C 输入里的 α_board 与 D：优先 --input-json 指定文件；
+        /// 其次找输出同目录/上一级的 0C_input*.json(UI 流程输入在 acquired\、输出在 acquired\output\)。
+        /// 都找不到时保持 0，调用方沿用 config 现值。</summary>
+        private static void TryRead0CBounds(string inputJsonPath, string outputPath, out double alphaDeg, out double declDeg)
         {
             alphaDeg = 0; declDeg = 0;
             try
             {
-                string dir = Path.GetDirectoryName(outputPath);
-                foreach (var f in Directory.GetFiles(dir ?? ".", "0C_input*.json"))
+                if (!string.IsNullOrEmpty(inputJsonPath) && File.Exists(inputJsonPath))
                 {
-                    string j = File.ReadAllText(f);
-                    double a, d;
+                    string j = File.ReadAllText(inputJsonPath);
+                    double a, dd;
                     if (TryExtractJsonNumber(j, "AlphaBoardDeg", out a)) alphaDeg = a;
-                    if (TryExtractJsonNumber(j, "MagneticDeclinationDeg", out d)) declDeg = d;
+                    if (TryExtractJsonNumber(j, "MagneticDeclinationDeg", out dd)) declDeg = dd;
                     if (alphaDeg != 0 || declDeg != 0) return;
+                }
+                string dir = Path.GetDirectoryName(outputPath);
+                var searchDirs = new System.Collections.Generic.List<string> { dir ?? "." };
+                string parent = (dir != null && !string.IsNullOrEmpty(Path.GetDirectoryName(dir)))
+                    ? Path.GetDirectoryName(dir) : null;
+                if (parent != null) searchDirs.Add(parent);
+                foreach (var d in searchDirs)
+                {
+                    foreach (var f in Directory.GetFiles(d, "0C_input*.json"))
+                    {
+                        string j = File.ReadAllText(f);
+                        double a, dd;
+                        if (TryExtractJsonNumber(j, "AlphaBoardDeg", out a)) alphaDeg = a;
+                        if (TryExtractJsonNumber(j, "MagneticDeclinationDeg", out dd)) declDeg = dd;
+                        if (alphaDeg != 0 || declDeg != 0) return;
+                    }
                 }
             }
             catch { }
@@ -531,17 +555,12 @@ namespace dsat_cal.Shared.Engine
                         sup.TargetBoardCertExpiry = s.TargetBoardCertExpiry;
                         sup.AlphaBoardCertNo = s.AlphaBoardCertNo;
                         sup.AlphaBoardCertExpiry = s.AlphaBoardCertExpiry;
-                        sup.LaserHeightCertNo = s.LaserHeightCertNo;
-                        sup.LaserHeightCertExpiry = s.LaserHeightCertExpiry;
-                        sup.LevelMeterCertNo = s.LevelMeterCertNo;
-                        sup.LevelMeterCertExpiry = s.LevelMeterCertExpiry;
                         sup.Model = s.Model;
                         sup.SerialNumber = s.SerialNumber;
                         sup.CameraModel = s.CameraModel;
                         sup.Operator = s.Operator;
                         sup.AmbientTemp = s.AmbientTemp;
                         sup.AmbientHumidity = s.AmbientHumidity;
-                        sup.WorkHeightH = s.WorkHeightH;
                         if (s.AzimuthCount > 0) sup.AzimuthCount = s.AzimuthCount;
                     }
                 }
@@ -605,8 +624,7 @@ namespace dsat_cal.Shared.Engine
             catch { return; }
             if (s == null) return;
 
-            bool any = !string.IsNullOrEmpty(s.TargetBoardCertNo) || !string.IsNullOrEmpty(s.AlphaBoardCertNo)
-                    || !string.IsNullOrEmpty(s.LaserHeightCertNo) || !string.IsNullOrEmpty(s.LevelMeterCertNo);
+            bool any = !string.IsNullOrEmpty(s.TargetBoardCertNo) || !string.IsNullOrEmpty(s.AlphaBoardCertNo);
             if (!any) return;
 
             UpdateConfig(configPath, deviceId, cfg =>
@@ -615,10 +633,6 @@ namespace dsat_cal.Shared.Engine
                 { cfg.TargetBoardCertNo = s.TargetBoardCertNo; cfg.TargetBoardCertExpiry = s.TargetBoardCertExpiry; }
                 if (!string.IsNullOrEmpty(s.AlphaBoardCertNo))
                 { cfg.AlphaBoardCertNo = s.AlphaBoardCertNo; cfg.AlphaBoardCertExpiry = s.AlphaBoardCertExpiry; }
-                if (!string.IsNullOrEmpty(s.LaserHeightCertNo))
-                { cfg.LaserHeightCertNo = s.LaserHeightCertNo; cfg.LaserHeightCertExpiry = s.LaserHeightCertExpiry; }
-                if (!string.IsNullOrEmpty(s.LevelMeterCertNo))
-                { cfg.LevelMeterCertNo = s.LevelMeterCertNo; cfg.LevelMeterCertExpiry = s.LevelMeterCertExpiry; }
             });
         }
 
