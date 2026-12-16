@@ -217,6 +217,7 @@ namespace dsat_cal.UI.Wizards
                         var cfg = File.Exists(cfgPath)
                             ? Json.ReadFile<EngineModels.CalibrationConfig>(cfgPath)
                             : new EngineModels.CalibrationConfig();
+                        if (string.IsNullOrEmpty(cfg.DeviceId)) cfg.DeviceId = MainSettings().DeviceId;
                         cfg.PsiOffset = psiMean;
                         cfg.MagneticDeclination = _declination;
                         cfg.AlphaBoard = _alphaBoard;

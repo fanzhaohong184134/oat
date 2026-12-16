@@ -12,7 +12,7 @@
 | `dsat_cal.UI` | `dsat_cal.UI.exe` | 界面：采集输入、调用引擎、展示结果 |
 | `dsat_cal.Vision` | `dsat_cal.Vision.dll` | 视觉算法：ChArUco marker 检测 + 棋盘格角点 + Zhang 标定 + PnP（依赖 OpenCvSharp4） |
 | `installer` | zip / Inno Setup | 独立打包安装 |
-| `samples` | *_input.json | 可运行样例 |
+| `samples/SIM_DEV/input` | *_input.json | 可运行样例 |
 
 ## 构建
 
@@ -31,11 +31,11 @@ powershell -ExecutionPolicy Bypass -File installer\package.ps1
 
 ## 使用
 
-- 界面：运行 `dsat_cal.UI.exe`，填设备编号/设备根目录，点各步骤按钮选输入 JSON 执行；引擎自动写 `calibration_config.json` 并归档。
+- 界面：运行 `dsat_cal.UI.exe`，填设备编号/设备根目录，点各步骤按钮选输入 JSON 执行；引擎自动写 `device_info\<编号>\calibration_config.json` 并归档。
 - 命令行：
 
 ```
-dsat_cal.Engine.exe --step 0D --input samples\0D_input.json --output out.json --config calibration_config.json --device-root . --device-id AT1
+dsat_cal.Engine.exe --step 0D --input samples\SIM_DEV\input\0D_input.json --output out.json --config calibration_config.json --device-root . --device-id AT1
 ```
 
 ## 校准流程与判据

@@ -15,6 +15,20 @@ namespace dsat_cal.UI
 
         public EngineRunner(string enginePath) { EnginePath = enginePath; }
 
+        // 跟踪引擎子进程：UI 退出时 KillAll() 强杀，避免子进程残留锁住安装目录文件(卸载失败根因)
+        private static readonly System.Collections.Generic.List<System.Diagnostics.Process> _children =
+            new System.Collections.Generic.List<System.Diagnostics.Process>();
+
+        /// <summary>UI 退出时强杀所有引擎子进程(遗留子进程会锁住安装目录文件，导致卸载失败)。</summary>
+        public static void KillAll()
+        {
+            foreach (var p in _children)
+            {
+                try { if (!p.HasExited) p.Kill(); } catch { }
+            }
+            _children.Clear();
+        }
+
         public sealed class RunResult
         {
             public int ExitCode;
@@ -49,8 +63,9 @@ namespace dsat_cal.UI
         /// <summary>
         /// T4 结果确认流程第二步：把 0A/0B/0C 的(归档)输出 JSON 回填 calibration_config.json。
         /// 引擎侧 Passed=false 时拒绝写入(退出码 2)。
+        /// inputJsonPath：0C 原始输入 JSON 路径(供引擎回读 α_board/D，与输出不同目录时必须传)。
         /// </summary>
-        public RunResult ApplyConfig(string stepOutputJsonPath, string configPath, string deviceId)
+        public RunResult ApplyConfig(string stepOutputJsonPath, string configPath, string deviceId, string inputJsonPath = null)
         {
             if (!File.Exists(EnginePath))
                 throw new FileNotFoundException("未找到校准引擎: " + EnginePath);
@@ -58,6 +73,7 @@ namespace dsat_cal.UI
             var sb = new StringBuilder();
             sb.Append("--step APPLY_CONFIG");
             sb.Append(" --input ").Append(Q(stepOutputJsonPath));
+            if (!string.IsNullOrEmpty(inputJsonPath)) sb.Append(" --input-json ").Append(Q(inputJsonPath));
             if (!string.IsNullOrEmpty(configPath)) sb.Append(" --config ").Append(Q(configPath));
             if (!string.IsNullOrEmpty(deviceId)) sb.Append(" --device-id ").Append(Q(deviceId));
 
@@ -74,6 +90,7 @@ namespace dsat_cal.UI
             };
             using (var p = Process.Start(psi))
             {
+                _children.Add(p);
                 string so = p.StandardOutput.ReadToEnd();
                 string se = p.StandardError.ReadToEnd();
                 p.WaitForExit();
@@ -112,6 +129,7 @@ namespace dsat_cal.UI
             };
             using (var p = Process.Start(psi))
             {
+                _children.Add(p);
                 string so = p.StandardOutput.ReadToEnd();
                 string se = p.StandardError.ReadToEnd();
                 p.WaitForExit();
@@ -149,6 +167,7 @@ namespace dsat_cal.UI
             };
             using (var p = Process.Start(psi))
             {
+                _children.Add(p);
                 string so = p.StandardOutput.ReadToEnd();
                 string se = p.StandardError.ReadToEnd();
                 p.WaitForExit();

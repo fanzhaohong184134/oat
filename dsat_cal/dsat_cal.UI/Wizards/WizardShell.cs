@@ -164,7 +164,8 @@ namespace dsat_cal.UI.Wizards
         protected string ConfigPathOf()
         {
             var main = Application.OpenForms.OfType<MainForm>().FirstOrDefault();
-            return main != null ? main.ConfigFilePath : Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "calibration_config.json");
+            return main != null ? main.ConfigFilePath
+                : Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "device_info", "AT1", "calibration_config.json");
         }
 
         /// <summary>把前置缺失项列表转成展示文本。</summary>

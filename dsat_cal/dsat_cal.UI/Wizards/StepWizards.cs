@@ -517,7 +517,7 @@ namespace dsat_cal.UI.Wizards
                     var r = MessageBox.Show(this, "确认把 ψ_offset/α_board/D 写入 calibration_config.json？", "写入确认",
                         MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                     if (r != DialogResult.Yes) return "已取消写入：config 未变。";
-                    var apply = _runner().ApplyConfig(_output0C, ConfigPathOf(), _settings().DeviceId);
+                    var apply = _runner().ApplyConfig(_output0C, ConfigPathOf(), _settings().DeviceId, _input0C);
                     _log(apply.StdOut, Color.Black);
                     return apply.ExitCode == 0 ? null : "写入失败: " + apply.StdErr;
                 });

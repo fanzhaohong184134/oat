@@ -80,6 +80,8 @@ namespace dsat_cal.UI
                 RefreshStepLights();
             };
             RefreshStepLights();
+            // UI 退出时强杀引擎子进程：遗留子进程会锁住安装目录文件，导致卸载失败
+            FormClosing += (s, e) => EngineRunner.KillAll();
         }
 
         // ---- T5 向导入口 ----
@@ -402,7 +404,7 @@ namespace dsat_cal.UI
             ShowMode(true);
         }
 
-        /// <summary>载入模拟样例输入(无实物演练用)：从程序目录 samples 下找 0X_input.json。</summary>
+        /// <summary>载入模拟样例输入(无实物演练用)：从程序目录 samples\SIM_DEV\input 下找 0X_input.json。</summary>
         private void LoadSample(string step, int idx)
         {
             try
@@ -411,7 +413,7 @@ namespace dsat_cal.UI
                 if (!File.Exists(file))
                 {
                     SetStatus("未找到模拟样例", Color.DarkOrange);
-                    Log("未找到模拟样例：" + file + "（样例随安装包分发于程序目录 samples\\）", Color.DarkOrange);
+                    Log("未找到模拟样例：" + file + "（样例随安装包分发于程序目录 samples\\SIM_DEV\\input\\）", Color.DarkOrange);
                     return;
                 }
                 _stepInputs[idx].Text = file;
@@ -424,10 +426,10 @@ namespace dsat_cal.UI
             catch (Exception ex) { SetStatus("载入样例异常: " + ex.Message, Color.Firebrick); Log("异常: " + ex.Message, Color.Firebrick); }
         }
 
-        /// <summary>模拟样例目录：程序目录下 samples\（随安装包分发）。</summary>
+        /// <summary>模拟样例目录：程序目录 samples\SIM_DEV\input（随安装包分发）。</summary>
         private static string SamplesDir()
         {
-            return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "samples");
+            return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "samples", "SIM_DEV", "input");
         }
 
         /// <summary>流程总览：0A→0B→0C→0D 状态灯，点击切换当前步骤。</summary>
@@ -782,14 +784,22 @@ namespace dsat_cal.UI
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
             string eng = Path.Combine(baseDir, "dsat_cal.Engine.exe");
             if (File.Exists(eng)) _enginePath.Text = eng;
-            _deviceRoot.Text = baseDir.TrimEnd('\\');
+            // 模拟源：演练数据自包含在 samples\SIM_DEV(config/归档都写这里，避免写 Program Files 权限不足静默失败)
+            if (_dataSource != null && _dataSource.SelectedIndex == 0)
+            {
+                _deviceRoot.Text = Path.Combine(baseDir, "samples", "SIM_DEV");
+            }
+            else
+            {
+                _deviceRoot.Text = baseDir.TrimEnd('\\');
+            }
             AutoConfigFromRoot();
         }
 
         private void AutoConfigFromRoot()
         {
             if (!string.IsNullOrEmpty(_deviceRoot.Text))
-                _configPath.Text = Path.Combine(_deviceRoot.Text, "calibration_config.json");
+                _configPath.Text = Path.Combine(_deviceRoot.Text, "device_info", _deviceId.Text, "calibration_config.json");
         }
 
         private void RunStep(string step, string inputPath)
@@ -805,7 +815,11 @@ namespace dsat_cal.UI
                     }
                 }
                 string input = inputPath;
-                string outDir = Path.Combine(Path.GetDirectoryName(input), "output");
+                // 样例输入在 samples\SIM_DEV\input\ 时，输出放 samples\SIM_DEV\output\(与 input 平级)
+                string inputDir = Path.GetDirectoryName(input);
+                string outDir = Path.Combine(inputDir, "output");
+                if (inputDir != null && inputDir.EndsWith(Path.Combine("samples", "SIM_DEV", "input"), StringComparison.OrdinalIgnoreCase))
+                    outDir = Path.Combine(Path.GetDirectoryName(inputDir), "output");
                 Directory.CreateDirectory(outDir);
                 string output = Path.Combine(outDir, step + "_output.json");
 
