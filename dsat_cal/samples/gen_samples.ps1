@@ -31,7 +31,7 @@ Write-Json ([ordered]@{
   }
   ReprojRms = 0.32
   RmsLimitPx = 0.5
-}) "$dir\0A_input.json"
+}) "$dir\SIM_DEV\input\0A_input.json"
 
 # ---- 0B：铅垂线会话安装角样本(天底点像素 = 主点 + f·tan(δ)，逐帧小幅抖动) ----
 $noiseB = @(
@@ -58,7 +58,7 @@ Write-Json ([ordered]@{
   }
   Samples = $samplesB
   ToleranceDeg = 0.05
-}) "$dir\0B_input.json"
+}) "$dir\SIM_DEV\input\0B_input.json"
 
 # ---- 0C：8 方位航向样本(ψ_offset=12.34 真值 + 微小噪声) ----
 $noise0C = @(0.00,0.02,-0.03,0.01,-0.02,0.03,-0.01,0.02)
@@ -83,7 +83,7 @@ Write-Json ([ordered]@{
   Samples = $samplesC
   ToleranceDeg = 0.1
   AzimuthCountMin = 8
-}) "$dir\0C_input.json"
+}) "$dir\SIM_DEV\input\0C_input.json"
 
 # ---- 0D：8 方位 × 每方位 3 帧综合验证 ----
 # 与 0B 样例保持一致(δpitch/δroll)，使 0D 的 σ_rot/绝对偏差只反映像素噪声
@@ -154,6 +154,6 @@ Write-Json ([ordered]@{
     HumidityPct = 45.0
     Operator = "模拟演练"
   }
-}) "$dir\0D_input.json"
+}) "$dir\SIM_DEV\input\0D_input.json"
 
 Write-Output "0A/0B/0C/0D samples regenerated (formatted)"
