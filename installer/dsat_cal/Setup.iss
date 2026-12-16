@@ -45,6 +45,9 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=admin
 UninstallDisplayIcon={app}\{#AppExeName}
+; 应用未退出时文件被锁 → 卸载/安装前强制关闭，避免残留与"文件占用"失败
+CloseApplications=force
+CloseApplicationsFilter=*.exe
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -86,9 +89,21 @@ begin
     Result := Release >= 461808;
 end;
 
+// 安装/卸载前强制结束仍在运行的应用与引擎子进程
+// (UI 关闭后引擎子进程可能残留并锁住安装目录文件，导致卸载失败)
+procedure TerminateApp();
+var
+  ResultCode: Integer;
+begin
+  Exec('taskkill', '/F /IM ' + '{#AppExeName}', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec('taskkill', '/F /IM ' + '{#EngineExeName}', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Sleep(500);
+end;
+
 function InitializeSetup(): Boolean;
 begin
   Result := True;
+  TerminateApp();
   if not DotNetInstalled() then
   begin
     MsgBox('本程序需要 .NET Framework 4.6.1 或更高版本。' + #13#10 +
@@ -96,4 +111,10 @@ begin
            mbCriticalError, MB_OK);
     Result := False;
   end;
+end;
+
+function InitializeUninstall(): Boolean;
+begin
+  TerminateApp();
+  Result := True;
 end;
