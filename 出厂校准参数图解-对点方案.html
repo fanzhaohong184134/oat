@@ -1,0 +1,1086 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>出厂校准参数图解 · 对点方案（角标反推尺度，非 PnP）</title>
+<style>
+  :root{
+    --ink:#1b2733; --ink2:#4a5b6b; --line:#c8d2dc; --bg:#f6f8fa; --card:#ffffff;
+    --blue:#2f6f9f; --blue-l:#dbe9f4; --red:#c0392b; --red-l:#fbe4e1;
+    --green:#2f7a4f; --green-l:#dff0e6; --amber:#b5791f; --amber-l:#fbf0d9;
+    --violet:#6b4d9a; --violet-l:#e9e2f4; --gray-l:#eef1f4;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:"Microsoft YaHei UI","Microsoft YaHei","PingFang SC",sans-serif;
+    font-size:15px;line-height:1.75;}
+  .wrap{max-width:1180px;margin:0 auto;padding:36px 24px 90px;}
+  h1{font-size:29px;margin:0 0 6px;letter-spacing:.5px;}
+  .sub{color:var(--ink2);font-size:14px;margin-bottom:8px;}
+  h2{font-size:22px;margin:52px 0 6px;padding:12px 0 12px 14px;
+     border-left:6px solid var(--blue);background:var(--card);border-radius:0 8px 8px 0;}
+  h2 .no{color:var(--blue);font-weight:700;margin-right:10px;}
+  h3{font-size:17px;margin:28px 0 10px;color:var(--ink);}
+  h4{font-size:15px;margin:20px 0 8px;color:var(--blue);}
+  p{margin:10px 0;}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;
+       padding:22px 26px;margin:18px 0;box-shadow:0 1px 3px rgba(27,39,51,.05);}
+  table{border-collapse:collapse;width:100%;margin:14px 0;font-size:14px;background:var(--card);}
+  th,td{border:1px solid var(--line);padding:9px 12px;text-align:left;vertical-align:top;}
+  th{background:var(--gray-l);font-weight:600;white-space:nowrap;}
+  td code,code{background:var(--gray-l);padding:1px 6px;border-radius:4px;
+    font-family:Consolas,"Courier New",monospace;font-size:13.5px;color:#0f4c75;}
+  .formula{background:#0f2233;color:#e8f4ff;padding:15px 20px;border-radius:8px;
+    font-family:Consolas,"Courier New",monospace;font-size:14.5px;overflow-x:auto;
+    margin:14px 0;line-height:1.9;white-space:pre;}
+  .formula .cm{color:#7fd4a8;}
+  .formula .kw{color:#7fb8e6;}
+  .formula .vr{color:#ffd48a;}
+  .fig{margin:22px 0;text-align:center;}
+  .fig figcaption{font-size:13.5px;color:var(--ink2);margin-top:8px;padding:0 16px;}
+  svg{max-width:100%;height:auto;background:var(--card);border:1px solid var(--line);
+      border-radius:10px;}
+  .legend{font-size:13px;color:var(--ink2);margin-top:6px;}
+  .tag{display:inline-block;padding:1px 9px;border-radius:11px;font-size:12.5px;
+       font-weight:600;margin-right:6px;}
+  .t-blue{background:var(--blue-l);color:#1d527a;}
+  .t-red{background:var(--red-l);color:#8f2a1e;}
+  .t-green{background:var(--green-l);color:#1e5738;}
+  .t-amber{background:var(--amber-l);color:#7d5210;}
+  .t-violet{background:var(--violet-l);color:#4a3370;}
+  .note{background:var(--amber-l);border-left:4px solid var(--amber);
+        padding:12px 18px;border-radius:0 8px 8px 0;margin:16px 0;font-size:14px;}
+  .key{background:var(--green-l);border-left:4px solid var(--green);
+       padding:12px 18px;border-radius:0 8px 8px 0;margin:16px 0;font-size:14px;}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px;}
+  @media(max-width:900px){.grid2{grid-template-columns:1fr;}}
+  .param{display:inline-block;background:var(--blue);color:#fff;padding:1px 8px;
+     border-radius:4px;font-family:Consolas,monospace;font-size:13.5px;font-weight:600;}
+  ul{padding-left:22px;} li{margin:6px 0;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>出厂校准参数图解 · 对点方案</h1>
+<div class="sub">以角标间距反推尺度替代激光测距 H，不用 PnP 位姿解算，0D 用外部真值做裁判</div>
+<div class="sub">坐标约定与 PnP 方案一致：offset = 天底点 → 靶标原点 的水平矢量 (E, N)，单位 mm</div>
+
+<div class="card">
+  <h4 style="margin-top:0">对点方案 vs PnP 方案：核心区别</h4>
+  <table>
+  <tr><th style="width:130px">维度</th><th>PnP 方案（旧）</th><th>对点方案（本方案）</th></tr>
+  <tr><td><b>尺度来源</b></td><td>激光测距 H（现场实测，mm）</td><td>角标十字点距 <code>CrosshairSpacingMm</code>（出厂定制，mm）反推 <code>scale = spacing / pixelSpacing</code></td></tr>
+  <tr><td><b>主点替代</b></td><td>主点 <code>Cx / Cy</code></td><td>天底点 <code>NadirU / NadirV</code>（0B 铅垂线标定产出）</td></tr>
+  <tr><td><b>0D 真值基准</b></td><td>PnP 解出的 <code>offset_pnp</code></td><td>外部仪器实测 <code>ExternalTruths</code>（全站仪/激光跟踪仪）</td></tr>
+  <tr><td><b>现场靶标</b></td><td>ChArUco 板（多角点）</td><td>十字测量标志（单中心点）</td></tr>
+  <tr><td><b>现场是否跑 PnP</b></td><td>否（出厂跑，现场不跑）</td><td><b>全程不跑 PnP</b></td></tr>
+  <tr><td><b>现场需录入</b></td><td>H（激光测距）+ D（磁偏角）</td><td><b>仅 D</b>（H 不再需要）</td></tr>
+  </table>
+
+  <div class="note">
+    <b>对点方案的核心思想：</b>现场只需要知道"设备相对我要测的那个点的位置"——放一个十字测量标志，
+    量出标志中心在图像中的像素，用角标间距（出厂已知）把像素差换算成毫米，不需要知道设备离地面多高。
+    <b>角标间距是出厂高精度定制的，替代了现场激光测距的角色。</b>
+  </div>
+</div>
+
+
+<!-- ================= §0 总体概念 ================= -->
+<h2><span class="no">§0</span>对点方案的换算链</h2>
+
+<div class="card">
+  <p>对点方案把"设备此刻看到的画面"换算成"设备相对地面的真实位置"，但<b>不经过 PnP</b>——
+  尺度由角标间距反推，主点由天底点替代，真值由外部仪器提供。</p>
+
+  <div class="fig">
+  <svg viewBox="0 0 1080 340" width="1080" height="340">
+    <defs><marker id="arr0" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto">
+      <path d="M0 0 L8 4.5 L0 9 z" fill="#8b9aa8"/></marker></defs>
+
+    <!-- 0A -->
+    <rect x="20" y="60" width="200" height="90" rx="10" fill="#dbe9f4" stroke="#2f6f9f" stroke-width="2"/>
+    <text x="120" y="92" text-anchor="middle" font-size="15" font-weight="700" fill="#1d527a">相机内参</text>
+    <text x="120" y="114" text-anchor="middle" fill="#1b2733">像素 ↔ 角度</text>
+    <text x="120" y="134" text-anchor="middle" fill="#4a5b6b" font-size="12">§1 · Step 0A</text>
+
+    <!-- 0B -->
+    <rect x="270" y="60" width="200" height="90" rx="10" fill="#dff0e6" stroke="#2f7a4f" stroke-width="2"/>
+    <text x="370" y="92" text-anchor="middle" font-size="15" font-weight="700" fill="#1e5738">天底点 + 安装角</text>
+    <text x="370" y="114" text-anchor="middle" fill="#1b2733">铅垂线标定 → NadirU/V</text>
+    <text x="370" y="134" text-anchor="middle" fill="#4a5b6b" font-size="12">§2 · Step 0B</text>
+
+    <!-- 0C -->
+    <rect x="520" y="60" width="200" height="90" rx="10" fill="#e9e2f4" stroke="#6b4d9a" stroke-width="2"/>
+    <text x="620" y="92" text-anchor="middle" font-size="15" font-weight="700" fill="#4a3370">航向偏置</text>
+    <text x="620" y="114" text-anchor="middle" fill="#1b2733">磁北 ↔ 真北</text>
+    <text x="620" y="134" text-anchor="middle" fill="#4a5b6b" font-size="12">§3 · Step 0C</text>
+
+    <!-- 0D -->
+    <rect x="770" y="60" width="290" height="90" rx="10" fill="#fbe4e1" stroke="#c0392b" stroke-width="2"/>
+    <text x="915" y="92" text-anchor="middle" font-size="15" font-weight="700" fill="#8f2a1e">综合验证（放行门）</text>
+    <text x="915" y="114" text-anchor="middle" fill="#1b2733">产品链 vs 外部真值 对拍</text>
+    <text x="915" y="134" text-anchor="middle" fill="#4a5b6b" font-size="12">§4 · Step 0D</text>
+
+    <path d="M225 105 L265 105" stroke="#8b9aa8" stroke-width="2" marker-end="url(#arr0)"/>
+    <path d="M475 105 L515 105" stroke="#8b9aa8" stroke-width="2" marker-end="url(#arr0)"/>
+    <path d="M725 105 L765 105" stroke="#8b9aa8" stroke-width="2" marker-end="url(#arr0)"/>
+
+    <!-- 换算链 -->
+    <g font-family="Microsoft YaHei UI" font-size="12" fill="#4a5b6b">
+      <rect x="20" y="182" width="1040" height="138" rx="8" fill="#eef1f4" stroke="#c8d2dc"/>
+      <text x="40" y="208" font-size="14" font-weight="700" fill="#1b2733">对点方案的换算链（现场算法）</text>
+      <text x="40" y="232">① 靶心像素 (u, v) − 天底点 (NadirU, NadirV) → 像素差 Δu, Δv</text>
+      <text x="40" y="256">② Δu × scaleMmPerPixel → 相机系水平位移 dx, dy（<b>scale = CrosshairSpacingMm / 像素间距</b>）</text>
+      <text x="40" y="280">③ 倾角修正 + heading 旋转 → offset (E, N)　　heading = AngleZ + D + ψ_offset</text>
+      <text x="40" y="304">④ 现场只需录入 D（磁偏角）；H 不再需要</text>
+    </g>
+  </svg>
+  <figcaption>图 0　对点方案四段链：内参 → 天底点+安装角 → 航向 → 外部真值验证</figcaption>
+  </div>
+</div>
+
+
+<!-- ================= §1 核心差异 ================= -->
+<h2><span class="no">§1</span>对点方案的核心差异：尺度从哪来</h2>
+
+<div class="card">
+  <p>PnP 方案用 <code>dx = (u − cx) / fx × H</code>——需要知道 H（设备到地面高度）。
+  对点方案用 <code>dx = (u − cx) × scaleMmPerPixel</code>——<b>scale 由角标间距反推</b>，不需要 H。</p>
+
+  <div class="fig">
+  <svg viewBox="0 0 1080 420" width="1080" height="420">
+    <defs>
+      <marker id="arrS1" markerWidth="11" markerHeight="11" refX="9" refY="5.5" orient="auto" markerUnits="userSpaceOnUse">
+        <path d="M0 0 L10 5.5 L0 11 z" fill="#7b8a99"/></marker>
+    </defs>
+
+    <!-- 左：PnP 方案 -->
+    <rect x="14" y="30" width="500" height="370" rx="10" fill="#fbf0d9" stroke="#b5791f" stroke-width="1.8" opacity="0.5"/>
+    <text x="264" y="56" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="13.5" font-weight="700" fill="#7d5210">PnP 方案（旧）</text>
+
+    <rect x="34" y="72" width="460" height="60" rx="7" fill="#ffffff" stroke="#c8d2dc"/>
+    <text x="52" y="94" font-family="Microsoft YaHei UI" font-size="12" fill="#1b2733">尺度：激光测距 H</text>
+    <text x="52" y="114" font-family="Consolas,monospace" font-size="12" fill="#4a5b6b">dx = (u − cx) / fx × H</text>
+    <text x="52" y="126" font-family="Microsoft YaHei UI" font-size="10.5" fill="#8f2a1e">需现场实测 H；H 错 1% → 位置错 1%</text>
+
+    <path d="M264 136 L264 150" stroke="#7b8a99" stroke-width="1.8" marker-end="url(#arrS1)"/>
+
+    <rect x="34" y="154" width="460" height="44" rx="7" fill="#ffffff" stroke="#c8d2dc"/>
+    <text x="52" y="176" font-family="Microsoft YaHei UI" font-size="12" fill="#1b2733">主点：内参 Cx, Cy</text>
+    <text x="52" y="192" font-family="Microsoft YaHei UI" font-size="10.5" fill="#4a5b6b">光轴与像平面交点；受装配偏差影响</text>
+
+    <path d="M264 202 L264 216" stroke="#7b9aa8" stroke-width="1.8" marker-end="url(#arrS1)"/>
+
+    <rect x="34" y="220" width="460" height="44" rx="7" fill="#ffffff" stroke="#c8d2dc"/>
+    <text x="52" y="242" font-family="Microsoft YaHei UI" font-size="12" fill="#1b2733">0D 真值：PnP 解出的 offset_pnp</text>
+    <text x="52" y="258" font-family="Microsoft YaHei UI" font-size="10.5" fill="#4a5b6b">依赖 ChArUco 板 + 角点检测</text>
+
+    <rect x="34" y="282" width="460" height="100" rx="7" fill="#fbe4e1" stroke="#c0392b" stroke-width="1.5"/>
+    <text x="52" y="304" font-family="Microsoft YaHei UI" font-size="12" font-weight="700" fill="#8f2a1e">现场需录入：H + D</text>
+    <text x="52" y="326" font-family="Microsoft YaHei UI" font-size="11" fill="#1b2733">H = 激光测距仪实测（设备到地面高度）</text>
+    <text x="52" y="344" font-family="Microsoft YaHei UI" font-size="11" fill="#1b2733">D = 当地磁偏角</text>
+    <text x="52" y="366" font-family="Microsoft YaHei UI" font-size="10.5" fill="#8f2a1e">H 无法出厂预置——取决于现场架站高度</text>
+
+    <!-- 右：对点方案 -->
+    <rect x="566" y="30" width="500" height="370" rx="10" fill="#dff0e6" stroke="#2f7a4f" stroke-width="1.8"/>
+    <text x="816" y="56" text-anchor="middle" font-family="Microsoft YaHei UI" font-size="13.5" font-weight="700" fill="#1e5738">对点方案（本方案）</text>
+
+    <rect x="586" y="72" width="460" height="60" rx="7" fill="#ffffff" stroke="#c8d2dc"/>
+    <text x="604" y="94" font-family="Microsoft YaHei UI" font-size="12" fill="#1b2733">尺度：角标间距反推 scale</text>
+    <text x="604" y="114" font-family="Consolas,monospace" font-size="12" fill="#4a5b6b">scale = CrosshairSpacingMm / pixelSpacing</text>
+    <text x="604" y="126" font-family="Microsoft YaHei UI" font-size="10.5" fill="#1e5738">出厂定制，无需现场实测</text>
+
+    <path d="M816 136 L816 150" stroke="#7b8a99" stroke-width="1.8" marker-end="url(#arrS1)"/>
+
+    <rect x="586" y="154" width="460" height="44" rx="7" fill="#ffffff" stroke="#c8d2dc"/>
+    <text x="604" y="176" font-family="Microsoft YaHei UI" font-size="12" fill="#1b2733">主点：天底点 NadirU, NadirV</text>
+    <text x="604" y="192" font-family="Microsoft YaHei UI" font-size="10.5" fill="#4a5b6b">铅垂线标定产出（0B），替代内参主点</text>
+
+    <path d="M816 202 L816 216" stroke="#7b9aa8" stroke-width="1.8" marker-end="url(#arrS1)"/>
+
+    <rect x="586" y="220" width="460" height="44" rx="7" fill="#ffffff" stroke="#c8d2dc"/>
+    <text x="604" y="242" font-family="Microsoft YaHei UI" font-size="12" fill="#1b2733">0D 真值：外部仪器实测 ExternalTruths</text>
+    <text x="604" y="258" font-family="Microsoft YaHei UI" font-size="10.5" fill="#4a5b6b">全站仪/激光跟踪仪，不依赖 ChArUco</text>
+
+    <rect x="586" y="282" width="460" height="100" rx="7" fill="#dff0e6" stroke="#2f7a4f" stroke-width="1.5"/>
+    <text x="604" y="304" font-family="Microsoft YaHei UI" font-size="12" font-weight="700" fill="#1e5738">现场只需录入：D</text>
+    <text x="604" y="326" font-family="Microsoft YaHei UI" font-size="11" fill="#1b2733">D = 当地磁偏角</text>
+    <text x="604" y="344" font-family="Microsoft YaHei UI" font-size="11" fill="#1e5738">H 不再需要——尺度由角标反推</text>
+    <text x="604" y="366" font-family="Microsoft YaHei UI" font-size="10.5" fill="#1e5738">现场放十字标志，量中心像素即可</text>
+  </svg>
+  <figcaption>图 1　对点方案 vs PnP 方案：尺度来源、主点替代、真值基准、现场录入量的差异</figcaption>
+  </div>
+
+  <div class="key">
+    <b>一句话总结：</b>对点方案把"激光测距 H"这个现场最不可靠的量，替换成了出厂高精度定制的
+    <code>CrosshairSpacingMm</code>（角标十字点距）——它在出厂时由 0D 归档输入同步写入
+    <code>calibration_config.json</code>，现场算法直接用，不需要任何现场测量。
+  </div>
+</div>
+
+
+<!-- ================= §2 角标间距反推尺度 ================= -->
+<h2><span class="no">§2</span>角标间距如何反推尺度</h2>
+
+<div class="card">
+  <p>角标是靶标板上两个十字中心，出厂时已知它们的真实间距 <code>CrosshairSpacingMm</code>（如 40 mm）。
+  现场拍照后，检测两个十字中心在图像中的像素间距 <code>pixelSpacing</code>，即可反推每像素对应多少毫米：</p>
+
+  <div class="formula"><span class="cm">// 尺度反推（现场算法 MeasurementRunner）</span>
+<span class="kw">double</span> scaleMmPerPixel = CrosshairSpacingMm / pixelSpacing;
+<span class="cm">// 例：CrosshairSpacingMm = 40 mm，pixelSpacing = 200 px</span>
+<span class="cm">//   → scaleMmPerPixel = 0.20 mm/px</span>
+
+<span class="cm">// 位移解算：用 scale 替代 H/fx</span>
+<span class="kw">double</span> dx = (u − NadirU) × scaleMmPerPixel;   <span class="cm">// u = 靶心像素</span>
+<span class="kw">double</span> dy = (v − NadirV) × scaleMmPerPixel;   <span class="cm">// v = 靶心像素</span></div>
+
+  <div class="fig">
+  <svg viewBox="0 0 1080 380" width="1080" height="380">
+    <defs>
+      <marker id="arrS2" markerWidth="11" markerHeight="11" refX="9" refY="5.5" orient="auto" markerUnits="userSpaceOnUse">
+        <path d="M0 0 L10 5.5 L0 11 z" fill="#7b8a99"/></marker>
+      <marker id="arrG2" markerWidth="11" markerHeight="11" refX="9" refY="5.5" orient="auto" markerUnits="userSpaceOnUse">
+        <path d="M0 0 L10 5.5 L0 11 z" fill="#2f7a4f"/></marker>
+    </defs>
+
+    <!-- 左：靶标板上的角标 -->
+    <g transform="translate(230,200)" font-family="Microsoft YaHei UI">
+      <text x="0" y="-130" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1b2733">① 靶标板上的两个十字</text>
+
+      <!-- 靶标板 -->
+      <rect x="-160" y="-80" width="320" height="160" rx="4" fill="#fbf0d9" stroke="#b5791f" stroke-width="2"/>
+      <text x="0" y="-90" text-anchor="middle" font-size="11" fill="#7d5210">靶标板</text>
+
+      <!-- 十字 A -->
+      <g transform="translate(-80,0)">
+        <line x1="-12" y1="0" x2="12" y2="0" stroke="#c0392b" stroke-width="3"/>
+        <line x1="0" y1="-12" x2="0" y2="12" stroke="#c0392b" stroke-width="3"/>
+        <circle cx="0" cy="0" r="4" fill="#c0392b"/>
+        <text x="0" y="30" text-anchor="middle" font-size="11" font-weight="700" fill="#8f2a1e">十字 A</text>
+      </g>
+
+      <!-- 十字 B -->
+      <g transform="translate(80,0)">
+        <line x1="-12" y1="0" x2="12" y2="0" stroke="#c0392b" stroke-width="3"/>
+        <line x1="0" y1="-12" x2="0" y2="12" stroke="#c0392b" stroke-width="3"/>
+        <circle cx="0" cy="0" r="4" fill="#c0392b"/>
+        <text x="0" y="30" text-anchor="middle" font-size="11" font-weight="700" fill="#8f2a1e">十字 B</text>
+      </g>
+
+      <!-- 间距标注 -->
+      <line x1="-80" y1="-30" x2="80" y2="-30" stroke="#2f7a4f" stroke-width="2.5" marker-end="url(#arrG2)" marker-start="url(#arrG2)"/>
+      <rect x="-30" y="-48" width="60" height="22" rx="4" fill="#ffffff" stroke="#2f7a4f" stroke-width="1.2"/>
+      <text x="0" y="-33" text-anchor="middle" font-size="13" font-weight="700" fill="#1e5738">CrosshairSpacingMm</text>
+      <text x="0" y="60" text-anchor="middle" font-size="11" fill="#4a5b6b">出厂已知（如 40 mm）</text>
+    </g>
+
+    <!-- 箭头 -->
+    <path d="M440 200 L500 200" stroke="#8b9aa8" stroke-width="2.5" marker-end="url(#arrS2)"/>
+
+    <!-- 右：图像中的像素间距 -->
+    <g transform="translate(660,200)" font-family="Microsoft YaHei UI">
+      <text x="0" y="-130" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1b2733">② 图像中检测到的像素间距</text>
+
+      <!-- 图像平面 -->
+      <rect x="-130" y="-80" width="260" height="160" rx="4" fill="#fbfbfc" stroke="#c8d2dc"/>
+      <text x="0" y="-90" text-anchor="middle" font-size="11" fill="#4a5b6b">相机图像</text>
+
+      <!-- 十字 A 像素 -->
+      <g transform="translate(-50,0)">
+        <line x1="-8" y1="0" x2="8" y2="0" stroke="#c0392b" stroke-width="2.5"/>
+        <line x1="0" y1="-8" x2="0" y2="8" stroke="#c0392b" stroke-width="2.5"/>
+        <circle cx="0" cy="0" r="3" fill="#c0392b"/>
+        <text x="0" y="24" text-anchor="middle" font-size="10.5" fill="#8f2a1e">十字 A (u_A, v_A)</text>
+      </g>
+
+      <!-- 十字 B 像素 -->
+      <g transform="translate(50,0)">
+        <line x1="-8" y1="0" x2="8" y2="0" stroke="#c0392b" stroke-width="2.5"/>
+        <line x1="0" y1="-8" x2="0" y2="8" stroke="#c0392b" stroke-width="2.5"/>
+        <circle cx="0" cy="0" r="3" fill="#c0392b"/>
+        <text x="0" y="24" text-anchor="middle" font-size="10.5" fill="#8f2a1e">十字 B (u_B, v_B)</text>
+      </g>
+
+      <!-- 像素间距 -->
+      <line x1="-50" y1="-25" x2="50" y2="-25" stroke="#2f7a4f" stroke-width="2.5" marker-end="url(#arrG2)" marker-start="url(#arrG2)"/>
+      <rect x="-22" y="-42" width="44" height="20" rx="4" fill="#ffffff" stroke="#2f7a4f" stroke-width="1.2"/>
+      <text x="0" y="-28" text-anchor="middle" font-size="12" font-weight="700" fill="#1e5738">pixelSpacing</text>
+      <text x="0" y="50" text-anchor="middle" font-size="11" fill="#4a5b6b">现场检测（如 200 px）</text>
+    </g>
+
+    <!-- 公式 -->
+    <g font-family="Consolas,monospace" font-size="13.5">
+      <rect x="30" y="300" width="1020" height="64" rx="8" fill="#0f2233"/>
+      <text x="50" y="328" fill="#7fd4a8">scaleMmPerPixel = CrosshairSpacingMm / pixelSpacing</text>
+      <text x="50" y="352" fill="#ffd48a">= 40 mm / 200 px = 0.20 mm/px</text>
+    </g>
+  </svg>
+  <figcaption>图 2　角标间距反推尺度：靶标板上两个十字的真实间距（出厂已知）÷ 图像中检测到的像素间距 = 每像素毫米数</figcaption>
+  </div>
+
+  <div class="note">
+    <b>为什么角标间距能替代 H：</b>H 的作用是"把像素差换算成毫米"的尺子。
+    PnP 方案用 <code>H / fx</code> 做这个换算（需要知道 H 和 fx）；
+    对点方案用角标间距直接给出 <code>mm/px</code>——两个十字的真实距离已知，
+    它们在图像中的像素距离可测，比值就是尺度，<b>不需要知道设备离地面多高</b>。
+  </div>
+
+  <table>
+  <tr><th>参数</th><th>符号</th><th>来源</th><th>写入 config 的时机</th></tr>
+  <tr><td><b>角标十字点距</b></td><td><code>CrosshairSpacingMm</code></td><td>出厂高精度定制（如 40 mm）</td><td>0D 通过时从 0D 输入 Meta 同步写入</td></tr>
+  <tr><td><b>像素间距</b></td><td><code>pixelSpacing</code></td><td>现场拍照后检测两个十字中心像素距离</td><td>不写入 config——每次现场实时计算</td></tr>
+  <tr><td><b>尺度</b></td><td><code>scaleMmPerPixel</code></td><td><code>= CrosshairSpacingMm / pixelSpacing</code></td><td>不写入 config——现场实时计算</td></tr>
+  </table>
+</div>
+
+
+<!-- ================= §3 天底点替代主点 ================= -->
+<h2><span class="no">§3</span>天底点替代主点</h2>
+
+<div class="card">
+  <p>PnP 方案用内参主点 <code>Cx, Cy</code> 作为"像素 ↔ 角度"换算的原点。
+  对点方案用<b>天底点</b> <code>NadirU, NadirV</code>——设备铅垂悬挂时，光轴铅垂线与像平面的交点。</p>
+
+  <div class="fig">
+  <svg viewBox="0 0 1080 400" width="1080" height="400">
+    <defs>
+      <marker id="arrS3" markerWidth="11" markerHeight="11" refX="9" refY="5.5" orient="auto" markerUnits="userSpaceOnUse">
+        <path d="M0 0 L10 5.5 L0 11 z" fill="#7b8a99"/></marker>
+    </defs>
+
+    <!-- 侧视图 -->
+    <g transform="translate(200,200)" font-family="Microsoft YaHei UI">
+      <text x="0" y="-150" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1b2733">① 侧视图：天底点 vs 主点</text>
+
+      <!-- 相机 -->
+      <rect x="-30" y="-50" width="60" height="50" rx="5" fill="#dbe9f4" stroke="#2f6f9f" stroke-width="2"/>
+      <circle cx="0" cy="0" r="6" fill="#2f6f9f"/>
+      <text x="0" y="-60" text-anchor="middle" font-size="12" font-weight="700" fill="#1d527a">相机 + IMU</text>
+
+      <!-- 光轴（铅垂） -->
+      <line x1="0" y1="0" x2="0" y2="120" stroke="#c0392b" stroke-width="1.8" stroke-dasharray="6 4"/>
+      <text x="8" y="80" font-size="11" fill="#8f2a1e">光轴</text>
+
+      <!-- 地面 -->
+      <line x1="-80" y1="120" x2="80" y2="120" stroke="#8b9aa8" stroke-width="3"/>
+      <text x="76" y="138" text-anchor="end" font-size="11" fill="#4a5b6b">地面</text>
+
+      <!-- 天底点 -->
+      <line x1="-8" y1="112" x2="8" y2="128" stroke="#1b2733" stroke-width="2.5"/>
+      <line x1="-8" y1="128" x2="8" y2="112" stroke="#1b2733" stroke-width="2.5"/>
+      <text x="-14" y="120" text-anchor="end" font-size="11" font-weight="700" fill="#1b2733">天底点</text>
+      <text x="-14" y="134" text-anchor="end" font-size="9.5" fill="#4a5b6b">(NadirU, NadirV)</text>
+
+      <!-- 主点（偏移） -->
+      <circle cx="15" cy="0" r="4" fill="#c0392b"/>
+      <text x="28" y="4" font-size="11" font-weight="700" fill="#8f2a1e">主点 (Cx, Cy)</text>
+      <line x1="0" y1="0" x2="15" y2="0" stroke="#c0392b" stroke-width="1.5" stroke-dasharray="3 3"/>
+      <text x="10" y="-8" font-size="10" fill="#8f2a1e">δ</text>
+
+      <!-- offset -->
+      <line x1="0" y1="120" x2="60" y2="120" stroke="#2f7a4f" stroke-width="2.5" marker-end="url(#arrS3)"/>
+      <text x="30" y="112" text-anchor="middle" font-size="11" font-weight="700" fill="#1e5738">offset</text>
+    </g>
+
+    <!-- 图像平面 -->
+    <g transform="translate(560,200)" font-family="Microsoft YaHei UI">
+      <text x="0" y="-150" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1b2733">② 图像平面：原点选择</text>
+
+      <!-- 图像 -->
+      <rect x="-120" y="-80" width="240" height="160" rx="4" fill="#fbfbfc" stroke="#c8d2dc"/>
+      <text x="0" y="-90" text-anchor="middle" font-size="11" fill="#4a5b6b">图像 (2448 × 2048)</text>
+
+      <!-- 主点 -->
+      <circle cx="-15" cy="0" r="5" fill="#c0392b"/>
+      <text x="-30" y="20" text-anchor="end" font-size="11" font-weight="700" fill="#8f2a1e">主点 (Cx, Cy)</text>
+      <text x="-30" y="34" text-anchor="end" font-size="9.5" fill="#4a5b6b">光轴与像面交点</text>
+
+      <!-- 天底点 -->
+      <line x1="15" y1="-8" x2="15" y2="8" stroke="#1b2733" stroke-width="2.5"/>
+      <line x1="9" y1="0" x2="21" y2="0" stroke="#1b2733" stroke-width="2.5"/>
+      <text x="30" y="4" font-size="11" font-weight="700" fill="#1b2733">天底点 (NadirU, NadirV)</text>
+      <text x="30" y="18" font-size="9.5" fill="#4a5b6b">铅垂线与像面交点</text>
+
+      <!-- 靶心 -->
+      <circle cx="60" cy="30" r="5" fill="#2f7a4f"/>
+      <text x="72" y="34" font-size="11" font-weight="700" fill="#1e5738">靶心 (u, v)</text>
+
+      <!-- 位移 -->
+      <line x1="15" y1="0" x2="60" y2="30" stroke="#2f7a4f" stroke-width="2" stroke-dasharray="4 3"/>
+      <text x="40" y="-4" font-size="10" fill="#1e5738">Δu, Δv</text>
+    </g>
+
+    <!-- 公式 -->
+    <g font-family="Consolas,monospace" font-size="13.5">
+      <rect x="30" y="320" width="1020" height="64" rx="8" fill="#0f2233"/>
+      <text x="50" y="348" fill="#7fd4a8">PnP 方案：dx = (u − Cx) / fx × H　　主点 = Cx, Cy</text>
+      <text x="50" y="372" fill="#ffd48a">对点方案：dx = (u − NadirU) × scaleMmPerPixel　　原点 = NadirU, NadirV</text>
+    </g>
+  </svg>
+  <figcaption>图 3　天底点替代主点：铅垂线标定（0B）产出 NadirU/NadirV，作为像素位移的原点</figcaption>
+  </div>
+
+  <div class="note">
+    <b>为什么用天底点而非主点：</b>主点 (Cx, Cy) 是光轴与像平面的交点，受装配偏差影响，
+    可能偏离图像几何中心。天底点是设备铅垂悬挂时光轴铅垂线与像平面的交点——
+    它直接对应"设备正下方"的位置，与 offset 的定义（天底点 → 靶标原点）天然一致。
+    <b>用天底点做原点，offset 的物理含义最直观</b>。
+  </div>
+
+  <table>
+  <tr><th>参数</th><th>来源</th><th>含义</th><th>写入 config</th></tr>
+  <tr><td><b>NadirU</b></td><td>0B 铅垂线标定（6 次采样像素均值）</td><td>天底点 u 像素——铅垂线方案核心量</td><td>0B 通过时写入</td></tr>
+  <tr><td><b>NadirV</b></td><td>0B 铅垂线标定（6 次采样像素均值）</td><td>天底点 v 像素</td><td>0B 通过时写入</td></tr>
+  </table>
+
+  <h4>0B 的 δ_pitch / δ_roll / σ_u / σ_v 图解</h4>
+  <p>0B 铅垂线标定产出四个量：<b>δ_pitch</b>、<b>δ_roll</b>（相机光轴相对铅垂线的<b>两个正交安装偏置分量</b>，系统偏置）和 <b>σ_u</b>、<b>σ_v</b>（6 次采样离散度，重复性指标）。</p>
+
+  <div class="fig">
+  <svg viewBox="0 0 1080 620" width="1080" height="620">
+    <defs>
+      <marker id="arrD" markerWidth="11" markerHeight="11" refX="9" refY="5.5" orient="auto" markerUnits="userSpaceOnUse">
+        <path d="M0 0 L10 5.5 L0 11 z" fill="#7b8a99"/></marker>
+      <marker id="arrR" markerWidth="11" markerHeight="11" refX="9" refY="5.5" orient="auto" markerUnits="userSpaceOnUse">
+        <path d="M0 0 L10 5.5 L0 11 z" fill="#c0392b"/></marker>
+      <marker id="arrG" markerWidth="11" markerHeight="11" refX="9" refY="5.5" orient="auto" markerUnits="userSpaceOnUse">
+        <path d="M0 0 L10 5.5 L0 11 z" fill="#2f7a4f"/></marker>
+    </defs>
+
+    <!-- ============ ① δ_pitch：Y-Z 剖面（绕 X_cam 轴） ============ -->
+    <g transform="translate(0,0)" font-family="Microsoft YaHei UI">
+      <text x="190" y="44" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1b2733">① δ_pitch 俯仰偏置 · Y-Z 剖面（绕 X_cam 轴）</text>
+
+      <!-- 相机盒 + 光心 -->
+      <rect x="160" y="156" width="60" height="30" rx="5" fill="#dbe9f4" stroke="#2f6f9f" stroke-width="2"/>
+      <circle cx="190" cy="186" r="6" fill="#2f6f9f"/>
+
+      <!-- 铅垂线（重力方向） -->
+      <line x1="190" y1="186" x2="190" y2="300" stroke="#8b9aa8" stroke-width="2" stroke-dasharray="6 4"/>
+      <text x="182" y="252" text-anchor="end" font-size="11" fill="#4a5b6b">铅垂线（重力方向）</text>
+
+      <!-- 光轴（绕 X_cam 倾 δ_pitch ≈ 7°） -->
+      <line x1="190" y1="186" x2="203.1" y2="293.2" stroke="#c0392b" stroke-width="2.5" marker-end="url(#arrR)"/>
+      <text x="214" y="286" font-size="12" font-weight="700" fill="#8f2a1e">相机光轴</text>
+
+      <!-- δ_pitch 角弧 -->
+      <path d="M190 230 A44 44 0 0 1 195.4 229.7" fill="none" stroke="#c0392b" stroke-width="2.5"/>
+      <rect x="206" y="212" width="74" height="22" rx="4" fill="#ffffff" stroke="#c0392b" stroke-width="1.2"/>
+      <text x="243" y="227" text-anchor="middle" font-size="13" font-weight="700" fill="#8f2a1e">δ_pitch</text>
+
+      <!-- 地面 -->
+      <line x1="110" y1="300" x2="270" y2="300" stroke="#8b9aa8" stroke-width="3"/>
+      <text x="266" y="318" text-anchor="end" font-size="11" fill="#4a5b6b">地面</text>
+      <text x="190" y="332" text-anchor="middle" font-size="11" fill="#4a5b6b">光轴朝图像下方（+v）倾为正</text>
+    </g>
+
+    <!-- ============ ② δ_roll：X-Z 剖面（绕 Y_cam 轴） ============ -->
+    <g transform="translate(0,0)" font-family="Microsoft YaHei UI">
+      <text x="500" y="44" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1b2733">② δ_roll 横滚偏置 · X-Z 剖面（绕 Y_cam 轴）</text>
+
+      <rect x="470" y="156" width="60" height="30" rx="5" fill="#dbe9f4" stroke="#2f6f9f" stroke-width="2"/>
+      <circle cx="500" cy="186" r="6" fill="#2f6f9f"/>
+
+      <line x1="500" y1="186" x2="500" y2="300" stroke="#8b9aa8" stroke-width="2" stroke-dasharray="6 4"/>
+      <text x="492" y="252" text-anchor="end" font-size="11" fill="#4a5b6b">铅垂线（重力方向）</text>
+
+      <!-- 光轴（绕 Y_cam 偏 δ_roll ≈ 5°） -->
+      <line x1="500" y1="186" x2="509.4" y2="293.6" stroke="#c0392b" stroke-width="2.5" marker-end="url(#arrR)"/>
+      <text x="520" y="286" font-size="12" font-weight="700" fill="#8f2a1e">相机光轴</text>
+
+      <path d="M500 230 A44 44 0 0 1 503.8 229.8" fill="none" stroke="#c0392b" stroke-width="2.5"/>
+      <rect x="516" y="212" width="66" height="22" rx="4" fill="#ffffff" stroke="#c0392b" stroke-width="1.2"/>
+      <text x="549" y="227" text-anchor="middle" font-size="13" font-weight="700" fill="#8f2a1e">δ_roll</text>
+
+      <line x1="420" y1="300" x2="580" y2="300" stroke="#8b9aa8" stroke-width="3"/>
+      <text x="576" y="318" text-anchor="end" font-size="11" fill="#4a5b6b">地面</text>
+      <text x="500" y="332" text-anchor="middle" font-size="11" fill="#4a5b6b">光轴朝图像右方（+u）倾为正</text>
+    </g>
+
+    <!-- ============ ③ 像平面：偏移分解 ============ -->
+    <g transform="translate(0,0)" font-family="Microsoft YaHei UI">
+      <text x="830" y="44" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1b2733">③ 像平面：天底点相对主点的偏移分解</text>
+
+      <rect x="710" y="120" width="240" height="150" rx="4" fill="#fbfbfc" stroke="#c8d2dc"/>
+      <text x="720" y="138" font-size="10.5" fill="#4a5b6b">图像平面</text>
+
+      <!-- 主点 P -->
+      <circle cx="820" cy="180" r="5" fill="#c0392b"/>
+      <text x="812" y="172" text-anchor="end" font-size="11" font-weight="700" fill="#8f2a1e">主点 (Cx, Cy)</text>
+
+      <!-- 天底点 N -->
+      <g transform="translate(852,208)">
+        <line x1="-7" y1="-7" x2="7" y2="7" stroke="#1b2733" stroke-width="2.5"/>
+        <line x1="-7" y1="7" x2="7" y2="-7" stroke="#1b2733" stroke-width="2.5"/>
+        <circle cx="0" cy="0" r="4" fill="#1b2733"/>
+      </g>
+      <text x="860" y="212" font-size="10.5" font-weight="700" fill="#1b2733">天底点 (NadirU, NadirV)</text>
+
+      <!-- Δu 水平偏移 -->
+      <line x1="820" y1="180" x2="852" y2="180" stroke="#c0392b" stroke-width="1.8" stroke-dasharray="4 3"/>
+      <text x="836" y="174" text-anchor="middle" font-size="10.5" fill="#8f2a1e">Δu</text>
+      <!-- Δv 垂直偏移 -->
+      <line x1="820" y1="180" x2="820" y2="208" stroke="#c0392b" stroke-width="1.8" stroke-dasharray="4 3"/>
+      <text x="814" y="200" text-anchor="end" font-size="10.5" fill="#8f2a1e">Δv</text>
+      <!-- 合成偏移矢量 -->
+      <line x1="820" y1="180" x2="852" y2="208" stroke="#2f7a4f" stroke-width="2" stroke-dasharray="5 3"/>
+
+      <text x="830" y="300" text-anchor="middle" font-size="11" fill="#4a5b6b">Δu → δ_roll（横向）；Δv → δ_pitch（纵向）</text>
+    </g>
+
+    <!-- ============ ④ σ_u / σ_v 散布图 ============ -->
+    <g transform="translate(0,0)" font-family="Microsoft YaHei UI">
+      <text x="250" y="380" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1b2733">④ σ_u / σ_v：6 次采样离散度（只报不判）</text>
+
+      <line x1="180" y1="470" x2="320" y2="470" stroke="#c8d2dc" stroke-width="1.5"/>
+      <line x1="250" y1="470" x2="250" y2="392" stroke="#c8d2dc" stroke-width="1.5"/>
+      <text x="326" y="474" font-size="11" fill="#4a5b6b">u →</text>
+      <text x="256" y="388" font-size="11" fill="#4a5b6b">↑ v</text>
+
+      <line x1="240" y1="430" x2="260" y2="430" stroke="#1b2733" stroke-width="2.5"/>
+      <line x1="250" y1="420" x2="250" y2="440" stroke="#1b2733" stroke-width="2.5"/>
+      <circle cx="250" cy="430" r="4" fill="#1b2733"/>
+      <text x="264" y="426" font-size="11" font-weight="700" fill="#1b2733">均值 (NadirU, NadirV)</text>
+
+      <g fill="#2f6f9f">
+        <circle cx="228" cy="412" r="4"/>
+        <circle cx="265" cy="405" r="4"/>
+        <circle cx="278" cy="438" r="4"/>
+        <circle cx="232" cy="452" r="4"/>
+        <circle cx="258" cy="418" r="4"/>
+        <circle cx="242" cy="445" r="4"/>
+      </g>
+
+      <line x1="228" y1="430" x2="278" y2="430" stroke="#c0392b" stroke-width="1.8" stroke-dasharray="4 3"/>
+      <text x="284" y="434" font-size="11" font-weight="700" fill="#8f2a1e">σ_u</text>
+      <line x1="250" y1="405" x2="250" y2="452" stroke="#c0392b" stroke-width="1.8" stroke-dasharray="4 3"/>
+      <text x="256" y="402" font-size="11" font-weight="700" fill="#8f2a1e">σ_v</text>
+
+      <rect x="150" y="490" width="200" height="44" rx="7" fill="#eef1f4" stroke="#c8d2dc"/>
+      <text x="250" y="508" text-anchor="middle" font-size="11" fill="#1b2733">σ = √(Σ(xᵢ − x̄)² / (n − 1))</text>
+      <text x="250" y="525" text-anchor="middle" font-size="10.5" fill="#4a5b6b">样本标准差（n = 6，除以 n−1）</text>
+    </g>
+
+    <!-- ============ 公式条 ============ -->
+    <g font-family="Consolas,monospace" font-size="13">
+      <rect x="400" y="372" width="650" height="168" rx="8" fill="#0f2233"/>
+      <text x="420" y="402" fill="#7fd4a8">δ_pitch = atan2(NadirV − Cy, Fy) × 180/π</text>
+      <text x="420" y="428" fill="#7fd4a8">δ_roll  = atan2(NadirU − Cx, Fx) × 180/π</text>
+      <text x="420" y="456" fill="#ffd48a">δ_total = √(δ_pitch² + δ_roll²)　（空间总夹角，合成量）</text>
+      <text x="420" y="486" fill="#8fd3ff">补偿时按 δ_pitch、δ_roll 两个分量分别修正；δ_total 仅供参考</text>
+      <text x="420" y="514" fill="#9fb6c9">pitch 绕 X_cam（Y-Z 剖面, Δv 纵向）；roll 绕 Y_cam（X-Z 剖面, Δu 横向）</text>
+    </g>
+  </svg>
+  <figcaption>图 3.1　δ_pitch / δ_roll 是<b>两个独立的安装偏置角</b>（俯仰 + 横滚），分别对应像面纵向 Δv、横向 Δu 偏移；其合成 δ_total 为光轴与铅垂线的空间总夹角。σ_u / σ_v 为 6 次采样离散度（重复性指标，只报不判）</figcaption>
+  </div>
+
+  <div class="note">
+    <b>δ 和 σ 的区别：</b><b>δ_pitch / δ_roll</b> 是系统偏置——相机光轴相对铅垂线在俯仰、横滚
+    两个正交方向上的固定偏置角（合成总倾角 <code>δ_total = √(δ_pitch² + δ_roll²)</code>），
+    出厂一次标定终身使用，写入 config 供现场算法按两个分量分别做倾角修正。<b>σ_u / σ_v</b> 是重复性指标——
+    6 次独立采样的天底点像素标准差，只在 Message 里报出来供人工参考，<b>不参与合格判定</b>。
+    合格判定只看 <code>MaxDeviationDeg</code>（各次 δ 相对均值的最大偏差 ≤ 0.05°）。<b>0.05° 是 0B 阈值
+    <code>ToleranceDegB</code> 的默认值（可配置）</b>，按 H=500 mm 误差预算反推：0.05° ≈ 0.44 mm，约占 1 mm 总预算的 44%。
+    注意该阈值约束的是<b>多次采样的重复性离散度</b>，不是 δ 安装角本身的绝对大小——δ_pitch / δ_roll 可正可负，
+    绝对值不限，只要各次偏差 ≤0.05° 即合格。
+  </div>
+
+  <h4>3D 视角：相机坐标系与 δ_pitch / δ_roll 的旋转轴</h4>
+  <p>下面从 3D 透视看相机坐标系（OpenCV 约定：<code>X_cam</code> = 图像右，<code>Y_cam</code> = 图像下，<code>Z_cam</code> = 光轴向前）。<b>δ_pitch 绕 X_cam 轴旋转</b>（光轴朝 Y 方向倾），<b>δ_roll 绕 Y_cam 轴旋转</b>（光轴朝 X 方向倾）。</p>
+
+  <div class="note">
+    <b>角度 → 向量分量 → 长度的换算关系</b>（小角度近似，±0.05° 量级）。光轴单位向量在小旋转 R<sub>x</sub>(α)·R<sub>y</sub>(β) 后，水平分量为 (t_x, t_y)、竖向分量 t_z≈1；其中 α=δ_pitch（绕 X_cam，朝 Y 倾）、β=δ_roll（绕 Y_cam，朝 X 倾）。
+  </div>
+
+  <div class="formula"><span class="cm">// 小角度展开：sinθ≈θ，cosθ≈1−θ²/2（角度用弧度）</span>
+t_x ≈ β = δ_roll
+t_y ≈ α = δ_pitch
+t_z ≈ 1
+
+<span class="cm">// 水平分量模长 → 总倾角（勾股合成，δ_pitch、δ_roll 为两条直角边）</span>
+δ_total = √(t_x² + t_y²) = √(δ_pitch² + δ_roll²)
+θ = arccos(t_z) = arccos(cosα·cosβ)   <span class="cm">// 精确式；小角度下与上式差异可忽略</span>
+
+<span class="cm">// 角度 → 物理长度（tanθ，小角度下 ≈ θ）</span>
+像面偏移  Δv = Fy·tan(δ_pitch)   Δu = Fx·tan(δ_roll)   <span class="cm">// 逆运算：δ = atan2(Δ, F)</span>
+地面偏移  dy = H·tan(pitch)      dx = H·tan(roll)      <span class="cm">// H = 设备高度</span></div>
+
+  <div class="note">
+    向量分量是方向余弦（无量纲），不是长度：角度乘焦距 F 得像面长度，乘高度 H 得地面长度，关系均为 tanθ。0.05° = 0.000873 rad，小角度近似误差约 1e-9 rad，相对限值可忽略。此处引用 0.05° 只是取限值量级说明近似成立，阈值本身不参与上面的公式推导。
+  </div>
+
+  <div class="fig">
+  <svg viewBox="0 0 1200 760" width="1200" height="760">
+    <defs>
+      <marker id="arr32bX" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+        <path d="M0 1 L9 5 L0 9 z" fill="#c0392b"/></marker>
+      <marker id="arr32bY" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+        <path d="M0 1 L9 5 L0 9 z" fill="#2f7a4f"/></marker>
+      <marker id="arr32bZ" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="userSpaceOnUse">
+        <path d="M0 1 L9 5 L0 9 z" fill="#2f6f9f"/></marker>
+    </defs>
+
+    <!-- ============ 左上：3D 相机坐标系（放大） ============ -->
+    <g transform="translate(0,0)" font-family="Microsoft YaHei UI">
+      <text x="300" y="40" text-anchor="middle" font-size="15" font-weight="700" fill="#1b2733">3D 透视：光心 O · 相机三轴 · 像平面 · 铅垂线 · 天底点</text>
+
+      <!-- 地平面 -->
+      <polygon points="140,470 460,470 515,515 195,515" fill="#e8edf0" stroke="#8b9aa8" stroke-width="1.5" opacity="0.7"/>
+      <text x="492" y="505" font-size="12" fill="#4a5b6b">地平面</text>
+
+      <!-- 铅垂线：O -> 天底点 N -->
+      <line x1="300" y1="270" x2="300" y2="470" stroke="#8b9aa8" stroke-width="2" stroke-dasharray="6 4"/>
+      <g transform="translate(300,470)">
+        <line x1="-9" y1="-9" x2="9" y2="9" stroke="#1b2733" stroke-width="2.4"/>
+        <line x1="-9" y1="9" x2="9" y2="-9" stroke="#1b2733" stroke-width="2.4"/>
+        <circle cx="0" cy="0" r="4.5" fill="#1b2733"/>
+      </g>
+      <text x="316" y="490" font-size="12" font-weight="700" fill="#1b2733">天底点 N（铅垂线与地面交点）</text>
+
+      <!-- 像平面 -->
+      <polygon points="384.2,422.0 419.4,325.2 249.4,345.6 214.2,442.4"
+               fill="#dbe9f4" stroke="#2f6f9f" stroke-width="2" stroke-dasharray="6 3" opacity="0.55"/>
+      <text x="426" y="320" font-size="12" font-weight="700" fill="#1d527a">像平面（⊥ 光轴）</text>
+
+      <!-- X_cam 红（图像右） -->
+      <line x1="300" y1="270" x2="410" y2="256.8" stroke="#c0392b" stroke-width="3.2" marker-end="url(#arr32bX)"/>
+      <text x="418" y="253" font-size="13.5" font-weight="700" fill="#8f2a1e">X_cam（图像右）</text>
+      <text x="418" y="271" font-size="11" fill="#8f2a1e">绕此轴转 → δ_pitch 转轴</text>
+
+      <!-- Y_cam 绿（图像下） -->
+      <line x1="300" y1="270" x2="264.8" y2="366.8" stroke="#2f7a4f" stroke-width="3.2" marker-end="url(#arr32bY)"/>
+      <text x="256" y="376" text-anchor="end" font-size="13.5" font-weight="700" fill="#1e5738">Y_cam（图像下）</text>
+      <text x="256" y="392" text-anchor="end" font-size="11" fill="#1e5738">绕此轴转 → δ_roll 转轴</text>
+
+      <!-- Z_cam 蓝（光轴） -->
+      <line x1="300" y1="270" x2="321" y2="412.5" stroke="#2f6f9f" stroke-width="3.4" marker-end="url(#arr32bZ)"/>
+      <text x="331" y="408" font-size="13.5" font-weight="700" fill="#1d527a">Z_cam（光轴）</text>
+
+      <!-- 光心 O -->
+      <circle cx="300" cy="270" r="8" fill="#1b2733"/>
+      <text x="285" y="263" text-anchor="end" font-size="12.5" font-weight="700" fill="#1b2733">光心 O</text>
+
+      <!-- 主点 P -->
+      <circle cx="316.8" cy="383.8" r="5.5" fill="#c0392b"/>
+      <text x="328" y="380" font-size="11.5" font-weight="700" fill="#8f2a1e">主点 (Cx, Cy)</text>
+
+      <!-- 天底点成像 -->
+      <g transform="translate(299.6,373.2)">
+        <line x1="-7" y1="-7" x2="7" y2="7" stroke="#1b2733" stroke-width="2.2"/>
+        <line x1="-7" y1="7" x2="7" y2="-7" stroke="#1b2733" stroke-width="2.2"/>
+        <circle cx="0" cy="0" r="4" fill="#1b2733"/>
+      </g>
+      <line x1="299.6" y1="373.2" x2="246" y2="424" stroke="#4a5b6b" stroke-width="1.2" stroke-dasharray="3 2"/>
+      <text x="242" y="432" text-anchor="end" font-size="11.5" font-weight="700" fill="#1b2733">天底点成像</text>
+      <text x="242" y="447" text-anchor="end" font-size="10.5" fill="#4a5b6b">(NadirU, NadirV)</text>
+
+      <!-- δ_total 角弧：铅垂线 -> Z_cam -->
+      <path d="M300 318 A48 48 0 0 1 307.0 317.5" fill="none" stroke="#c0392b" stroke-width="2.6"/>
+      <rect x="318" y="294" width="70" height="20" rx="4" fill="#ffffff" stroke="#c0392b" stroke-width="1.2"/>
+      <text x="353" y="308" text-anchor="middle" font-size="11.5" font-weight="700" fill="#8f2a1e">δ_total</text>
+    </g>
+
+    <!-- ============ 左下：δ_total 勾股合成示意 ============ -->
+    <g transform="translate(0,0)" font-family="Microsoft YaHei UI">
+      <text x="300" y="560" text-anchor="middle" font-size="15" font-weight="700" fill="#1b2733">δ_total 的合成：两个正交分量 → 斜边（勾股定理）</text>
+
+      <!-- 直角三角形：A(210,670) B(360,670) C(210,540) -->
+      <!-- 直角边：δ_pitch（水平，红）、δ_roll（垂直，绿）；斜边 δ_total（橙红） -->
+      <line x1="210" y1="670" x2="360" y2="670" stroke="#c0392b" stroke-width="3.2"/>
+      <line x1="210" y1="670" x2="210" y2="540" stroke="#2f7a4f" stroke-width="3.2"/>
+      <line x1="360" y1="670" x2="210" y2="540" stroke="#d97706" stroke-width="3.2"/>
+      <!-- 直角标记 -->
+      <path d="M210 654 L226 654 L226 670" fill="none" stroke="#1b2733" stroke-width="1.4"/>
+
+      <text x="285" y="694" text-anchor="middle" font-size="12.5" font-weight="700" fill="#8f2a1e">δ_pitch（绕 X_cam，俯仰分量）</text>
+      <text x="196" y="608" text-anchor="end" font-size="12.5" font-weight="700" fill="#1e5738">δ_roll（绕 Y_cam，横滚分量）</text>
+      <text x="300" y="592" text-anchor="middle" font-size="13" font-weight="700" fill="#b45309">δ_total（合成总倾角）</text>
+
+      <!-- 公式与口径 -->
+      <rect x="430" y="576" width="300" height="118" rx="8" fill="#eef1f4" stroke="#c8d2dc"/>
+      <text x="450" y="606" font-family="Consolas,monospace" font-size="14" fill="#1b2733">δ_total = √(δ_pitch² + δ_roll²)</text>
+      <text x="450" y="636" font-size="11.5" fill="#374151">几何含义：直角三角形斜边，</text>
+      <text x="450" y="656" font-size="11.5" fill="#374151">δ_pitch、δ_roll 为两条直角边。</text>
+      <text x="450" y="682" font-size="10.5" fill="#4a5b6b">小角度近似（±0.05° 量级）；严格总夹角</text>
+      <text x="450" y="699" font-size="10.5" fill="#4a5b6b">由光轴向量与铅垂线点积 arccos 求得。</text>
+    </g>
+
+    <!-- ============ 右：与 IMU 配对 + 现场公式 ============ -->
+    <g transform="translate(0,0)" font-family="Microsoft YaHei UI">
+      <text x="920" y="40" text-anchor="middle" font-size="15" font-weight="700" fill="#1b2733">δ_pitch / δ_roll 与 IMU 的配对</text>
+
+      <!-- δ_pitch 卡片 -->
+      <rect x="680" y="70" width="480" height="78" rx="8" fill="#fbe4e1" stroke="#c0392b" stroke-width="1.6"/>
+      <text x="700" y="98" font-size="14" font-weight="700" fill="#8f2a1e">δ_pitch</text>
+      <text x="700" y="120" font-size="12" fill="#4a5b6b">绕 X_cam 轴 · 光轴朝 +Y（图像下）倾</text>
+      <text x="700" y="138" font-size="11.5" fill="#4a5b6b">像面偏移：Δv = NadirV − Cy</text>
+      <text x="980" y="98" font-size="12" font-weight="700" fill="#1d527a">← 配对 →</text>
+      <text x="980" y="120" font-size="14" font-weight="700" fill="#4a3370">IMU AngleY</text>
+      <text x="980" y="138" font-size="11.5" fill="#4a5b6b">（pitch）</text>
+
+      <!-- δ_roll 卡片 -->
+      <rect x="680" y="168" width="480" height="78" rx="8" fill="#dff0e6" stroke="#2f7a4f" stroke-width="1.6"/>
+      <text x="700" y="196" font-size="14" font-weight="700" fill="#1e5738">δ_roll</text>
+      <text x="700" y="218" font-size="12" fill="#4a5b6b">绕 Y_cam 轴 · 光轴朝 +X（图像右）倾</text>
+      <text x="700" y="236" font-size="11.5" fill="#4a5b6b">像面偏移：Δu = NadirU − Cx</text>
+      <text x="980" y="196" font-size="12" font-weight="700" fill="#1d527a">← 配对 →</text>
+      <text x="980" y="218" font-size="14" font-weight="700" fill="#4a3370">IMU AngleX</text>
+      <text x="980" y="236" font-size="11.5" fill="#4a5b6b">（roll）</text>
+
+      <!-- 现场算法公式 -->
+      <rect x="680" y="266" width="480" height="120" rx="8" fill="#0f2233"/>
+      <text x="700" y="294" font-family="Consolas,monospace" font-size="12" fill="#7fd4a8">// 现场算法（OffsetCalculator）</text>
+      <text x="700" y="322" font-family="Consolas,monospace" font-size="13.5" fill="#e8f4ff">pitch = AngleY + δ_pitch</text>
+      <text x="700" y="348" font-family="Consolas,monospace" font-size="13.5" fill="#e8f4ff">roll  = AngleX + δ_roll</text>
+      <text x="700" y="374" font-family="Consolas,monospace" font-size="13.5" fill="#ffd48a">dx += H·tan(pitch)　dy += H·tan(roll)</text>
+
+      <!-- 分量—偏移对应 -->
+      <rect x="680" y="408" width="480" height="64" rx="7" fill="#eef1f4" stroke="#c8d2dc"/>
+      <text x="700" y="432" font-size="12" fill="#1b2733">δ_pitch ↔ 纵向 Δv（v 向）；δ_roll ↔ 横向 Δu（u 向）</text>
+      <text x="700" y="454" font-size="11" fill="#4a5b6b">出厂一次标定终身使用；σ_u/σ_v 为采样离散度，只报不判</text>
+
+      <!-- 图例 -->
+      <g transform="translate(680,500)">
+        <rect x="0" y="0" width="480" height="100" rx="7" fill="#fbfbfc" stroke="#c8d2dc"/>
+        <line x1="24" y1="22" x2="56" y2="22" stroke="#c0392b" stroke-width="3"/>
+        <text x="68" y="26" font-size="12" fill="#1b2733">X_cam（图像右）</text>
+        <line x1="250" y1="22" x2="282" y2="22" stroke="#2f7a4f" stroke-width="3"/>
+        <text x="294" y="26" font-size="12" fill="#1b2733">Y_cam（图像下）</text>
+        <line x1="24" y1="48" x2="56" y2="48" stroke="#2f6f9f" stroke-width="3"/>
+        <text x="68" y="52" font-size="12" fill="#1b2733">Z_cam（光轴）</text>
+        <line x1="250" y1="48" x2="282" y2="48" stroke="#8b9aa8" stroke-width="2" stroke-dasharray="5 3"/>
+        <text x="294" y="52" font-size="12" fill="#1b2733">铅垂线（重力）</text>
+        <circle cx="40" cy="74" r="5.5" fill="#1b2733"/>
+        <text x="68" y="78" font-size="12" fill="#1b2733">天底点 / 成像点</text>
+        <rect x="255" y="66" width="24" height="15" fill="#e8edf0" stroke="#8b9aa8"/>
+        <text x="294" y="78" font-size="12" fill="#1b2733">地平面</text>
+      </g>
+    </g>
+  </svg>
+  <figcaption>图 3.2　3D 透视：光心 O → Z_cam（光轴）→ 像平面（垂直于 Z_cam）。X_cam 沿像面右向、Y_cam 沿像面下向，两者均平行于像平面；δ_pitch 绕 X_cam、δ_roll 绕 Y_cam，二者为正交分量，按勾股定理合成 δ_total = √(δ_pitch²+δ_roll²)，即光轴与铅垂线的空间总夹角。天底点成像（NadirU/V）在像面上偏离主点 (Cx,Cy)，分别对应 Δv、Δu</figcaption>
+  </div>
+</div>
+
+
+<!-- ================= §4 0D 外部真值验证 ================= -->
+<h2><span class="no">§4</span>0D 综合验证：产品链 vs 外部真值</h2>
+
+<div class="card">
+  <p>对点方案的 0D 不再用 PnP 解出的 offset_pnp 当真值——改用<b>外部仪器实测</b>的
+  <code>ExternalTruths</code>（全站仪/激光跟踪仪在每个方位测得的 offset 真值）。</p>
+
+  <div class="fig">
+  <svg viewBox="0 0 1080 460" width="1080" height="460">
+    <defs>
+      <marker id="arrS4" markerWidth="11" markerHeight="11" refX="9" refY="5.5" orient="auto" markerUnits="userSpaceOnUse">
+        <path d="M0 0 L10 5.5 L0 11 z" fill="#7b8a99"/></marker>
+      <marker id="arrG4" markerWidth="11" markerHeight="11" refX="9" refY="5.5" orient="auto" markerUnits="userSpaceOnUse">
+        <path d="M0 0 L10 5.5 L0 11 z" fill="#2f7a4f"/></marker>
+      <marker id="arrR4" markerWidth="11" markerHeight="11" refX="9" refY="5.5" orient="auto" markerUnits="userSpaceOnUse">
+        <path d="M0 0 L10 5.5 L0 11 z" fill="#c0392b"/></marker>
+    </defs>
+
+    <!-- 产品链 -->
+    <rect x="20" y="40" width="330" height="130" rx="10" fill="#dbe9f4" stroke="#2f6f9f" stroke-width="2"/>
+    <text x="185" y="66" text-anchor="middle" font-size="14" font-weight="700" fill="#1d527a">产品链 offset_sys</text>
+    <text x="185" y="90" text-anchor="middle" font-size="12" fill="#4a5b6b">依赖：0A + 0B + 0C 全部成果</text>
+    <text x="185" y="112" text-anchor="middle" font-size="12" fill="#1b2733">靶心像素 → 倾角修正 → 航向旋转</text>
+    <text x="185" y="134" text-anchor="middle" font-size="12" fill="#1b2733">→ 相机在 ENU 的 (E, N)</text>
+    <text x="185" y="156" text-anchor="middle" font-size="11" fill="#1d527a">用天底点 + 角标尺度，不跑 PnP</text>
+
+    <!-- 外部真值 -->
+    <rect x="730" y="40" width="330" height="130" rx="10" fill="#fbf0d9" stroke="#b5791f" stroke-width="2"/>
+    <text x="895" y="66" text-anchor="middle" font-size="14" font-weight="700" fill="#7d5210">外部真值 ExternalTruths</text>
+    <text x="895" y="90" text-anchor="middle" font-size="12" fill="#4a5b6b">全站仪/激光跟踪仪实测</text>
+    <text x="895" y="112" text-anchor="middle" font-size="12" fill="#1b2733">每个方位一个 (TruthE, TruthN)</text>
+    <text x="895" y="134" text-anchor="middle" font-size="12" fill="#1b2733">独立于相机与 PnP 的几何量</text>
+    <text x="895" y="156" text-anchor="middle" font-size="11" fill="#8f2a1e">精度受仪器精度限制（通常 &lt; 0.1 mm）</text>
+
+    <!-- 比对 -->
+    <rect x="390" y="70" width="300" height="70" rx="10" fill="#fbe4e1" stroke="#c0392b" stroke-width="2"/>
+    <text x="540" y="96" text-anchor="middle" font-size="13" font-weight="700" fill="#8f2a1e">绝对偏差</text>
+    <text x="540" y="120" text-anchor="middle" font-size="12.5" fill="#1b2733">‖offset_sys − ExternalTruth‖</text>
+    <path d="M355 105 L385 105" stroke="#8b9aa8" stroke-width="2" marker-end="url(#arrS4)"/>
+    <path d="M715 105 L685 105" stroke="#8b9aa8" stroke-width="2" marker-end="url(#arrS4)"/>
+
+    <!-- 产品链公式 -->
+    <g font-family="Consolas,monospace" font-size="12.5">
+      <rect x="20" y="200" width="500" height="180" rx="8" fill="#0f2233"/>
+      <text x="38" y="226" fill="#7fd4a8">// 对点方案的产品链（Steps.ComputeSysOffset）</text>
+      <text x="38" y="252" fill="#7fd4a8">dx = (u − NadirU) × scaleMmPerPixel</text>
+      <text x="38" y="276" fill="#7fd4a8">dy = (v − NadirV) × scaleMmPerPixel</text>
+      <text x="38" y="300" fill="#ffd48a">dx += H·tan(AngleY + δpitch)　// 倾角修正</text>
+      <text x="38" y="324" fill="#ffd48a">dy += H·tan(AngleX + δroll)</text>
+      <text x="38" y="350" fill="#8fd3ff">h = AngleZ + D + ψ_offset</text>
+      <text x="38" y="374" fill="#8fd3ff">E = dx·sin h + dy·cos h</text>
+    </g>
+
+    <!-- 判据 -->
+    <rect x="560" y="200" width="500" height="180" rx="8" fill="#eef1f4" stroke="#c8d2dc"/>
+    <text x="578" y="226" font-size="13.5" font-weight="700" fill="#1b2733">0D 的判据</text>
+    <text x="578" y="252" font-size="12.5" fill="#1b2733"><tspan font-weight="700">σ_rot</tspan>（旋转一致性）→ 各方位 offset_sys 聚拢程度</text>
+    <text x="578" y="278" font-size="12.5" fill="#1b2733"><tspan font-weight="700">绝对偏差 max</tspan> → 产品链 vs 外部真值最差工位</text>
+    <text x="578" y="304" font-size="12.5" fill="#1b2733"><tspan font-weight="700">绝对偏差 均值</tspan> → 整体符合度</text>
+    <text x="578" y="330" font-size="12.5" fill="#1b2733"><tspan font-weight="700">预测最终误差</tspan> → 加磁扰余量后仍 &lt; 1 mm</text>
+    <text x="578" y="356" font-size="12" fill="#8f2a1e">三项全过 → Verified=true → dsat 导入放行</text>
+
+    <!-- σ_rot 图 -->
+    <g transform="translate(260,420)">
+      <circle r="95" fill="#fbfbfc" stroke="#c8d2dc"/>
+      <circle r="47" fill="none" stroke="#e4e9ee"/>
+      <g fill="#2f6f9f">
+        <circle cx="68" cy="-32" r="4"/><circle cx="57" cy="37" r="4"/>
+        <circle cx="8" cy="-70" r="4"/><circle cx="-38" cy="-59" r="4"/>
+        <circle cx="-74" cy="14" r="4"/><circle cx="-46" cy="61" r="4"/>
+        <circle cx="19" cy="67" r="4"/><circle cx="70" cy="24" r="4"/>
+      </g>
+      <circle cx="5" cy="6" r="5" fill="none" stroke="#c0392b" stroke-width="2"/>
+      <text x="14" y="20" font-size="11" font-weight="700" fill="#8f2a1e">质心</text>
+      <circle cx="5" cy="6" r="47" fill="none" stroke="#c0392b" stroke-width="1.5" stroke-dasharray="5 3"/>
+      <text x="5" y="-52" text-anchor="middle" font-size="11" font-weight="700" fill="#8f2a1e">σ_rot ≤ 0.3 mm</text>
+    </g>
+  </svg>
+  <figcaption>图 4　对点方案 0D：产品链（天底点+角标尺度）vs 外部真值（全站仪），三项判据全过才放行</figcaption>
+  </div>
+
+  <table>
+  <tr><th>判据</th><th>定义</th><th>检验什么</th><th>阈值</th></tr>
+  <tr><td><b>σ_rot</b></td><td>8 方位 offset_sys 到质心的 RMS 距离</td><td>旋转不变性：转一圈位置不该变</td><td>≤ 0.3 mm</td></tr>
+  <tr><td><b>绝对偏差 max</b></td><td>各方位 ‖offset_sys − Truth‖ 的最大值</td><td>最差工位的准确性</td><td>≤ 0.3 mm</td></tr>
+  <tr><td><b>绝对偏差 均值</b></td><td>各方位绝对偏差的算术平均</td><td>整体符合度</td><td>≤ 0.3 mm</td></tr>
+  <tr><td><b>预测最终误差</b></td><td>√(闭合均值² + (|offset|·sin1°)²)</td><td>加磁扰余量后仍 &lt; 1 mm</td><td>&lt; 1 mm</td></tr>
+  </table>
+
+  <div class="key">
+    <b>对点方案 0D 的意义：</b>PnP 方案的 0D 用 PnP 当裁判——两条链路都依赖相机与靶标板，
+    如果靶标板本身有问题，两条链会一起错。对点方案的 0D 用外部仪器当裁判——
+    <b>裁判完全不依赖相机</b>，任何标定错误都会被如实暴露。这是对点方案在验证环节的优势。
+  </div>
+</div>
+
+
+<!-- ================= §5 现场算法 ================= -->
+<h2><span class="no">§5</span>现场算法：dsat 怎么用对点方案的 config</h2>
+
+<div class="card">
+  <p>dsat 导入 <code>calibration_config.json</code> 后，现场对点算法（<code>OffsetCalculator.Calculate</code>）的完整流程：</p>
+
+  <div class="formula"><span class="cm">// dsat 现场算法（OffsetCalculator.cs，带 scaleMmPerPixel 重载）</span>
+<span class="cm">// 前提：config 里有 NadirU/NadirV（0B 产出）和 CrosshairSpacingMm（0D 同步写入）</span>
+
+<span class="cm">// ① 尺度反推（现场实时）</span>
+<span class="kw">double</span> scaleMmPerPixel = CrosshairSpacingMm / pixelSpacing;
+<span class="cm">//   CrosshairSpacingMm ← config（出厂已知）</span>
+<span class="cm">//   pixelSpacing ← 现场检测两个十字中心像素距离</span>
+
+<span class="cm">// ② 像素位移（天底点做原点）</span>
+<span class="kw">double</span> dx = (u − NadirU) × scaleMmPerPixel;
+<span class="kw">double</span> dy = (v − NadirV) × scaleMmPerPixel;
+<span class="cm">//   NadirU/NadirV ← config（0B 铅垂线标定产出）</span>
+<span class="cm">//   u/v ← 现场检测靶心像素</span>
+
+<span class="cm">// ③ 倾角修正 + heading 旋转</span>
+<span class="kw">double</span> pitch = AngleY + DeltaPitch;       <span class="cm">// IMU pitch + 安装角</span>
+<span class="kw">double</span> roll  = AngleX + DeltaRoll;        <span class="cm">// IMU roll + 安装角</span>
+<span class="kw">double</span> heading = AngleZ + D + PsiOffset;   <span class="cm">// IMU yaw + 磁偏角 + 航向偏置</span>
+
+<span class="cm">// ④ ENU 变换</span>
+<span class="kw">double</span> deltaE = dx·sin(heading) + dy·cos(heading);
+<span class="kw">double</span> deltaN = dx·cos(heading) − dy·sin(heading);</div>
+
+  <div class="fig">
+  <svg viewBox="0 0 1080 360" width="1080" height="360">
+    <defs>
+      <marker id="arrS5" markerWidth="11" markerHeight="11" refX="9" refY="5.5" orient="auto" markerUnits="userSpaceOnUse">
+        <path d="M0 0 L10 5.5 L0 11 z" fill="#7b8a99"/></marker>
+      <marker id="arrG5" markerWidth="11" markerHeight="11" refX="9" refY="5.5" orient="auto" markerUnits="userSpaceOnUse">
+        <path d="M0 0 L10 5.5 L0 11 z" fill="#2f7a4f"/></marker>
+    </defs>
+
+    <g font-family="Microsoft YaHei UI" font-size="12">
+      <!-- ① config -->
+      <rect x="14" y="30" width="200" height="80" rx="8" fill="#dbe9f4" stroke="#2f6f9f" stroke-width="1.6"/>
+      <text x="114" y="52" text-anchor="middle" font-weight="700" fill="#1d527a">① 读 config</text>
+      <text x="114" y="72" text-anchor="middle" fill="#1b2733">NadirU, NadirV</text>
+      <text x="114" y="88" text-anchor="middle" fill="#1b2733">CrosshairSpacingMm</text>
+      <text x="114" y="102" text-anchor="middle" fill="#4a5b6b">DeltaPitch/Roll, PsiOffset</text>
+
+      <path d="M218 70 L258 70" stroke="#8b9aa8" stroke-width="1.8" marker-end="url(#arrS5)"/>
+
+      <!-- ② 现场检测 -->
+      <rect x="262" y="30" width="200" height="80" rx="8" fill="#fbf0d9" stroke="#b5791f" stroke-width="1.6"/>
+      <text x="362" y="52" text-anchor="middle" font-weight="700" fill="#7d5210">② 现场检测</text>
+      <text x="362" y="72" text-anchor="middle" fill="#1b2733">靶心像素 (u, v)</text>
+      <text x="362" y="88" text-anchor="middle" fill="#1b2733">十字像素间距 pixelSpacing</text>
+      <text x="362" y="102" text-anchor="middle" fill="#4a5b6b">IMU 三轴角</text>
+
+      <path d="M466 70 L506 70" stroke="#8b9aa8" stroke-width="1.8" marker-end="url(#arrS5)"/>
+
+      <!-- ③ 尺度反推 -->
+      <rect x="510" y="30" width="200" height="80" rx="8" fill="#dff0e6" stroke="#2f7a4f" stroke-width="1.6"/>
+      <text x="610" y="52" text-anchor="middle" font-weight="700" fill="#1e5738">③ 尺度反推</text>
+      <text x="610" y="72" text-anchor="middle" fill="#1b2733">scale = spacing / pixelSpacing</text>
+      <text x="610" y="88" text-anchor="middle" fill="#1b2733">dx = (u−NadirU) × scale</text>
+      <text x="610" y="102" text-anchor="middle" fill="#1b2733">dy = (v−NadirV) × scale</text>
+
+      <path d="M714 70 L754 70" stroke="#8b9aa8" stroke-width="1.8" marker-end="url(#arrS5)"/>
+
+      <!-- ④ 倾角+旋转 -->
+      <rect x="758" y="30" width="200" height="80" rx="8" fill="#e9e2f4" stroke="#6b4d9a" stroke-width="1.6"/>
+      <text x="858" y="52" text-anchor="middle" font-weight="700" fill="#4a3370">④ 倾角+旋转</text>
+      <text x="858" y="72" text-anchor="middle" fill="#1b2733">dx += H·tan(pitch+δ)</text>
+      <text x="858" y="88" text-anchor="middle" fill="#1b2733">h = AngleZ + D + ψ</text>
+      <text x="858" y="102" text-anchor="middle" fill="#4a5b6b">E,N = 旋转到 ENU</text>
+
+      <!-- 底部说明 -->
+      <rect x="14" y="140" width="1046" height="200" rx="8" fill="#eef1f4" stroke="#c8d2dc"/>
+      <text x="34" y="166" font-size="13.5" font-weight="700" fill="#1b2733">对点方案 vs PnP 方案：现场流程对比</text>
+
+      <rect x="34" y="180" width="480" height="140" rx="7" fill="#fbf0d9" stroke="#b5791f" stroke-width="1.5" opacity="0.6"/>
+      <text x="54" y="204" font-size="12.5" font-weight="700" fill="#7d5210">PnP 方案（旧）</text>
+      <text x="54" y="226" font-size="11.5" fill="#1b2733">· 现场录入 H（激光测距）+ D</text>
+      <text x="54" y="246" font-size="11.5" fill="#1b2733">· dx = (u−Cx) / fx × H</text>
+      <text x="54" y="266" font-size="11.5" fill="#1b2733">· 主点 = Cx, Cy（内参）</text>
+      <text x="54" y="286" font-size="11.5" fill="#1b2733">· 靶标 = ChArUco 板（多角点）</text>
+      <text x="54" y="306" font-size="11.5" fill="#8f2a1e">· H 错 1% → 位置错 1%（最不可靠的量）</text>
+
+      <rect x="546" y="180" width="480" height="140" rx="7" fill="#dff0e6" stroke="#2f7a4f" stroke-width="1.5"/>
+      <text x="566" y="204" font-size="12.5" font-weight="700" fill="#1e5738">对点方案（本方案）</text>
+      <text x="566" y="226" font-size="11.5" fill="#1b2733">· 现场仅录入 D（H 不再需要）</text>
+      <text x="566" y="246" font-size="11.5" fill="#1b2733">· dx = (u−NadirU) × scale</text>
+      <text x="566" y="266" font-size="11.5" fill="#1b2733">· 原点 = NadirU, NadirV（天底点）</text>
+      <text x="566" y="286" font-size="11.5" fill="#1b2733">· 靶标 = 十字标志（单中心点）</text>
+      <text x="566" y="306" font-size="11.5" fill="#1e5738">· scale 由角标间距反推（出厂已知）</text>
+    </g>
+  </svg>
+  <figcaption>图 5　现场算法流程：读 config → 现场检测 → 尺度反推 → 倾角旋转 → offset (E, N)</figcaption>
+  </div>
+
+  <div class="note">
+    <b>config 里必须有：</b><code>NadirU</code>、<code>NadirV</code>（0B 产出）、
+    <code>CrosshairSpacingMm</code>（0D 通过时从 Meta 同步写入）、
+    <code>DeltaPitch</code>、<code>DeltaRoll</code>（0B 产出）、
+    <code>PsiOffset</code>、<code>MagneticDeclination</code>（0C 产出）、
+    <code>Verified = true</code>（0D 放行标记）。
+    <b>缺任何一项，dsat 导入时会拒绝放行</b>。
+  </div>
+</div>
+
+
+<!-- ================= §6 误差预算 ================= -->
+<h2><span class="no">§6</span>对点方案的误差预算</h2>
+
+<div class="card">
+  <table>
+  <tr><th>误差源</th><th>对应参数</th><th>对最终误差的贡献</th><th>谁负责管住</th></tr>
+  <tr><td>内参不准</td><td>Fx, Fy</td><td>对点方案中 Fx/Fy 仅用于倾角修正（量级小），<b>不直接参与位移解算</b></td><td>§1 RMS &lt; 0.5 px</td></tr>
+  <tr><td>天底点偏</td><td>NadirU, NadirV</td><td>恒定偏移：ΔNadir 直接加到 offset 上</td><td>§3 0B 偏差 ≤ 0.05°</td></tr>
+  <tr><td>安装角偏</td><td>δ_pitch, δ_roll</td><td>H·tan(分量角)，单分量 ≤0.05° → 0.44 mm（H 用默认 400mm 近似）</td><td>§3 0B 偏差 ≤ 0.05°</td></tr>
+  <tr><td>航向偏</td><td>ψ_offset</td><td>|offset|·sin(δψ)，δψ=1° @offset=30mm → 0.52 mm</td><td>§4 0C 残差 &lt; 0.1°</td></tr>
+  <tr><td>角标间距误差</td><td>CrosshairSpacingMm</td><td>δspacing/spacing × |offset|，出厂 &lt; 0.1% → &lt; 0.03 mm</td><td>出厂定制证书</td></tr>
+  <tr><td>像素间距检测误差</td><td>pixelSpacing</td><td>δpixel/pixel × |offset|，亚像素检测 &lt; 0.5 px → &lt; 0.1 mm</td><td>现场算法</td></tr>
+  <tr><td>随机噪声</td><td>—</td><td>σ/√N，N≥25 → 0.15 mm</td><td>§4 0D 每方位 ≥25 帧</td></tr>
+  <tr><td colspan="2"><b>合成（RSS）</b></td><td><b>√(0.03² + 0.1² + 0.44² + 0.52² + 0.15²) ≈ 0.71 mm &lt; 1 mm</b></td><td>§4 三项判据</td></tr>
+  </table>
+
+  <div class="key">
+    <b>对点方案 vs PnP 方案的误差预算差异：</b>
+    PnP 方案的 H 误差（δH/H × |offset|）在对点方案中<b>消失了</b>——
+    角标间距是出厂定制的，误差 &lt; 0.1%，远小于现场激光测距的 0.5%。
+    但天底点偏移变成了新的误差项——好在它是恒定偏移，可以补偿。
+    <b>总预算从 0.72 mm 降到 0.71 mm</b>——对点方案在误差预算上没有劣势。
+  </div>
+</div>
+
+
+<!-- ================= §7 config 字段 ================= -->
+<h2><span class="no">§7</span>calibration_config.json 字段说明（对点方案视角）</h2>
+
+<div class="card">
+  <table>
+  <tr><th>字段</th><th>写入时机</th><th>对点方案中的角色</th></tr>
+  <tr><td><code>Fx, Fy, Cx, Cy, K1, K2, P1, P2</code></td><td>0A 通过</td><td>内参——对点方案中 Fx/Fy 仅用于倾角修正，不直接参与位移解算</td></tr>
+  <tr><td><code>NadirU, NadirV</code></td><td>0B 通过</td><td><b>天底点像素——对点方案的核心原点</b>，替代主点</td></tr>
+  <tr><td><code>DeltaPitch, DeltaRoll</code></td><td>0B 通过</td><td>安装角——倾角修正项</td></tr>
+  <tr><td><code>PsiOffset, MagneticDeclination, AlphaBoard</code></td><td>0C 通过</td><td>航向——heading = AngleZ + D + ψ_offset</td></tr>
+  <tr><td><code>CrosshairSpacingMm</code></td><td><b>0D 通过时从 Meta 同步写入</b></td><td><b>角标十字点距——对点方案的尺度来源</b>，替代 H/fx</td></tr>
+  <tr><td><code>Verified</code></td><td>0D 通过</td><td>放行标记——dsat 导入时校验 Verified=true 才放行</td></tr>
+  <tr><td><code>VerifiedAtUtc</code></td><td>0D 通过</td><td>0D 通过时间（留痕）</td></tr>
+  <tr><td><code>HasIntrinsics, HasMounting, HasHeading</code></td><td>各步通过</td><td>完成标记——区分"未标定"与"值恰好为 0"</td></tr>
+  </table>
+
+  <div class="note">
+    <b>CrosshairSpacingMm 的写入时机：</b>0D 执行时，引擎从 0D 输入 JSON 的
+    <code>Meta.CrosshairSpacingMm</code> 读取角标间距，0D 通过后同步写入
+    <code>calibration_config.json</code>。如果 0D 未通过，该字段不会写入——
+    dsat 导入时会因缺少尺度参数而拒绝放行。
+  </div>
+</div>
+
+
+<!-- ================= §8 全流程速查 ================= -->
+<h2><span class="no">§8</span>对点方案全流程速查</h2>
+
+<div class="card">
+  <table>
+  <tr><th>步骤</th><th>动作</th><th>产出</th><th>写 config</th><th>判据</th></tr>
+  <tr><td><b>0A</b></td><td>外部标定内参 → 验收</td><td>内参 (Fx/Fy/Cx/Cy/K/P)</td><td>内参 + HasIntrinsics</td><td>RMS &lt; 0.5 px</td></tr>
+  <tr><td><b>0B</b></td><td>铅垂悬挂 → 天底点标定</td><td>NadirU/V + δpitch/δroll</td><td>NadirU/V + δ + HasMounting</td><td>偏差 ≤ 0.05°</td></tr>
+  <tr><td><b>0C</b></td><td>8 方位 → 航向标定</td><td>ψ_offset + D + α_board</td><td>ψ_offset + D + α_board + HasHeading</td><td>残差 &lt; 0.1°，方位 ≥ 8</td></tr>
+  <tr><td><b>0D</b></td><td>8 方位 × N 帧 → 产品链 vs 外部真值</td><td>σ_rot + 绝对偏差 + 预测误差</td><td>CrosshairSpacingMm + Verified</td><td>σ_rot≤0.3, 绝对偏差≤0.3, 预测&lt;1mm</td></tr>
+  </table>
+
+  <div class="fig">
+  <svg viewBox="0 0 1080 200" width="1080" height="200">
+    <defs><marker id="arrS8" markerWidth="11" markerHeight="11" refX="9" refY="5.5" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0 L10 5.5 L0 11 z" fill="#7b8a99"/></marker></defs>
+
+    <g font-family="Microsoft YaHei UI" font-size="12">
+      <rect x="14" y="40" width="230" height="120" rx="10" fill="#dbe9f4" stroke="#2f6f9f" stroke-width="2"/>
+      <text x="129" y="64" text-anchor="middle" font-weight="700" fill="#1d527a">0A 内参</text>
+      <text x="129" y="84" text-anchor="middle" fill="#1b2733">外部标定产出</text>
+      <text x="129" y="102" text-anchor="middle" fill="#4a5b6b">Fx/Fy/Cx/Cy/K/P</text>
+      <text x="129" y="120" text-anchor="middle" fill="#8f2a1e" font-size="11">RMS &lt; 0.5 px</text>
+
+      <path d="M250 100 L290 100" stroke="#8b9aa8" stroke-width="2" marker-end="url(#arrS8)"/>
+
+      <rect x="294" y="40" width="230" height="120" rx="10" fill="#dff0e6" stroke="#2f7a4f" stroke-width="2"/>
+      <text x="409" y="64" text-anchor="middle" font-weight="700" fill="#1e5738">0B 天底点</text>
+      <text x="409" y="84" text-anchor="middle" fill="#1b2733">铅垂悬挂 6 次采样</text>
+      <text x="409" y="102" text-anchor="middle" fill="#4a5b6b">NadirU/V + δ</text>
+      <text x="409" y="120" text-anchor="middle" fill="#8f2a1e" font-size="11">偏差 ≤ 0.05°</text>
+
+      <path d="M530 100 L570 100" stroke="#8b9aa8" stroke-width="2" marker-end="url(#arrS8)"/>
+
+      <rect x="574" y="40" width="230" height="120" rx="10" fill="#e9e2f4" stroke="#6b4d9a" stroke-width="2"/>
+      <text x="689" y="64" text-anchor="middle" font-weight="700" fill="#4a3370">0C 航向</text>
+      <text x="689" y="84" text-anchor="middle" fill="#1b2733">8 方位圆均值</text>
+      <text x="689" y="102" text-anchor="middle" fill="#4a5b6b">ψ_offset + D</text>
+      <text x="689" y="120" text-anchor="middle" fill="#8f2a1e" font-size="11">残差 &lt; 0.1°</text>
+
+      <path d="M810 100 L850 100" stroke="#8b9aa8" stroke-width="2" marker-end="url(#arrS8)"/>
+
+      <rect x="854" y="40" width="210" height="120" rx="10" fill="#fbe4e1" stroke="#c0392b" stroke-width="2"/>
+      <text x="959" y="64" text-anchor="middle" font-weight="700" fill="#8f2a1e">0D 验证</text>
+      <text x="959" y="84" text-anchor="middle" fill="#1b2733">产品链 vs 真值</text>
+      <text x="959" y="102" text-anchor="middle" fill="#4a5b6b">+ CrosshairSpacingMm</text>
+      <text x="959" y="120" text-anchor="middle" fill="#8f2a1e" font-size="11">σ_rot + 绝对偏差</text>
+    </g>
+  </svg>
+  <figcaption>图 6　对点方案四步流程：0A → 0B → 0C → 0D，每步产出写入 config，0D 通过后 Verified=true 放行</figcaption>
+  </div>
+
+  <div class="key">
+    <b>对点方案的核心优势：</b>
+    ① <b>现场更简单</b>——只需录入 D，不需要激光测距 H；
+    ② <b>验证更独立</b>——0D 用外部仪器当裁判，不依赖相机与靶标板；
+    ③ <b>尺度更可靠</b>——角标间距出厂定制，误差 &lt; 0.1%，远优于现场激光测距。
+    <b>代价</b>：靶标板必须带定制角标（十字间距已知），且 0B 铅垂线标定必须准确。
+  </div>
+</div>
+
+</div>
+</body>
+</html>
