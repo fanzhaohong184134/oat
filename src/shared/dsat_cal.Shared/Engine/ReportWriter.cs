@@ -69,7 +69,6 @@ namespace dsat_cal.Shared.Engine
             sb.AppendLine(string.Format(ci, "| 操作员 | {0} |", Blank(sup == null ? null : sup.Operator)));
             sb.AppendLine(string.Format(ci, "| 环境温度 / 湿度 | {0}℃ / {1}% |",
                 Blank(sup == null ? null : sup.AmbientTemp), Blank(sup == null ? null : sup.AmbientHumidity)));
-            sb.AppendLine(string.Format(ci, "| 工作高度档 H | {0} |", Blank(sup == null ? null : sup.WorkHeightH)));
             sb.AppendLine();
 
             // ── 2. 校准台基准溯源 ──
@@ -85,14 +84,6 @@ namespace dsat_cal.Shared.Engine
                 Blank(Cert(cfg.AlphaBoardCertNo, sup == null ? null : sup.AlphaBoardCertNo)),
                 Blank(Cert(cfg.AlphaBoardCertExpiry, sup == null ? null : sup.AlphaBoardCertExpiry)),
                 CertMark(Cert(cfg.AlphaBoardCertExpiry, sup == null ? null : sup.AlphaBoardCertExpiry))));
-            sb.AppendLine(string.Format(ci, "| 激光测距 H | {0} | {1}{2} |",
-                Blank(Cert(cfg.LaserHeightCertNo, sup == null ? null : sup.LaserHeightCertNo)),
-                Blank(Cert(cfg.LaserHeightCertExpiry, sup == null ? null : sup.LaserHeightCertExpiry)),
-                CertMark(Cert(cfg.LaserHeightCertExpiry, sup == null ? null : sup.LaserHeightCertExpiry))));
-            sb.AppendLine(string.Format(ci, "| 电子水平仪 / 温度记录仪 | {0} | {1}{2} |",
-                Blank(Cert(cfg.LevelMeterCertNo, sup == null ? null : sup.LevelMeterCertNo)),
-                Blank(Cert(cfg.LevelMeterCertExpiry, sup == null ? null : sup.LevelMeterCertExpiry)),
-                CertMark(Cert(cfg.LevelMeterCertExpiry, sup == null ? null : sup.LevelMeterCertExpiry))));
             sb.AppendLine();
 
             // ── 3. Step 0A 相机内参 ──

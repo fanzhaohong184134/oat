@@ -53,17 +53,16 @@ namespace dsat_cal.Shared.Engine.Models
         [DataMember] public double OmegaThreshold = 0.3;
         [DataMember] public int MinStableFrames = 3;
         // 工装留痕(dsat 忽略)
-        [DataMember] public string DeviceId;
+        [DataMember(EmitDefaultValue = false)] public string DeviceId;
         [DataMember] public double AlphaBoard;          // 靶标板 X 轴真方位(°)
         // 校准台基准溯源证书(dsat 忽略)。由 report_supplement.json 同步写入，复检可追溯。
-        [DataMember] public string TargetBoardCertNo;      // 靶标板几何证书号
-        [DataMember] public string TargetBoardCertExpiry;  // 靶标板证书有效期至
-        [DataMember] public string AlphaBoardCertNo;       // 板真方位 α_board 证书号
-        [DataMember] public string AlphaBoardCertExpiry;
-        [DataMember] public string LaserHeightCertNo;      // 激光测距 H 证书号
-        [DataMember] public string LaserHeightCertExpiry;
-        [DataMember] public string LevelMeterCertNo;       // 电子水平仪/温度记录仪证书号
-        [DataMember] public string LevelMeterCertExpiry;
+        // 对点方案：尺度由角标间距反推(无需激光测距 H)，环境温湿度由 0D Meta 留痕，
+        // 故仅保留靶标板几何与板真方位两项证书。
+        // EmitDefaultValue=false：未录入的证书不序列化，避免 config 里出现 null。
+        [DataMember(EmitDefaultValue = false)] public string TargetBoardCertNo;      // 靶标板几何证书号
+        [DataMember(EmitDefaultValue = false)] public string TargetBoardCertExpiry;  // 靶标板证书有效期至
+        [DataMember(EmitDefaultValue = false)] public string AlphaBoardCertNo;       // 板真方位 α_board 证书号
+        [DataMember(EmitDefaultValue = false)] public string AlphaBoardCertExpiry;
         // 各步骤完成标记：用于区分"未标定"与"标定值恰好为 0"
         [DataMember] public bool HasIntrinsics;          // Step 0A 已完成
         [DataMember] public bool HasMounting;            // Step 0B 已完成
@@ -71,7 +70,7 @@ namespace dsat_cal.Shared.Engine.Models
         [DataMember] public string CalibratedAtUtc;
         // 0D 综合验证通过标记：只有 Verified=true 才允许 dsat 导入放行
         [DataMember] public bool Verified;               // Step 0D 已通过
-        [DataMember] public string VerifiedAtUtc;        // 0D 通过时间(留痕)
+        [DataMember(EmitDefaultValue = false)] public string VerifiedAtUtc;        // 0D 通过时间(留痕)
     }
 
     // ===================== Step 0A 相机内参 =====================
@@ -318,10 +317,6 @@ namespace dsat_cal.Shared.Engine.Models
         [DataMember] public string TargetBoardCertExpiry;  // 靶标板证书有效期至
         [DataMember] public string AlphaBoardCertNo;       // 板真方位 α_board 证书号
         [DataMember] public string AlphaBoardCertExpiry;
-        [DataMember] public string LaserHeightCertNo;       // 激光测距 H 证书号
-        [DataMember] public string LaserHeightCertExpiry;
-        [DataMember] public string LevelMeterCertNo;        // 电子水平仪/温度记录仪证书号
-        [DataMember] public string LevelMeterCertExpiry;
 
         // ---- 环境与作业信息 ----
         [DataMember] public string Model;         // 型号
@@ -330,6 +325,5 @@ namespace dsat_cal.Shared.Engine.Models
         [DataMember] public string Operator;      // 操作员
         [DataMember] public string AmbientTemp;   // 环境温度
         [DataMember] public string AmbientHumidity;// 环境湿度
-        [DataMember] public string WorkHeightH;   // 工作高度档 H
     }
 }

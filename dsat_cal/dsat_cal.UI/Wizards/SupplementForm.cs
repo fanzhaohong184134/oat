@@ -18,10 +18,9 @@ namespace dsat_cal.UI.Wizards
         private readonly Func<string> _configPath;
 
         private TextBox _model, _serial, _camera, _operator, _temp, _hum;
-        private ComboBox _hBand;
-        private TextBox[] _certNo = new TextBox[4];
-        private DateTimePicker[] _certExp = new DateTimePicker[4];
-        private static readonly string[] CertNames = { "靶标板几何", "板真方位 α_board", "激光测距 H", "电子水平仪/温度记录仪" };
+        private TextBox[] _certNo = new TextBox[2];
+        private DateTimePicker[] _certExp = new DateTimePicker[2];
+        private static readonly string[] CertNames = { "靶标板几何", "板真方位 α_board" };
         private Label _status;
 
         public SupplementForm(string deviceRoot, string deviceId, Func<string> configPath = null)
@@ -53,17 +52,10 @@ namespace dsat_cal.UI.Wizards
             _temp = AddRow("环境温度 (℃)", y); y += 32;
             _hum = AddRow("环境湿度 (%)", y); y += 32;
 
-            var lbH = new Label { Text = "工作高度档 H", Left = 16, Top = y + 3, Width = 130 };
-            _hBand = new ComboBox { Left = 156, Top = y, Width = 120, DropDownStyle = ComboBoxStyle.DropDownList };
-            _hBand.Items.AddRange(new object[] { "0.3", "0.4", "0.5" });
-            _hBand.SelectedIndex = 2;
-            Controls.Add(lbH); Controls.Add(_hBand);
-            y += 38;
-
             var lbCert = new Label { Text = "台基准溯源证书(编号 + 有效期至；过期将黄字警告)", Left = 16, Top = y, Width = 480, ForeColor = Color.DimGray };
             Controls.Add(lbCert); y += 26;
 
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < 2; i++)
             {
                 int idx = i;
                 var lb = new Label { Text = CertNames[i], Left = 16, Top = y + 3, Width = 130 };
@@ -99,16 +91,8 @@ namespace dsat_cal.UI.Wizards
                 _model.Text = s.Model; _serial.Text = s.SerialNumber;
                 _camera.Text = s.CameraModel; _operator.Text = s.Operator;
                 _temp.Text = s.AmbientTemp; _hum.Text = s.AmbientHumidity;
-                if (!string.IsNullOrEmpty(s.WorkHeightH))
-                {
-                    int idx = _hBand.Items.IndexOf(s.WorkHeightH.TrimEnd('m'));
-                    if (idx < 0) idx = _hBand.Items.IndexOf(s.WorkHeightH);
-                    if (idx >= 0) _hBand.SelectedIndex = idx;
-                }
                 _certNo[0].Text = s.TargetBoardCertNo; _certNo[1].Text = s.AlphaBoardCertNo;
-                _certNo[2].Text = s.LaserHeightCertNo; _certNo[3].Text = s.LevelMeterCertNo;
                 SetExp(0, s.TargetBoardCertExpiry); SetExp(1, s.AlphaBoardCertExpiry);
-                SetExp(2, s.LaserHeightCertExpiry); SetExp(3, s.LevelMeterCertExpiry);
             }
             catch { /* 首次使用，留空 */ }
         }
@@ -129,13 +113,9 @@ namespace dsat_cal.UI.Wizards
                 Operator = _operator.Text.Trim(),
                 AmbientTemp = _temp.Text.Trim(),
                 AmbientHumidity = _hum.Text.Trim(),
-                WorkHeightH = (_hBand.SelectedItem != null ? _hBand.SelectedItem.ToString() : "0.5") + " m",
                 TargetBoardCertNo = _certNo[0].Text.Trim(),
                 AlphaBoardCertNo = _certNo[1].Text.Trim(),
-                LaserHeightCertNo = _certNo[2].Text.Trim(),
-                LevelMeterCertNo = _certNo[3].Text.Trim(),
                 TargetBoardCertExpiry = ExpIso(0), AlphaBoardCertExpiry = ExpIso(1),
-                LaserHeightCertExpiry = ExpIso(2), LevelMeterCertExpiry = ExpIso(3),
                 AzimuthCount = 0
             };
 
@@ -157,7 +137,7 @@ namespace dsat_cal.UI.Wizards
             // 过期警告(不阻断)
             var expired = new System.Collections.Generic.List<string>();
             DateTime today = DateTime.Today;
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < 2; i++)
             {
                 if (_certExp[i].Checked && _certExp[i].Value.Date < today)
                     expired.Add(CertNames[i] + " (" + _certExp[i].Value.ToString("yyyy-MM-dd") + ")");
@@ -188,10 +168,6 @@ namespace dsat_cal.UI.Wizards
                 SetJsonField(ref json, "TargetBoardCertExpiry", s.TargetBoardCertExpiry);
                 SetJsonField(ref json, "AlphaBoardCertNo", s.AlphaBoardCertNo);
                 SetJsonField(ref json, "AlphaBoardCertExpiry", s.AlphaBoardCertExpiry);
-                SetJsonField(ref json, "LaserHeightCertNo", s.LaserHeightCertNo);
-                SetJsonField(ref json, "LaserHeightCertExpiry", s.LaserHeightCertExpiry);
-                SetJsonField(ref json, "LevelMeterCertNo", s.LevelMeterCertNo);
-                SetJsonField(ref json, "LevelMeterCertExpiry", s.LevelMeterCertExpiry);
                 File.WriteAllText(cfg, json, new System.Text.UTF8Encoding(false));
             }
             catch { /* 同步失败不阻断保存 */ }
@@ -242,17 +218,12 @@ namespace dsat_cal.UI.Wizards
             [System.Runtime.Serialization.DataMember] public string TargetBoardCertExpiry;
             [System.Runtime.Serialization.DataMember] public string AlphaBoardCertNo;
             [System.Runtime.Serialization.DataMember] public string AlphaBoardCertExpiry;
-            [System.Runtime.Serialization.DataMember] public string LaserHeightCertNo;
-            [System.Runtime.Serialization.DataMember] public string LaserHeightCertExpiry;
-            [System.Runtime.Serialization.DataMember] public string LevelMeterCertNo;
-            [System.Runtime.Serialization.DataMember] public string LevelMeterCertExpiry;
             [System.Runtime.Serialization.DataMember] public string Model;
             [System.Runtime.Serialization.DataMember] public string SerialNumber;
             [System.Runtime.Serialization.DataMember] public string CameraModel;
             [System.Runtime.Serialization.DataMember] public string Operator;
             [System.Runtime.Serialization.DataMember] public string AmbientTemp;
             [System.Runtime.Serialization.DataMember] public string AmbientHumidity;
-            [System.Runtime.Serialization.DataMember] public string WorkHeightH;
         }
     }
 }
