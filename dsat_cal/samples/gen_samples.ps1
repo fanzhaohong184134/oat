@@ -116,8 +116,6 @@ for($i=0;$i -lt $phis.Count;$i++){
       ImuAngleYDeg = 0.0
       ImuAngleZDeg = $angleZ
       ThetaImgBoardDeg = [math]::Round($theta,4)
-      OffsetPnpE_mm = $offE
-      OffsetPnpN_mm = $offN
     }
   }
 }

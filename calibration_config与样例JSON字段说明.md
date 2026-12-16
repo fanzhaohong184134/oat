@@ -130,7 +130,6 @@
 | `H_mm` | 相机到板面高度 |
 | `ImuAngleXDeg` / `ImuAngleYDeg` / `ImuAngleZDeg` | IMU roll / pitch / yaw（磁北） |
 | `ThetaImgBoardDeg` | 板 X_B 轴相对相机 X 轴方位（°，逆时针为正） |
-| `OffsetPnpE_mm` / `OffsetPnpN_mm` | PnP 真值 E / N（新方案不再用于判据，保留留痕） |
 
 `ExternalTruths[]` 每条：
 
