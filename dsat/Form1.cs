@@ -2381,7 +2381,8 @@ namespace dsat
         {
             if (dataPlotPictureBox == null || dataPlotPictureBox.Width <= 0) return;
 
-            using (var bmp = new Bitmap(dataPlotPictureBox.Width, dataPlotPictureBox.Height))
+            // bmp 所有权移交 PictureBox（SetPlotImage 释放旧帧），不能放进 using
+            var bmp = new Bitmap(dataPlotPictureBox.Width, dataPlotPictureBox.Height);
             using (var g = Graphics.FromImage(bmp))
             {
                 g.Clear(Color.White);
@@ -2392,7 +2393,7 @@ namespace dsat
                 int h = bmp.Height - top - bottom;
                 if (w < 40 || h < 40)
                 {
-                    dataPlotPictureBox.Image = bmp;
+                    SetPlotImage(bmp);
                     dataPlotPictureBox.Invalidate();
                     return;
                 }
@@ -2401,7 +2402,7 @@ namespace dsat
                 if (samples2.Count == 0)
                 {
                     g.DrawString("暂无数据：完成数据处理后在此绘制时间-投影偏移曲线", _codeFontOrUi(), new SolidBrush(ThemeText), new RectangleF(8, top, w, h));
-                    dataPlotPictureBox.Image = bmp;
+                    SetPlotImage(bmp);
                     dataPlotPictureBox.Invalidate();
                     return;
                 }
@@ -2457,9 +2458,20 @@ namespace dsat
                     g.DrawPath(new Pen(ThemeBorder, 1), path);
                 }
 
-                dataPlotPictureBox.Image = bmp;
+                SetPlotImage(bmp);
                 dataPlotPictureBox.Invalidate();
             }
+        }
+
+        /// <summary>
+        /// PictureBox.Image 赋值并释放旧帧：bmp 由 using 释放前必须移交 PictureBox，
+        /// 否则 PictureBox 持有已 dispose 的位图，OnPaint 时 Image.get_Size() 抛"参数无效"。
+        /// </summary>
+        private void SetPlotImage(Bitmap bmp)
+        {
+            var prev = dataPlotPictureBox.Image;
+            dataPlotPictureBox.Image = bmp;
+            if (prev != null) prev.Dispose();
         }
 
         private Font _uiFontCache, _sectionFontCache, _codeFontCache;
