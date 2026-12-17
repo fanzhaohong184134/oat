@@ -336,8 +336,10 @@ namespace dsat.DataProcessing.PostProcessing
         }
 
         /// <summary>
-        /// Sobel 梯度 + 十字形评分：找水平/垂直梯度最强且对称的交叉点。
-        /// 支持"两个十字连起来"靶标——收集多个十字候选，取质心作为靶心。
+        /// 边缘中点法：粗十字中心梯度≈0（在线条中间），梯度在线条边缘最强。
+        /// 沿中心行累加 |gx| 找竖条左右边缘峰 → x 中心 = 两峰中点；
+        /// 沿中心列累加 |gy| 找横条上下边缘峰 → y 中心 = 两峰中点。
+        /// 兼容细十字（边缘峰紧邻中心）与粗十字（边缘峰远离中心）。
         /// </summary>
         private static CrosshairHit FindCrosshairCenter(byte[] gray, int w, int h)
         {
@@ -353,12 +355,10 @@ namespace dsat.DataProcessing.PostProcessing
                 for (int x = 1; x < w - 1; x++)
                 {
                     int i = row + x;
-                    // Sobel X
                     int sx = gray[i - w - 1] + 2 * gray[i - 1] + gray[i + w - 1]
                            - gray[i - w + 1] - 2 * gray[i + 1] - gray[i + w + 1];
-                    // Sobel Y
                     int sy = gray[i - w - 1] + 2 * gray[i - w] + gray[i - w + 1]
-                           - gray[i + w - 1] - 2 * gray[i + w] - gray[i + w + 1];
+                       - gray[i + w - 1] - 2 * gray[i + w] - gray[i + w + 1];
                     float mag = (float)Math.Sqrt(sx * sx + sy * sy);
                     gx[i] = sx;
                     gy[i] = sy;
@@ -369,122 +369,103 @@ namespace dsat.DataProcessing.PostProcessing
             if (maxGrad < 1f) return null;
             float invMax = 1f / maxGrad;
 
-            // 在图像中心区域搜索（十字靶标一般在画面中央附近）
+            // 中心区域
             int cx0 = w / 4, cx1 = w * 3 / 4;
             int cy0 = h / 4, cy1 = h * 3 / 4;
 
-            // 收集所有十字候选（局部极大值 + 非极大抑制）
-            var candidates = new System.Collections.Generic.List<CrosshairHit>();
-            const float suppressRadius = 12f; // 非极大抑制半径（缩略图像素）
+            // ---- 找竖条左右边缘：沿中心行累加 |gx|，找两个最强峰 ----
+            // 取中心行附近多行的平均，减少噪声
+            int scanY0 = cy0 + (cy1 - cy0) / 4;
+            int scanY1 = cy0 + 3 * (cy1 - cy0) / 4;
+            float[] colSumGx = new float[w];
+            for (int y = scanY0; y < scanY1; y++)
+                for (int x = cx0; x < cx1; x++)
+                    colSumGx[x] += Math.Abs(gx[y * w + x]) * invMax;
 
-            for (int y = cy0; y < cy1; y += 2)
+            // 找两个最强峰（左边缘 + 右边缘）
+            int peak1X = -1, peak2X = -1;
+            float peak1Val = 0, peak2Val = 0;
+            int minSep = 6; // 两峰最小间距（避免同一边缘的多个梯度峰）
+            for (int x = cx0 + 2; x < cx1 - 2; x++)
             {
-                for (int x = cx0; x < cx1; x += 2)
+                if (colSumGx[x] > peak1Val)
                 {
-                    int i = y * w + x;
-                    float hGrad = Math.Abs(gx[i]) * invMax;
-                    float vGrad = Math.Abs(gy[i]) * invMax;
-
-                    // 十字形需要水平+垂直梯度都强
-                    if (hGrad < 0.15f || vGrad < 0.15f) continue;
-
-                    float armH = MeasureArm(gray, gx, gy, w, h, x, y, true, invMax);
-                    float armV = MeasureArm(gray, gx, gy, w, h, x, y, false, invMax);
-                    if (armH < 8 || armV < 8) continue;
-
-                    float minArm = Math.Min(armH, armV);
-                    float maxArm = Math.Max(armH, armV);
-                    float symmetry = 1f - Math.Min(1f, (maxArm - minArm) / (maxArm + 1f));
-
-                    float crossScore = (hGrad + vGrad) * 0.5f * symmetry * 0.6f
-                                     + Math.Min(minArm / 40f, 1f) * 0.4f;
-
-                    // 非极大抑制：与已有候选距离过近则跳过
-                    bool suppressed = false;
-                    foreach (var c in candidates)
-                    {
-                        float dx = c.CenterX - x, dy = c.CenterY - y;
-                        if (dx * dx + dy * dy < suppressRadius * suppressRadius)
-                        {
-                            suppressed = true;
-                            break;
-                        }
-                    }
-                    if (suppressed) continue;
-
-                    candidates.Add(new CrosshairHit
-                    {
-                        CenterX = x,
-                        CenterY = y,
-                        ArmLen = (armH + armV) * 0.5f,
-                        Score = crossScore
-                    });
+                    peak2Val = peak1Val; peak2X = peak1X;
+                    peak1Val = colSumGx[x]; peak1X = x;
+                }
+                else if (colSumGx[x] > peak2Val && Math.Abs(x - peak1X) > minSep)
+                {
+                    peak2Val = colSumGx[x]; peak2X = x;
+                }
+            }
+            // 若只找到一个峰，尝试在另一侧找次峰
+            if (peak2X < 0)
+            {
+                for (int x = cx0 + 2; x < cx1 - 2; x++)
+                {
+                    if (Math.Abs(x - peak1X) <= minSep) continue;
+                    if (colSumGx[x] > peak2Val) { peak2Val = colSumGx[x]; peak2X = x; }
                 }
             }
 
-            if (candidates.Count == 0) return null;
+            // ---- 找横条上下边缘：沿中心列累加 |gy|，找两个最强峰 ----
+            int scanX0 = cx0 + (cx1 - cx0) / 4;
+            int scanX1 = cx0 + 3 * (cx1 - cx0) / 4;
+            float[] rowSumGy = new float[h];
+            for (int x = scanX0; x < scanX1; x++)
+                for (int y = cy0; y < cy1; y++)
+                    rowSumGy[y] += Math.Abs(gy[y * w + x]) * invMax;
 
-            // 按评分排序
-            candidates.Sort((a, b) => b.Score.CompareTo(a.Score));
-
-            // 取前 2 个候选：若两个十字连在一起，靶心 = 两十字中心的中点
-            if (candidates.Count >= 2)
+            int peak1Y = -1, peak2Y = -1;
+            float peak1YVal = 0, peak2YVal = 0;
+            for (int y = cy0 + 2; y < cy1 - 2; y++)
             {
-                var c0 = candidates[0];
-                var c1 = candidates[1];
-                // 两个十字应水平或垂直对齐（连在一起）
-                float dx = Math.Abs(c0.CenterX - c1.CenterX);
-                float dy = Math.Abs(c0.CenterY - c1.CenterY);
-                bool aligned = dx < 4f || dy < 4f; // 近似水平或垂直对齐
-                if (aligned)
+                if (rowSumGy[y] > peak1YVal)
                 {
-                    // 靶心 = 两十字中点；评分 = 两候选评分均值
-                    return new CrosshairHit
-                    {
-                        CenterX = (c0.CenterX + c1.CenterX) * 0.5f,
-                        CenterY = (c0.CenterY + c1.CenterY) * 0.5f,
-                        ArmLen = (c0.ArmLen + c1.ArmLen) * 0.5f,
-                        Score = (c0.Score + c1.Score) * 0.5f
-                    };
+                    peak2YVal = peak1YVal; peak2Y = peak1Y;
+                    peak1YVal = rowSumGy[y]; peak1Y = y;
+                }
+                else if (rowSumGy[y] > peak2YVal && Math.Abs(y - peak1Y) > minSep)
+                {
+                    peak2YVal = rowSumGy[y]; peak2Y = y;
+                }
+            }
+            if (peak2Y < 0)
+            {
+                for (int y = cy0 + 2; y < cy1 - 2; y++)
+                {
+                    if (Math.Abs(y - peak1Y) <= minSep) continue;
+                    if (rowSumGy[y] > peak2YVal) { peak2YVal = rowSumGy[y]; peak2Y = y; }
                 }
             }
 
-            // 单个十字：直接返回
-            return candidates[0];
-        }
+            // 评估：需要两个方向都找到边缘峰
+            if (peak1X < 0 || peak2X < 0 || peak1Y < 0 || peak2Y < 0)
+                return null;
 
-        /// <summary>
-        /// 从中心沿指定方向测量梯度臂长（梯度持续显著的像素数）。
-        /// </summary>
-        private static float MeasureArm(byte[] gray, float[] gx, float[] gy,
-            int w, int h, int cx, int cy, bool horizontal, float invMax)
-        {
-            float len = 0;
-            int step = horizontal ? 1 : w;
+            float centerX = (peak1X + peak2X) * 0.5f;
+            float centerY = (peak1Y + peak2Y) * 0.5f;
+            float armLen = (Math.Abs(peak2X - peak1X) + Math.Abs(peak2Y - peak1Y)) * 0.5f;
 
-            // 正方向
-            for (int d = 1; d < Math.Max(w, h) / 2; d++)
+            // 评分：边缘梯度强度（归一化到 [0,1]）× 对称度（两边缘距离相近 = 对称）
+            float xSym = 1f - Math.Min(1f, Math.Abs((peak2X - centerX) - (centerX - peak1X)) / (armLen + 1f));
+            float ySym = 1f - Math.Min(1f, Math.Abs((peak2Y - centerY) - (centerY - peak1Y)) / (armLen + 1f));
+            int scanLenX = Math.Max(1, scanY1 - scanY0);   // x 峰累加行数
+            int scanLenY = Math.Max(1, scanX1 - scanX0);   // y 峰累加列数
+            float edgeStrength = (peak1Val + peak2Val) / (2f * scanLenX)
+                              + (peak1YVal + peak2YVal) / (2f * scanLenY);
+            edgeStrength *= 0.5f;   // 两方向均值，归一化到 [0,1]
+            float score = edgeStrength * 0.5f + (xSym + ySym) * 0.25f + Math.Min(armLen / 40f, 1f) * 0.25f;
+
+            if (score < MinCrossScore) return null;
+
+            return new CrosshairHit
             {
-                int x = cx + (horizontal ? d : 0);
-                int y = cy + (horizontal ? 0 : d);
-                if (x < 0 || x >= w || y < 0 || y >= h) break;
-                int i = y * w + x;
-                float grad = horizontal ? Math.Abs(gy[i]) : Math.Abs(gx[i]);
-                if (grad * invMax < 0.08f) break;
-                len++;
-            }
-            // 负方向
-            for (int d = 1; d < Math.Max(w, h) / 2; d++)
-            {
-                int x = cx - (horizontal ? d : 0);
-                int y = cy - (horizontal ? d : 0);
-                if (x < 0 || x >= w || y < 0 || y >= h) break;
-                int i = y * w + x;
-                float grad = horizontal ? Math.Abs(gy[i]) : Math.Abs(gx[i]);
-                if (grad * invMax < 0.08f) break;
-                len++;
-            }
-            return len;
+                CenterX = centerX,
+                CenterY = centerY,
+                ArmLen = armLen,
+                Score = score
+            };
         }
 
         private static int OtsuThreshold(byte[] gray, int w, int h)
