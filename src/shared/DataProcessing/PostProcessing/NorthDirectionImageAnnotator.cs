@@ -76,9 +76,11 @@ namespace dsat.DataProcessing.PostProcessing
                         // 真北在图像中的方位角(自图像右轴 X_cam 逆时针为正, 图像上方为正)
                         //   heading = AngleZ + D + ψ_offset  (与 OffsetCalculator 同一约定)
                         double northDeg = NormalizeDegrees(frame.InterpolatedImu.AngleZ + config.MagneticDeclination + config.PsiOffset);
+                        // 天底点(0B 铅垂线标定结果，像素)：从靶心画方向线指向天底点并标记
+                        bool hasNadir = Math.Abs(config.NadirU) > 0 && Math.Abs(config.NadirV) > 0;
                         if (!metadataOnlyMode)
                         {
-                            DrawNorthArrow(g, canvas.Width, canvas.Height, northDeg, origin, detectedRadius, circleDetected, drawDetectedCircleOutline);
+                            DrawNorthArrow(g, canvas.Width, canvas.Height, northDeg, origin, detectedRadius, circleDetected, drawDetectedCircleOutline, config.NadirU, config.NadirV, hasNadir);
                         }
 
                         string outputPath = GetOutputPath(outputDirectory, frame.Camera.FileName, result.SuccessCount);
@@ -132,7 +134,7 @@ namespace dsat.DataProcessing.PostProcessing
             return false;
         }
 
-        private static void DrawNorthArrow(Graphics g, int width, int height, double northDeg, PointF origin, float detectedRadius, bool circleDetected, bool drawDetectedCircleOutline)
+        private static void DrawNorthArrow(Graphics g, int width, int height, double northDeg, PointF origin, float detectedRadius, bool circleDetected, bool drawDetectedCircleOutline, double nadirU, double nadirV, bool hasNadir)
         {
             float cx = origin.X;
             float cy = origin.Y;
@@ -175,6 +177,30 @@ namespace dsat.DataProcessing.PostProcessing
                     {
                         g.DrawLine(xp, cx - armLen, cy, cx + armLen, cy);
                         g.DrawLine(xp, cx, cy - armLen, cx, cy + armLen);
+                    }
+                }
+
+                // 天底点：从靶心出发的方向线指向天底点，端点标记"天底"
+                if (hasNadir && nadirU > 0 && nadirV > 0 && nadirU < width && nadirV < height)
+                {
+                    float nx = (float)nadirU, ny = (float)nadirV;
+                    using (var nHalo = new Pen(Color.FromArgb(200, 255, 255, 255), 5f))
+                    using (var nLine = new Pen(Color.FromArgb(70, 110, 220), 2.5f))
+                    using (var nDot = new SolidBrush(Color.FromArgb(70, 110, 220)))
+                    using (var nRing = new Pen(Color.FromArgb(255, 255, 255), 2f))
+                    {
+                        g.DrawLine(nHalo, cx, cy, nx, ny);
+                        g.DrawLine(nLine, cx, cy, nx, ny);
+                        g.DrawEllipse(nRing, nx - 8f, ny - 8f, 16f, 16f);
+                        g.FillEllipse(nDot, nx - 5f, ny - 5f, 10f, 10f);
+
+                        string nLabel = "天底";
+                        var nLabelSize = g.MeasureString(nLabel, font);
+                        float ntx = nx + 12f, nty = ny - nLabelSize.Height - 2f;
+                        if (ntx + nLabelSize.Width > width - 4f) ntx = nx - 12f - nLabelSize.Width;
+                        if (nty < 2f) nty = 2f;
+                        g.FillRectangle(new SolidBrush(Color.FromArgb(140, 0, 0, 0)), ntx - 2f, nty - 1f, nLabelSize.Width + 4f, nLabelSize.Height + 2f);
+                        g.DrawString(nLabel, font, textBrush, ntx, nty);
                     }
                 }
                 g.DrawLine(halo, cx, cy, tipX, tipY);
