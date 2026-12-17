@@ -35,16 +35,31 @@ namespace dsat.CalibrationPanels
         {
             var content = new Panel { Dock = DockStyle.Fill, BackColor = ThemePanelBackground };
 
-            _srcBox = CreateReadOnlyBox("", 420);
+            _srcBox = CreateReadOnlyBox("", 296);
             _srcBox.Left = 12; _srcBox.Top = 12;
-            var browse = new Button { Text = "浏览...", Left = 440, Top = 10, Width = 70, Height = 26 };
+            // 快捷入口：探测兄弟目录 dsat_cal\samples\SIM_DEV 的模拟产出（同机演练时免手动翻目录选错旧文件）
+            var fromBench = new Button { Text = "从工装导入", Left = 318, Top = 10, Width = 76, Height = 26 };
+            StyleButton(fromBench, false);
+            fromBench.Click += (s, e) =>
+            {
+                string id = _pathService.GetDefaultDeviceId();
+                string cand = Path.GetFullPath(Path.Combine(
+                    _pathService.BaseDirectory, "..", "dsat_cal", "samples", "SIM_DEV",
+                    "device_info", id, "calibration_config.json"));
+                if (File.Exists(cand)) _srcBox.Text = cand;
+                else MessageBox.Show(this,
+                    "未找到校准工装(dsat_cal)模拟产出的 config：\r\n" + cand +
+                    "\r\n\r\n工装与本程序不在同机部署时，请手动『浏览...』选择 calibration_config.json。",
+                    "从工装导入", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            };
+            var browse = new Button { Text = "浏览...", Left = 404, Top = 10, Width = 70, Height = 26 };
             StyleButton(browse, false);
             browse.Click += (s, e) =>
             {
                 using (var d = new OpenFileDialog { Filter = "校准配置|calibration_config.json;*.json", Title = "选择出厂校准 calibration_config.json" })
                     if (d.ShowDialog(this) == DialogResult.OK) _srcBox.Text = d.FileName;
             };
-            var importBtn = new Button { Text = "导入并写入", Left = 520, Top = 10, Width = 100, Height = 26 };
+            var importBtn = new Button { Text = "导入并写入", Left = 482, Top = 10, Width = 100, Height = 26 };
             StyleButton(importBtn, true);
             importBtn.Click += (s, e) => DoImport();
 
@@ -53,6 +68,7 @@ namespace dsat.CalibrationPanels
             _summaryBox.Left = 12; _summaryBox.Top = 48; _summaryBox.Width = 608; _summaryBox.Height = 260;
 
             content.Controls.Add(_srcBox);
+            content.Controls.Add(fromBench);
             content.Controls.Add(browse);
             content.Controls.Add(importBtn);
             content.Controls.Add(_summaryBox);
@@ -153,6 +169,7 @@ namespace dsat.CalibrationPanels
 
             _summaryBox.Text =
                 "══ 已导入并写入 calibration_config.json ══\r\n" +
+                string.Format(CultureInfo.InvariantCulture, "写入路径: {0}\r\n", _pathService.ConfigPath) +
                 string.Format(CultureInfo.InvariantCulture, "设备编号: {0}\r\n", string.IsNullOrEmpty(imp.DeviceId) ? "(无)" : imp.DeviceId) +
                 string.Format(CultureInfo.InvariantCulture, "标定时间: {0}\r\n", string.IsNullOrEmpty(imp.CalibratedAtUtc) ? "(无)" : imp.CalibratedAtUtc) +
                 "──────────────────────────\r\n" +
@@ -163,6 +180,7 @@ namespace dsat.CalibrationPanels
                 string.Format(CultureInfo.InvariantCulture, "航向 ψ_offset={0:F4}°  (板真方位 α={1:F2}°)\r\n", imp.PsiOffset, imp.AlphaBoard) +
                 string.Format(CultureInfo.InvariantCulture, "磁偏角 D={0:F4}°\r\n", imp.MagneticDeclination) +
                 string.Format(CultureInfo.InvariantCulture, "角标间距={0:F1} mm\r\n", imp.CrosshairSpacingMm) +
+                string.Format(CultureInfo.InvariantCulture, "角标尺度={0:F3} mm/px\r\n", imp.ScaleMmPerPixel) +
                 string.Format(CultureInfo.InvariantCulture, "0D 验证: {0}\r\n", imp.Verified
                     ? "✓ 已通过 (" + (string.IsNullOrEmpty(imp.VerifiedAtUtc) ? "?" : imp.VerifiedAtUtc) + ")"
                     : "✗ 未通过/未执行") +

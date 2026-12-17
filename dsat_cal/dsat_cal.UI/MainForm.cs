@@ -839,6 +839,8 @@ namespace dsat_cal.UI
                 {
                     SetStatus(step + " 合格", Color.Green);
                     Log("✔ 合格，输出: " + output, Color.Green);
+                    if (step == "0D")
+                        Log("→ dsat『导入出厂校准』请选此配置: " + _configPath.Text, Color.DarkGreen);
                     _stepResults[idx].Text = "✔ 合格"; _stepResults[idx].ForeColor = Color.Green;
                 }
                 else if (r.ExitCode == 2)
