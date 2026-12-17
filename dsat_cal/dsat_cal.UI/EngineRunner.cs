@@ -141,7 +141,7 @@ namespace dsat_cal.UI
         /// REPORT 步骤：仅生成出厂校准报告(不重算 0D)。
         /// inputPath 指向 0D 输出 JSON；报告路径由引擎决定(写入 device_info/&lt;id&gt;/factory_verification/output)。
         /// </summary>
-        public RunResult RunReport(string zeroDOutputPath, string configPath, string deviceRoot, string deviceId)
+        public RunResult RunReport(string zeroDOutputPath, string configPath, string deviceRoot, string deviceId, string reportPath = null)
         {
             if (!File.Exists(EnginePath))
                 throw new FileNotFoundException("未找到校准引擎: " + EnginePath);
@@ -150,8 +150,10 @@ namespace dsat_cal.UI
             sb.Append("--step REPORT");
             sb.Append(" --input ").Append(Q(zeroDOutputPath));
             if (!string.IsNullOrEmpty(configPath)) sb.Append(" --config ").Append(Q(configPath));
+            // 模拟源：不传 device-root(引擎跳过 device_info 归档)，报告落 reportPath
             if (!string.IsNullOrEmpty(deviceRoot)) sb.Append(" --device-root ").Append(Q(deviceRoot));
             if (!string.IsNullOrEmpty(deviceId)) sb.Append(" --device-id ").Append(Q(deviceId));
+            if (!string.IsNullOrEmpty(reportPath)) sb.Append(" --report ").Append(Q(reportPath));
             if (!string.IsNullOrEmpty(ThresholdsPath)) sb.Append(" --thresholds ").Append(Q(ThresholdsPath)); // §6.2：报告判据列需显示实际阈值
 
             var psi = new ProcessStartInfo

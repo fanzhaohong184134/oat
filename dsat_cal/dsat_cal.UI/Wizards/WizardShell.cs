@@ -212,9 +212,11 @@ namespace dsat_cal.UI.Wizards
                 + "(经主界面『约束指标…』修改；文件: " + ConfigLoader.ThresholdsPathFor(ConfigPathOf()) + ")";
         }
 
-        protected static string AcqDir(string deviceRoot)
+        /// <summary>采集输入目录：模拟源用 device_root\input(与样例同目录，保持 SIM_DEV 根下仅 input/output/config)；真实源用 acquired。</summary>
+        protected string AcqDir(string deviceRoot)
         {
-            string dir = Path.Combine(string.IsNullOrEmpty(deviceRoot) ? AppDomain.CurrentDomain.BaseDirectory : deviceRoot, "acquired");
+            string root = string.IsNullOrEmpty(deviceRoot) ? AppDomain.CurrentDomain.BaseDirectory : deviceRoot;
+            string dir = Path.Combine(root, IsSimulation() ? "input" : "acquired");
             Directory.CreateDirectory(dir);
             return dir;
         }

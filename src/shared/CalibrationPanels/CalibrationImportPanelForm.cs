@@ -42,10 +42,9 @@ namespace dsat.CalibrationPanels
             StyleButton(fromBench, false);
             fromBench.Click += (s, e) =>
             {
-                string id = _pathService.GetDefaultDeviceId();
                 string cand = Path.GetFullPath(Path.Combine(
                     _pathService.BaseDirectory, "..", "dsat_cal", "samples", "SIM_DEV",
-                    "device_info", id, "calibration_config.json"));
+                    "calibration_config.json"));
                 if (File.Exists(cand)) _srcBox.Text = cand;
                 else MessageBox.Show(this,
                     "未找到校准工装(dsat_cal)模拟产出的 config：\r\n" + cand +

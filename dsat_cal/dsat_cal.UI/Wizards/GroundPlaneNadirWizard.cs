@@ -225,8 +225,8 @@ namespace dsat_cal.UI.Wizards
                         cfg.CalibratedAtUtc = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ");
                         Json.WriteFile(cfgPath, cfg);
 
-                        // 归档
-                        string dir = AcqDir(_deviceRoot());
+                        // 归档(模拟源落 samples\SIM_DEV\output，与 input/output/config 目录约定一致)
+                        string dir = IsSimulation() ? _deviceRoot() : AcqDir(_deviceRoot());
                         Directory.CreateDirectory(Path.Combine(dir, "output"));
                         string ts = DateTime.Now.ToString("yyyyMMdd_HHmmss");
                         string archivePath = Path.Combine(dir, "output", "0C_groundplane_" + ts + ".json");

@@ -786,16 +786,18 @@ namespace dsat_cal.UI
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
             string eng = Path.Combine(baseDir, "dsat_cal.Engine.exe");
             if (File.Exists(eng)) _enginePath.Text = eng;
-            // 模拟源：演练数据自包含在 samples\SIM_DEV(config/归档都写这里，避免写 Program Files 权限不足静默失败)
+            // 模拟源：演练数据自包含在 samples\SIM_DEV(避免写 Program Files 权限不足静默失败)。
+            // 目录约定：根下仅 input(采集/样例输入)、output(引擎输出)、calibration_config.json 三项。
             if (_dataSource != null && _dataSource.SelectedIndex == 0)
             {
                 _deviceRoot.Text = Path.Combine(baseDir, "samples", "SIM_DEV");
+                _configPath.Text = Path.Combine(_deviceRoot.Text, "calibration_config.json");
             }
             else
             {
                 _deviceRoot.Text = baseDir.TrimEnd('\\');
+                AutoConfigFromRoot();
             }
-            AutoConfigFromRoot();
         }
 
         private void AutoConfigFromRoot()
@@ -827,7 +829,18 @@ namespace dsat_cal.UI
 
                 var runner = MakeRunner();
                 Log("▶ 执行 " + step + " ...", Color.Black);
-                var r = runner.Run(step, input, output, _configPath.Text, _deviceRoot.Text, _deviceId.Text);
+                // 模拟源：不传 device-root——引擎跳过 device_info 子树归档，保持 samples\SIM_DEV 根下仅 input/output/config；
+                // 0D 报告直接落 output 目录。
+                bool sim = _dataSource != null && _dataSource.SelectedIndex == 0;
+                string reportPath = null;
+                if (sim && step == "0D")
+                {
+                    string outDirSim = Path.Combine(SamplesDir(), "output");
+                    Directory.CreateDirectory(outDirSim);
+                    reportPath = Path.Combine(outDirSim, "calibration_report_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".md");
+                }
+                var r = runner.Run(step, input, output, _configPath.Text,
+                    sim ? null : _deviceRoot.Text, _deviceId.Text, reportPath);
 
                 if (!string.IsNullOrWhiteSpace(r.StdOut)) Log(r.StdOut.TrimEnd(), Color.Black);
                 if (!string.IsNullOrWhiteSpace(r.StdErr)) Log(r.StdErr.TrimEnd(), Color.Firebrick);
@@ -920,7 +933,8 @@ namespace dsat_cal.UI
         private string AcqDir()
         {
             string root = string.IsNullOrEmpty(_deviceRoot.Text) ? AppDomain.CurrentDomain.BaseDirectory : _deviceRoot.Text;
-            string dir = Path.Combine(root, "acquired");
+            // 模拟源：采集输入与样例同目录(input)，保持 samples\SIM_DEV 根下仅 input/output/config
+            string dir = Path.Combine(root, _dataSource != null && _dataSource.SelectedIndex == 0 ? "input" : "acquired");
             Directory.CreateDirectory(dir);
             return dir;
         }
