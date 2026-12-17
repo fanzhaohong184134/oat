@@ -151,6 +151,16 @@ namespace dsat.DataProcessing.PostProcessing
             {
                 // Origin ring: circle center if detected, otherwise image center fallback.
                 g.DrawEllipse(ring, cx - 6f, cy - 6f, 12f, 12f);
+                // 标定中心标记：两条小细线交叉（靶心），始终绘制——默认模式也能看到圆心
+                using (var crossHalo = new Pen(Color.FromArgb(210, 255, 255, 255), 5f))
+                using (var crossPen = new Pen(Color.FromArgb(245, 24, 24), 2.5f))
+                {
+                    float arm = 16f;
+                    g.DrawLine(crossHalo, cx - arm, cy, cx + arm, cy);
+                    g.DrawLine(crossHalo, cx, cy - arm, cx, cy + arm);
+                    g.DrawLine(crossPen, cx - arm, cy, cx + arm, cy);
+                    g.DrawLine(crossPen, cx, cy - arm, cx, cy + arm);
+                }
                 if (circleDetected && drawDetectedCircleOutline)
                 {
                     float rr = Math.Max(10f, Math.Min(400f, detectedRadius));
