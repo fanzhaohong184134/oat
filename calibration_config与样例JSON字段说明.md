@@ -35,6 +35,7 @@
 | `MagneticDeclination` | double | 磁偏角 D（°，东偏为正） |
 | `AlphaBoard` | double | 靶标板 X 轴真方位（°，工装留痕） |
 | `CrosshairSpacingMm` | double | 定制角标两十字中心间距（mm），>0 时用角标间距反推尺度替代 H。由 0D 综合验证通过时从 0D 输入的 Meta 同步写入 |
+| `ScaleMmPerPixel` | double | 角标反推尺度（mm/px，对点方案核心参数）。0D 综合验证通过时从 0D 输入持久化；真实源首次采集需操作员在台基准量栏录入（角标点距mm ÷ 角标像素间距），之后复用 |
 
 ### 3. 完成标记（区分"未标定"与"值恰好为 0"）
 

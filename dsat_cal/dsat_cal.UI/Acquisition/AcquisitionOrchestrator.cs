@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Runtime.Serialization.Json;
 using System.Text;
 
@@ -97,6 +98,21 @@ namespace dsat_cal.UI.Acquisition
                 PredictedErrRef_mm = th != null ? th.PredictedErrRef_mm : 1.0,
                 Meta = BuildMeta(s)
             };
+            // 对点方案核心参数：天底点(0B 产出，做原点) + 角标反推尺度(px→mm)。缺失则 offset_sys 解成 0。
+            if (s.SimulationMode)
+            {
+                d.NadirU = s.SimNadirU; d.NadirV = s.SimNadirV;
+                d.ScaleMmPerPixel = s.SimScaleMmPerPixel;
+            }
+            else
+            {
+                double nu, nv, scale;
+                ConfigLoader.LoadNadirScale(ConfigLoader.ConfigPath, out nu, out nv, out scale);
+                d.NadirU = nu; d.NadirV = nv;
+                d.ScaleMmPerPixel = s.RealScaleMmPerPixel > 0 ? s.RealScaleMmPerPixel : scale;
+                if (d.ScaleMmPerPixel <= 0)
+                    _log("⚠ 真实源 0D 缺角标尺度(界面未录入且 config 无记录)——offset_sys 将解算为 0，0D 必然未通过。请在台基准量栏录入『角标尺度mm/px』。");
+            }
 
             try
             {
@@ -132,6 +148,18 @@ namespace dsat_cal.UI.Acquisition
             finally
             {
                 SafeUnlock();   // T15：异常路径也解锁转台
+            }
+
+            // 模拟源：外部真值即模拟真值(演练自包含，0D 绝对偏差判据可全链路跑通)
+            if (s.SimulationMode && d.Frames.Count > 0)
+            {
+                d.ExternalTruths = d.Frames.Select(f => f.NominalAzimuthDeg)
+                    .Distinct().OrderBy(x => x)
+                    .Select(az => new ExternalTruth
+                    {
+                        NominalAzimuthDeg = az,
+                        TruthE_mm = s.SimOffsetE_mm, TruthN_mm = s.SimOffsetN_mm
+                    }).ToList();
             }
 
             path0C = Path.Combine(outDir, "0C_input.json");

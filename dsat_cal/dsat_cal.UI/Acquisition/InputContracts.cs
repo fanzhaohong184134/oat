@@ -124,6 +124,8 @@ namespace dsat_cal.UI.Acquisition
         [DataMember] public CameraIntrinsics Intrinsics;
         [DataMember] public double DeltaPitch, DeltaRoll, PsiOffsetDeg, MagneticDeclinationDeg, AlphaBoardDeg;
         [DataMember] public List<VerifyFrame> Frames;
+        [DataMember] public double ScaleMmPerPixel;   // 角标反推尺度(mm/px)，对点方案核心参数
+        [DataMember] public double NadirU, NadirV;     // 天底点像素（0B 产出，对点方案做原点）
         [DataMember] public double SigmaRotLimit_mm;
         [DataMember] public CalibrationMeta Meta;   // 采集元数据(留痕，不参与解算)
         [DataMember] public double AbsDevLimit_mm = 1.0;          // 外部真值绝对偏差合格阈值(mm)

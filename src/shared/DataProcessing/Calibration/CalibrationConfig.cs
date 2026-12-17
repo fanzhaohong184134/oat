@@ -27,6 +27,8 @@ namespace dsat.DataProcessing.Calibration
         [DataMember] public double NadirV { get; set; }
         // 定制角标：两十字中心间距(mm)，>0 时用角标间距反推尺度替代 H
         [DataMember] public double CrosshairSpacingMm { get; set; }
+        // 角标反推尺度(mm/px，0D 综合验证通过后从 0D 输入持久化；现场算法复用)
+        [DataMember] public double ScaleMmPerPixel { get; set; }
         [DataMember] public double GThreshold { get; set; } = 0.02;
         [DataMember] public double OmegaThreshold { get; set; } = 0.3;
         [DataMember] public int MinStableFrames { get; set; } = 3;

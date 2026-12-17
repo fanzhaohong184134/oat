@@ -316,6 +316,9 @@ namespace dsat_cal.Shared.Engine
                     // 同步角标间距到 config（dsat 导入时用 CrosshairSpacingMm 反推尺度）
                     if (inp.Meta != null)
                         cfg.CrosshairSpacingMm = inp.Meta.CrosshairSpacingMm;
+                    // 持久化角标反推尺度：后续复检/现场算法直接复用，无需重新测量
+                    if (inp.ScaleMmPerPixel > 0)
+                        cfg.ScaleMmPerPixel = inp.ScaleMmPerPixel;
                 });
             }
             else if (!o.Passed && configPath != null && File.Exists(configPath))

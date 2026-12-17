@@ -34,7 +34,6 @@ namespace dsat_cal.UI.Acquisition
         /// </remarks>
         public AcqFrame Capture(double nominalAzimuthDeg)
         {
-            double fx = 2200, fy = 2200, cx = 1224, cy = 1024;
             double angleZ = nominalAzimuthDeg + N(_s.SimNoiseDeg);
             double angleX = 0 + N(_s.SimNoiseDeg);      // 近铅垂
             double angleY = 0 + N(_s.SimNoiseDeg);
@@ -57,8 +56,9 @@ namespace dsat_cal.UI.Acquisition
             double dxMeasured = dxTarget - _s.SimH_mm * Math.Tan(pitchTrue * D2R);
             double dyMeasured = dyTarget - _s.SimH_mm * Math.Tan(rollTrue * D2R);
 
-            double u = cx + dxMeasured * fx / _s.SimH_mm + N(_s.SimNoisePx);
-            double v = cy + dyMeasured * fy / _s.SimH_mm + N(_s.SimNoisePx);
+            // 对点方案：以天底点为原点、角标尺度换算像素(与产品链 ComputeSysOffset 严格互逆)
+            double u = _s.SimNadirU + dxMeasured / _s.SimScaleMmPerPixel + N(_s.SimNoisePx);
+            double v = _s.SimNadirV + dyMeasured / _s.SimScaleMmPerPixel + N(_s.SimNoisePx);
 
             // 板 X 轴相对相机 X 轴的方位(逆时针为正) = 相机X轴方位 − 板真方位
             double thetaImg = heading - _s.SimAlphaBoardDeg + N(_s.SimNoiseDeg);
@@ -89,11 +89,11 @@ namespace dsat_cal.UI.Acquisition
         /// </summary>
         public AcqFrame CaptureNadir()
         {
-            double fx = 2200, fy = 2200, cx = 1224, cy = 1024;
+            // 天底点真值即 SimNadirU/V(与 0D 解算原点同源)，叠加像素噪声
             return new AcqFrame
             {
-                NadirUPx = cx + fx * Math.Tan(_s.SimDeltaRollDeg * D2R) + N(_s.SimNoisePx),
-                NadirVPx = cy + fy * Math.Tan(_s.SimDeltaPitchDeg * D2R) + N(_s.SimNoisePx),
+                NadirUPx = _s.SimNadirU + N(_s.SimNoisePx),
+                NadirVPx = _s.SimNadirV + N(_s.SimNoisePx),
                 ReprojRms = 0.05,
                 PointCount = 0
             };

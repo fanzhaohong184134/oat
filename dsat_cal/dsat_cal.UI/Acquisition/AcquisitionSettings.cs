@@ -42,6 +42,7 @@ namespace dsat_cal.UI.Acquisition
         // ---- 台基准量(真实数据源使用；操作员按台基准证书录入，采集前需二次确认) ----
         public double RealAlphaBoardDeg = 0.0;      // 板真方位 α_board(°)，溯源 <0.1°
         public double RealDeclinationDeg = 0.0;     // 磁偏角 D(°)，东偏为正
+        public double RealScaleMmPerPixel = 0;      // 角标反推尺度(mm/px，真实源 0D 解算用：角标点距mm ÷ 角标像素间距)
 
         // ---- 采集元数据(固化进 0D 输入，留痕不参与解算) ----
         public string MetaCameraSerial = "";   // 相机序列号
@@ -69,6 +70,10 @@ namespace dsat_cal.UI.Acquisition
         public double SimH_mm = 400.0;
         public double SimNoisePx = 0.10;     // 像素噪声
         public double SimNoiseDeg = 0.02;    // 角度噪声
+        // 对点方案真值：天底点像素 + 角标反推尺度(0D 解算原点与 px→mm 换算)
+        public double SimScaleMmPerPixel = 0.2; // 角标反推尺度真值(mm/px)
+        public double SimNadirU = 1223.37;      // 天底点 u 真值(px)
+        public double SimNadirV = 1025.03;      // 天底点 v 真值(px)
 
         public CameraIntrinsics SimIntrinsics()
         {

@@ -48,6 +48,8 @@ namespace dsat_cal.Shared.Engine.Models
         [DataMember] public double NadirV;
         // 定制角标：两十字中心间距(mm)，>0 时用角标间距反推尺度替代 H
         [DataMember] public double CrosshairSpacingMm;
+        // 角标反推尺度(mm/px，0D 综合验证通过后从 0D 输入持久化；现场算法复用)
+        [DataMember] public double ScaleMmPerPixel;
         // 稳态阈值(与 dsat 默认一致)
         [DataMember] public double GThreshold = 0.02;
         [DataMember] public double OmegaThreshold = 0.3;

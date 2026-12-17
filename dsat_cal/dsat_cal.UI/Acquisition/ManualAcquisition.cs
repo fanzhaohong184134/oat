@@ -42,6 +42,21 @@ namespace dsat_cal.UI.Acquisition
                 SigmaRotLimit_mm = 0.3,
                 Meta = BuildMeta(s)
             };
+            // 对点方案核心参数：天底点(0B 产出，做原点) + 角标反推尺度(px→mm)。缺失则 offset_sys 解成 0。
+            if (s.SimulationMode)
+            {
+                D.NadirU = s.SimNadirU; D.NadirV = s.SimNadirV;
+                D.ScaleMmPerPixel = s.SimScaleMmPerPixel;
+            }
+            else
+            {
+                double nu, nv, scale;
+                ConfigLoader.LoadNadirScale(ConfigLoader.ConfigPath, out nu, out nv, out scale);
+                D.NadirU = nu; D.NadirV = nv;
+                D.ScaleMmPerPixel = s.RealScaleMmPerPixel > 0 ? s.RealScaleMmPerPixel : scale;
+                if (D.ScaleMmPerPixel <= 0)
+                    _log("⚠ 真实源 0D 缺角标尺度(界面未录入且 config 无记录)——offset_sys 将解算为 0，0D 必然未通过。请在台基准量栏录入『角标尺度mm/px』。");
+            }
         }
 
         private static CalibrationMeta BuildMeta(AcquisitionSettings s)

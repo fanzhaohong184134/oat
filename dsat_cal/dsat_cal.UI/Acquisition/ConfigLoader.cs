@@ -17,6 +17,9 @@ namespace dsat_cal.UI.Acquisition
             [DataMember] public int ImageWidth, ImageHeight;
             [DataMember] public bool HasIntrinsics, HasMounting, HasHeading;
             [DataMember] public double DeltaPitch, DeltaRoll, PsiOffset;
+            [DataMember] public double NadirU, NadirV;           // 天底点像素(0B 产出，对点方案原点)
+            [DataMember] public double CrosshairSpacingMm;       // 角标点距(mm)
+            [DataMember] public double ScaleMmPerPixel;          // 角标反推尺度(mm/px，0D 通过后由引擎持久化)
 #pragma warning restore 0649
         }
 
@@ -145,6 +148,30 @@ namespace dsat_cal.UI.Acquisition
                     {
                         deltaPitch = c.DeltaPitch; deltaRoll = c.DeltaRoll; psiOffset = c.PsiOffset;
                         hasAll = true;
+                    }
+                }
+            }
+            catch { }
+        }
+
+        /// <summary>
+        /// 读取 config 的天底点(0B) + 角标尺度(0D 持久化)（对点方案 0D 解算参数）。
+        /// 文件不存在/未标定返回 (0,0,0)。
+        /// </summary>
+        public static void LoadNadirScale(string configPath, out double nadirU, out double nadirV, out double scaleMmPerPixel)
+        {
+            nadirU = 0; nadirV = 0; scaleMmPerPixel = 0;
+            try
+            {
+                if (string.IsNullOrEmpty(configPath) || !File.Exists(configPath)) return;
+                using (var fs = File.OpenRead(configPath))
+                {
+                    var ser = new DataContractJsonSerializer(typeof(ConfigMirror));
+                    var c = (ConfigMirror)ser.ReadObject(fs);
+                    if (c != null && c.HasMounting)
+                    {
+                        nadirU = c.NadirU; nadirV = c.NadirV;
+                        if (c.ScaleMmPerPixel > 0) scaleMmPerPixel = c.ScaleMmPerPixel;
                     }
                 }
             }

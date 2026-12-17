@@ -24,6 +24,7 @@ namespace dsat_cal.UI
         // 台基准量(真实数据源使用，T1)
         private readonly NumericUpDown _alphaBoard = new NumericUpDown();
         private readonly NumericUpDown _declination = new NumericUpDown();
+        private readonly NumericUpDown _scaleMmPerPixel = new NumericUpDown();   // 角标反推尺度(真实源 0D 解算用)
         // 0A 板参数(T2)
         private readonly NumericUpDown _boardCellsX = new NumericUpDown();
         private readonly NumericUpDown _boardCellsY = new NumericUpDown();
@@ -308,12 +309,13 @@ namespace dsat_cal.UI
             y += g3.Height + 4;
 
             // G4 台基准量(T1)
-            var g4 = new GroupBox { Text = "台基准量(真实数据源必填)", Left = x, Top = y, Width = w, Height = 74 };
+            var g4 = new GroupBox { Text = "台基准量(真实数据源必填)", Left = x, Top = y, Width = w, Height = 96 };
             LayoutFields(g4, 20, 12, w - 24, 200, 26,
                 new object[] { "α板方位°", _alphaBoard, 0m, 0m, 360m, 1 },
-                new object[] { "磁偏角D°", _declination, 0m, -30m, 30m, 1 });
-            var tip4 = new Label { Left = 12, Top = 50, Width = w - 24, Height = 20,
-                Text = "α 按台基准证书(0~360°)，D 东偏为正；采集前二次确认。" };
+                new object[] { "磁偏角D°", _declination, 0m, -30m, 30m, 1 },
+                new object[] { "角标尺度mm/px", _scaleMmPerPixel, 0m, 0m, 10m, 3 });
+            var tip4 = new Label { Left = 12, Top = 66, Width = w - 24, Height = 20,
+                Text = "α 按台基准证书(0~360°)，D 东偏为正；采集前二次确认。角标尺度 = 角标点距mm ÷ 角标像素间距(对点方案 0D 解算必填)。" };
             tip4.ForeColor = Color.DimGray;
             g4.Controls.Add(tip4);
             _leftPanel.Controls.Add(g4);
@@ -882,6 +884,7 @@ namespace dsat_cal.UI
                 // 台基准量(T1)：真实数据源专用
                 RealAlphaBoardDeg = (double)_alphaBoard.Value,
                 RealDeclinationDeg = (double)_declination.Value,
+                RealScaleMmPerPixel = (double)_scaleMmPerPixel.Value,
                 // 数据源模式(依赖检查用)
                 SimulationMode = _dataSource.SelectedIndex == 0,
                 // 真实硬件连接参数
