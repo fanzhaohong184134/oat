@@ -202,4 +202,4 @@
 | `MaxAbsDev_mm` / `MeanAbsDev_mm` | 最大 / 平均绝对偏差（mm） |
 | `AbsDevLimit_mm` | 回显当次实际绝对偏差阈值 |
 
-> 归档：执行 0D 后输入/输出会归档到 `device_info\<设备号>\factory_verification\input|output\0D_input/output_<时间戳>.json`。
+> 归档：执行 0D 后输入/输出会归档到 `device_info\<设备号>\input|output\0D_input/output_<时间戳>.json`（设备目录扁平：下仅 input/output/config）。

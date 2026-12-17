@@ -248,13 +248,13 @@ namespace dsat.CalibrationPanels
             catch { /* 保存失败不阻断关闭 */ }
         }
 
-        /// <summary>在 config 同级 device_info/&lt;设备号&gt;/factory_verification/output 下查找最新 0D 报告并摘要。</summary>
+        /// <summary>在 config 同级 output\ 下查找最新 0D 报告并摘要(扁平层次：device_info\<设备号>\ 下仅 input/output/config)。</summary>
         private static string TryLoadVerification(string configDir, string deviceId)
         {
             try
             {
-                if (string.IsNullOrEmpty(configDir) || string.IsNullOrEmpty(deviceId)) return null;
-                string dir = Path.Combine(configDir, "device_info", deviceId, "factory_verification", "output");
+                if (string.IsNullOrEmpty(configDir)) return null;
+                string dir = Path.Combine(configDir, "output");
                 if (!Directory.Exists(dir)) return null;
                 string[] files = Directory.GetFiles(dir, "*.json");
                 if (files.Length == 0) return null;

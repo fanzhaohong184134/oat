@@ -58,14 +58,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Dirs]
 Name: "{app}\device_info"
 Name: "{app}\device_info\AT1"
-Name: "{app}\device_info\AT1\camera_calibration\input"
-Name: "{app}\device_info\AT1\camera_calibration\output"
-Name: "{app}\device_info\AT1\mounting_calibration\input"
-Name: "{app}\device_info\AT1\mounting_calibration\output"
-Name: "{app}\device_info\AT1\heading_calibration\input"
-Name: "{app}\device_info\AT1\heading_calibration\output"
-Name: "{app}\device_info\AT1\factory_verification\input"
-Name: "{app}\device_info\AT1\factory_verification\output"
+Name: "{app}\device_info\AT1\input"
+Name: "{app}\device_info\AT1\output"
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

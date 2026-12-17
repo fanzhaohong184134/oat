@@ -293,7 +293,7 @@ namespace dsat_cal.Shared.Engine
                 string target = reportPath;
                 if (target == null && deviceRoot != null && deviceId != null)
                 {
-                    string dir = Path.Combine(deviceRoot, "device_info", deviceId, "factory_verification", "output");
+                    string dir = Path.Combine(deviceRoot, "device_info", deviceId, "output");
                     Directory.CreateDirectory(dir);
                     target = Path.Combine(dir, "calibration_report_" + Paths.Timestamp() + ".md");
                 }
@@ -477,7 +477,7 @@ namespace dsat_cal.Shared.Engine
             string target = reportPath;
             if (target == null && deviceRoot != null)
             {
-                string dir = Path.Combine(deviceRoot, "device_info", deviceId, "factory_verification", "output");
+                string dir = Path.Combine(deviceRoot, "device_info", deviceId, "output");
                 Directory.CreateDirectory(dir);
                 target = Path.Combine(dir, "calibration_report_" + Paths.Timestamp() + ".md");
             }
@@ -515,7 +515,7 @@ namespace dsat_cal.Shared.Engine
             // 0A：重投影 RMS
             try
             {
-                string f = FindLatestArchive(baseDir, "camera_calibration", "0A_output_");
+                string f = FindLatestArchive(baseDir, "0A_output_");
                 if (f != null)
                 {
                     var o = Json.ReadFile<Step0AOutput>(f);
@@ -528,7 +528,7 @@ namespace dsat_cal.Shared.Engine
             // 0B：各次最大偏差
             try
             {
-                string f = FindLatestArchive(baseDir, "mounting_calibration", "0B_output_");
+                string f = FindLatestArchive(baseDir, "0B_output_");
                 if (f != null)
                 {
                     var o = Json.ReadFile<Step0BOutput>(f);
@@ -541,7 +541,7 @@ namespace dsat_cal.Shared.Engine
             // 0C：最大残差
             try
             {
-                string f = FindLatestArchive(baseDir, "heading_calibration", "0C_output_");
+                string f = FindLatestArchive(baseDir, "0C_output_");
                 if (f != null)
                 {
                     var o = Json.ReadFile<Step0COutput>(f);
@@ -581,10 +581,10 @@ namespace dsat_cal.Shared.Engine
             return sup;
         }
 
-        /// <summary>查找指定目录下最新的匹配前缀的归档文件。</summary>
-        private static string FindLatestArchive(string baseDir, string stepDir, string prefix)
+        /// <summary>在 device_info/&lt;id&gt;/output 下查找最新的匹配前缀的归档文件。</summary>
+        private static string FindLatestArchive(string baseDir, string prefix)
         {
-            string dir = Path.Combine(baseDir, stepDir, "output");
+            string dir = Path.Combine(baseDir, "output");
             if (!Directory.Exists(dir)) return null;
             string[] files = Directory.GetFiles(dir, prefix + "*.json");
             if (files.Length == 0) return null;

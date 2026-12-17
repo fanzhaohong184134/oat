@@ -139,7 +139,7 @@ namespace dsat_cal.UI
 
         /// <summary>
         /// REPORT 步骤：仅生成出厂校准报告(不重算 0D)。
-        /// inputPath 指向 0D 输出 JSON；报告路径由引擎决定(写入 device_info/&lt;id&gt;/factory_verification/output)。
+        /// inputPath 指向 0D 输出 JSON；报告路径由引擎决定(写入 device_info/&lt;id&gt;/output，扁平层次)。
         /// </summary>
         public RunResult RunReport(string zeroDOutputPath, string configPath, string deviceRoot, string deviceId, string reportPath = null)
         {

@@ -697,7 +697,7 @@ namespace dsat_cal.UI
             {
                 string root = string.IsNullOrEmpty(_deviceRoot.Text) ? AppDomain.CurrentDomain.BaseDirectory : _deviceRoot.Text;
                 string baseDir = System.IO.Path.Combine(root, "device_info");
-                string idDir = System.IO.Path.Combine(baseDir, _deviceId.Text ?? "", "factory_verification", "output");
+                string idDir = System.IO.Path.Combine(baseDir, _deviceId.Text ?? "", "output");
                 var candidates = new System.Collections.Generic.List<string>();
                 if (System.IO.Directory.Exists(idDir))
                     candidates.AddRange(System.IO.Directory.GetFiles(idDir, "calibration_report_*.md"));
@@ -821,23 +821,23 @@ namespace dsat_cal.UI
                 string input = inputPath;
                 // 样例输入在 samples\SIM_DEV\input\ 时，输出放 samples\SIM_DEV\output\(与 input 平级)
                 string inputDir = Path.GetDirectoryName(input);
+                // 输出与输入同级 output\：模拟源=samples\SIM_DEV\output；真实源=device_info\<设备号>\output
                 string outDir = Path.Combine(inputDir, "output");
-                if (inputDir != null && inputDir.EndsWith(Path.Combine("samples", "SIM_DEV", "input"), StringComparison.OrdinalIgnoreCase))
-                    outDir = Path.Combine(Path.GetDirectoryName(inputDir), "output");
                 Directory.CreateDirectory(outDir);
                 string output = Path.Combine(outDir, step + "_output.json");
 
                 var runner = MakeRunner();
                 Log("▶ 执行 " + step + " ...", Color.Black);
-                // 模拟源：不传 device-root——引擎跳过 device_info 子树归档，保持 samples\SIM_DEV 根下仅 input/output/config；
-                // 0D 报告直接落 output 目录。
+                // 模拟源：不传 device-root——引擎跳过归档，保持 samples\SIM_DEV 根下仅 input/output/config；
+                // 真实源：传 device-root，引擎归档到 device_info\<设备号>\input|output(扁平)。
+                // 0D 报告：模拟源落 samples\SIM_DEV\output；真实源落 device_info\<设备号>\output。
                 bool sim = _dataSource != null && _dataSource.SelectedIndex == 0;
                 string reportPath = null;
-                if (sim && step == "0D")
+                if (step == "0D")
                 {
-                    string outDirSim = Path.Combine(SamplesDir(), "output");
-                    Directory.CreateDirectory(outDirSim);
-                    reportPath = Path.Combine(outDirSim, "calibration_report_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".md");
+                    string reportDir = sim ? SamplesDir() : Path.Combine(_deviceRoot.Text, "device_info", _deviceId.Text);
+                    Directory.CreateDirectory(Path.Combine(reportDir, "output"));
+                    reportPath = Path.Combine(reportDir, "output", "calibration_report_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".md");
                 }
                 var r = runner.Run(step, input, output, _configPath.Text,
                     sim ? null : _deviceRoot.Text, _deviceId.Text, reportPath);
@@ -924,6 +924,9 @@ namespace dsat_cal.UI
         /// <summary>供向导读取：当前 config 路径(T5/T8)。</summary>
         public string ConfigFilePath { get { return _configPath.Text; } }
 
+        /// <summary>供向导读取：当前设备号(采集/归档目录定位)。</summary>
+        public string DeviceIdText { get { return _deviceId.Text; } }
+
         /// <summary>供向导读取：当前采集设置(依赖检查用，只读快照)。</summary>
         public Acquisition.AcquisitionSettings BuildSettingsForWizard()
         {
@@ -933,10 +936,11 @@ namespace dsat_cal.UI
         private string AcqDir()
         {
             string root = string.IsNullOrEmpty(_deviceRoot.Text) ? AppDomain.CurrentDomain.BaseDirectory : _deviceRoot.Text;
-            // 模拟源：采集输入与样例同目录(input)，保持 samples\SIM_DEV 根下仅 input/output/config
-            string dir = Path.Combine(root, _dataSource != null && _dataSource.SelectedIndex == 0 ? "input" : "acquired");
-            Directory.CreateDirectory(dir);
-            return dir;
+            // 模拟源：采集输入与样例同目录(input)，SIM_DEV 根下仅 input/output/config；
+            // 真实源：采集输入直接落 device_info\<设备号>\input(与引擎归档同目录，设备目录下仅 input/output/config)
+            if (_dataSource != null && _dataSource.SelectedIndex == 0)
+                return Path.Combine(root, "input");
+            return Path.Combine(root, "device_info", _deviceId.Text, "input");
         }
 
         private Acquisition.ISceneCapture MakeScene(Acquisition.AcquisitionSettings s)

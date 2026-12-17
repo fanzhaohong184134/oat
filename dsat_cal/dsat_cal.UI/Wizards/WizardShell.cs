@@ -212,13 +212,29 @@ namespace dsat_cal.UI.Wizards
                 + "(经主界面『约束指标…』修改；文件: " + ConfigLoader.ThresholdsPathFor(ConfigPathOf()) + ")";
         }
 
-        /// <summary>采集输入目录：模拟源用 device_root\input(与样例同目录，保持 SIM_DEV 根下仅 input/output/config)；真实源用 acquired。</summary>
+        /// <summary>采集输入目录：模拟源=device_root\input；真实源=device_root\device_info\<设备号>\input(扁平)。</summary>
         protected string AcqDir(string deviceRoot)
         {
             string root = string.IsNullOrEmpty(deviceRoot) ? AppDomain.CurrentDomain.BaseDirectory : deviceRoot;
-            string dir = Path.Combine(root, IsSimulation() ? "input" : "acquired");
+            string dir = IsSimulation()
+                ? Path.Combine(root, "input")
+                : Path.Combine(root, "device_info", MainFormDeviceId(), "input");
             Directory.CreateDirectory(dir);
             return dir;
+        }
+
+        /// <summary>设备成果根目录：模拟源=device_root；真实源=device_root\device_info\<设备号>(下仅 input/output/config)。</summary>
+        protected string DeviceDir(string deviceRoot)
+        {
+            string root = string.IsNullOrEmpty(deviceRoot) ? AppDomain.CurrentDomain.BaseDirectory : deviceRoot;
+            return IsSimulation() ? root : Path.Combine(root, "device_info", MainFormDeviceId());
+        }
+
+        private static string MainFormDeviceId()
+        {
+            var main = Application.OpenForms.OfType<MainForm>().FirstOrDefault();
+            string id = main != null ? main.DeviceIdText : null;
+            return string.IsNullOrWhiteSpace(id) ? "AT1" : id;
         }
     }
 

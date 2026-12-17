@@ -597,12 +597,10 @@ namespace dsat_cal.UI.Wizards
                         {
                             bGo.Enabled = false;
                             var s = _settings();
-                            // 模拟源：输出/报告直接落 samples\SIM_DEV\output，不传 device-root(引擎跳过 device_info 归档)
-                            string outRoot = IsSimulation() ? _deviceRoot() : AcqDir(_deviceRoot());
+                            // 输出/报告落 DeviceDir\output：模拟源=samples\SIM_DEV\output；真实源=device_info\<设备号>\output
+                            string outRoot = DeviceDir(_deviceRoot());
                             _output0D = Path.Combine(outRoot, "output", "0D_output.json");
-                            string reportPath = IsSimulation()
-                                ? Path.Combine(outRoot, "output", "calibration_report_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".md")
-                                : null;
+                            string reportPath = Path.Combine(outRoot, "output", "calibration_report_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".md");
                             var run = _runner().Run("0D", _input0D, _output0D, ConfigPathOf(),
                                 IsSimulation() ? null : _deviceRoot(), s.DeviceId, reportPath);
                             txt.Text = run.StdOut + (string.IsNullOrEmpty(run.StdErr) ? "" : run.StdErr);
@@ -648,10 +646,8 @@ namespace dsat_cal.UI.Wizards
         {
             try
             {
-                // 模拟源：报告在 samples\SIM_DEV\output；真实源：device_info\<id>\factory_verification\output
-                string idDir = IsSimulation()
-                    ? Path.Combine(_deviceRoot(), "output")
-                    : Path.Combine(_deviceRoot(), "device_info", _settings().DeviceId, "factory_verification", "output");
+                // 报告在 DeviceDir\output：模拟源=samples\SIM_DEV\output；真实源=device_info\<id>\output
+                string idDir = Path.Combine(DeviceDir(_deviceRoot()), "output");
                 var files = Directory.Exists(idDir) ? Directory.GetFiles(idDir, "calibration_report_*.md") : new string[0];
                 if (files.Length == 0) { txt.Text = "未找到报告(先执行 0D)。查找: " + idDir; return; }
                 string latest = files.OrderByDescending(File.GetLastWriteTime).First();
@@ -667,7 +663,7 @@ namespace dsat_cal.UI.Wizards
             {
                 var run = _runner().RunReport(_output0D, ConfigPathOf(),
                     IsSimulation() ? null : _deviceRoot(), _settings().DeviceId,
-                    IsSimulation() ? Path.Combine(_deviceRoot(), "output", "calibration_report_regen.md") : null);
+                    Path.Combine(DeviceDir(_deviceRoot()), "output", "calibration_report_regen.md"));
                 txt.Text = run.StdOut + run.StdErr;
             }
             catch (Exception ex) { txt.Text = "重新生成失败: " + ex.Message; }
