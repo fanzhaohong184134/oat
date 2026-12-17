@@ -6,25 +6,25 @@
 #include "sv_api.h"
 
 /* ------------------------------------------------------------
- * åŠŸèƒ½è¡¨ï¼šæŠŠ -f çš„åå­—æ˜ å°„åˆ°å¯¹åº”çš„å‡½æ•°
+ * ¹¦ÄÜ±í£º°Ñ -f µÄÃû×ÖÓ³Éäµ½¶ÔÓ¦µÄº¯Êı
  * ------------------------------------------------------------ */
 typedef NI_S32 (*set_func_t)(NI_S32);
 typedef NI_S32 (*get_func_t)(NI_VOID *, NI_S32);
 
 typedef enum {
-    KIND_SERVER = 0,   /* å‚æ•°æ˜¯å­—ç¬¦ä¸² IP */
-    KIND_SET,          /* å‚æ•°ä¸ºæ•´æ•°çš„è®¾ç½®ç±»æ¥å£ */
-    KIND_GET           /* å–å›¾æ¥å£, -v ä¸ºç¼“å†²åŒºé•¿åº¦ */
+    KIND_SERVER = 0,   /* ²ÎÊıÊÇ×Ö·û´® IP */
+    KIND_SET,          /* ²ÎÊıÎªÕûÊıµÄÉèÖÃÀà½Ó¿Ú */
+    KIND_GET           /* È¡Í¼½Ó¿Ú, -v Îª»º³åÇø³¤¶È */
 } kind_t;
 
 typedef struct {
-    const char *name;   /* -f åä½¿ç”¨çš„åå­— */
+    const char *name;   /* -f ºóÊ¹ÓÃµÄÃû×Ö */
     kind_t      kind;
     union {
         set_func_t set;
         get_func_t get;
     } fn;
-    const char *ext;    /* å–å›¾æ—¶ä¿å­˜æ–‡ä»¶çš„æ‰©å±•å */
+    const char *ext;    /* È¡Í¼Ê±±£´æÎÄ¼şµÄÀ©Õ¹Ãû */
 } func_entry_t;
 
 static const func_entry_t g_funcs[] = {
@@ -60,23 +60,23 @@ static const func_entry_t *find_func(const char *name)
 }
 
 /* ------------------------------------------------------------
- * ç”¨æ³•è¯´æ˜
+ * ÓÃ·¨ËµÃ÷
  * ------------------------------------------------------------ */
 static void usage(const char *prog)
 {
     size_t i;
-    printf("ç”¨æ³•:\n");
-    printf("  %s -s <ip>                          è®¾ç½®æœåŠ¡å™¨ IP\n", prog);
-    printf("  %s -f <func> -v <int>               è®¾ç½®ç±»æ¥å£\n", prog);
-    printf("  %s -f jpeg|yuv -v <len> [-o file]   å–å›¾å¹¶ä¿å­˜\n", prog);
-    printf("  %s -s <ip> -f <func> -v <int>       å¯ç»„åˆä½¿ç”¨\n", prog);
-    printf("\nå¯ç”¨çš„ -f åŠŸèƒ½:\n");
+    printf("ÓÃ·¨:\n");
+    printf("  %s -s <ip>                          ÉèÖÃ·şÎñÆ÷ IP\n", prog);
+    printf("  %s -f <func> -v <int>               ÉèÖÃÀà½Ó¿Ú\n", prog);
+    printf("  %s -f jpeg|yuv -v <len> [-o file]   È¡Í¼²¢±£´æ\n", prog);
+    printf("  %s -s <ip> -f <func> -v <int>       ¿É×éºÏÊ¹ÓÃ\n", prog);
+    printf("\n¿ÉÓÃµÄ -f ¹¦ÄÜ:\n");
     for (i = 0; i < FUNC_COUNT; i++)
         printf("  %-12s%s\n", g_funcs[i].name,
-               g_funcs[i].kind == KIND_GET ? "  (å–å›¾, -v ä¸ºç¼“å†²åŒºé•¿åº¦)" : "");
+               g_funcs[i].kind == KIND_GET ? "  (È¡Í¼, -v Îª»º³åÇø³¤¶È)" : "");
 }
 
-/* æŠŠå­—ç¬¦ä¸²è§£ææˆæ•´æ•°ï¼Œæ”¯æŒåè¿›åˆ¶å’Œ 0x åå…­è¿›åˆ¶ */
+/* °Ñ×Ö·û´®½âÎö³ÉÕûÊı£¬Ö§³ÖÊ®½øÖÆºÍ 0x Ê®Áù½øÖÆ */
 static int parse_int(const char *s, NI_S32 *out)
 {
     char *end = NULL;
@@ -89,7 +89,7 @@ static int parse_int(const char *s, NI_S32 *out)
 }
 
 /* ------------------------------------------------------------
- * å–å›¾å¤„ç†
+ * È¡Í¼´¦Àí
  * ------------------------------------------------------------ */
 static int do_get_image(const func_entry_t *fe, NI_S32 len, const char *outfile)
 {
@@ -101,21 +101,21 @@ static int do_get_image(const func_entry_t *fe, NI_S32 len, const char *outfile)
     size_t write_len;
 
     if (len <= 0) {
-        fprintf(stderr, "é”™è¯¯: -v æŒ‡å®šçš„ç¼“å†²åŒºé•¿åº¦å¿…é¡»å¤§äº 0\n");
+        fprintf(stderr, "´íÎó: -v Ö¸¶¨µÄ»º³åÇø³¤¶È±ØĞë´óÓÚ 0\n");
         return -1;
     }
 
     buf = (unsigned char *)malloc((size_t)len);
     if (!buf) {
-        fprintf(stderr, "é”™è¯¯: å†…å­˜åˆ†é…å¤±è´¥ (%d å­—èŠ‚)\n", len);
+        fprintf(stderr, "´íÎó: ÄÚ´æ·ÖÅäÊ§°Ü (%d ×Ö½Ú)\n", len);
         return -1;
     }
     memset(buf, 0, (size_t)len);
 
     ret = fe->fn.get((NI_VOID *)buf, len);
-    printf("sv_get_%s è¿”å›: %d\n", fe->name, ret);
+    printf("sv_get_%s ·µ»Ø: %d\n", fe->name, ret);
     if (ret < 0) {
-        fprintf(stderr, "é”™è¯¯: å–å›¾å¤±è´¥, è¿”å› %d\n", ret);
+        fprintf(stderr, "´íÎó: È¡Í¼Ê§°Ü, ·µ»Ø %d\n", ret);
         free(buf);
         return -1;
     }
@@ -128,25 +128,25 @@ static int do_get_image(const func_entry_t *fe, NI_S32 len, const char *outfile)
         filename = auto_name;
     }
 
-    /* è¿”å›å€¼ä¸ºå®é™…é•¿åº¦(å¸¸è§çº¦å®š); è‹¥ä¸º 0 æˆ–è¶…ç•Œåˆ™é€€åŒ–ä¸ºå†™æ»¡æ•´ä¸ªç¼“å†²åŒº */
+    /* ·µ»ØÖµÎªÊµ¼Ê³¤¶È(³£¼ûÔ¼¶¨); ÈôÎª 0 »ò³¬½çÔòÍË»¯ÎªĞ´ÂúÕû¸ö»º³åÇø */
     write_len = (ret > 0 && ret <= len) ? (size_t)ret : (size_t)len;
 
     fp = fopen(filename, "wb");
     if (!fp) {
-        fprintf(stderr, "é”™è¯¯: æ— æ³•æ‰“å¼€æ–‡ä»¶ %s\n", filename);
+        fprintf(stderr, "´íÎó: ÎŞ·¨´ò¿ªÎÄ¼ş %s\n", filename);
         free(buf);
         return -1;
     }
     fwrite(buf, 1, write_len, fp);
     fclose(fp);
-    printf("å·²ä¿å­˜ %zu å­—èŠ‚åˆ° %s\n", write_len, filename);
+    printf("ÒÑ±£´æ %zu ×Ö½Úµ½ %s\n", write_len, filename);
     free(buf);
     return 0;
 }
 
 /* ------------------------------------------------------------
- * æ‰‹åŠ¨å‚æ•°è§£æ
- * è¿”å›å€¼: 0 è¡¨ç¤ºè§£ææˆåŠŸ, é 0 è¡¨ç¤ºå‡ºé”™(å·²æ‰“å°é”™è¯¯ä¿¡æ¯)
+ * ÊÖ¶¯²ÎÊı½âÎö
+ * ·µ»ØÖµ: 0 ±íÊ¾½âÎö³É¹¦, ·Ç 0 ±íÊ¾³ö´í(ÒÑ´òÓ¡´íÎóĞÅÏ¢)
  * ------------------------------------------------------------ */
 typedef struct {
     const char *server_ip;
@@ -167,19 +167,19 @@ static int parse_args(int argc, char *argv[], options_t *opt)
     for (i = 1; i < argc; i++) {
         const char *arg = argv[i];
 
-        /* è¦æ±‚å‚æ•°å¿…é¡»æ˜¯ -x å½¢å¼, ä¸”åé¢è·Ÿä¸€ä¸ªå€¼ */
+        /* ÒªÇó²ÎÊı±ØĞëÊÇ -x ĞÎÊ½, ÇÒºóÃæ¸úÒ»¸öÖµ */
         if (arg[0] != '-' || arg[1] == '\0' || arg[2] != '\0') {
-            fprintf(stderr, "é”™è¯¯: æ— æ³•è¯†åˆ«çš„å‚æ•° '%s'\n", arg);
+            fprintf(stderr, "´íÎó: ÎŞ·¨Ê¶±ğµÄ²ÎÊı '%s'\n", arg);
             return -1;
         }
 
         if (i + 1 >= argc) {
-            fprintf(stderr, "é”™è¯¯: é€‰é¡¹ %s ç¼ºå°‘å‚æ•°å€¼\n", arg);
+            fprintf(stderr, "´íÎó: Ñ¡Ïî %s È±ÉÙ²ÎÊıÖµ\n", arg);
             return -1;
         }
-        /* ä¸‹ä¸€ä¸ªå‚æ•°çœ‹èµ·æ¥æ˜¯å¦ä¸€ä¸ªé€‰é¡¹æ—¶ä¹ŸæŠ¥é”™ */
+        /* ÏÂÒ»¸ö²ÎÊı¿´ÆğÀ´ÊÇÁíÒ»¸öÑ¡ÏîÊ±Ò²±¨´í */
         if (argv[i + 1][0] == '-' && argv[i + 1][1] != '\0') {
-            fprintf(stderr, "é”™è¯¯: é€‰é¡¹ %s ç¼ºå°‘å‚æ•°å€¼\n", arg);
+            fprintf(stderr, "´íÎó: Ñ¡Ïî %s È±ÉÙ²ÎÊıÖµ\n", arg);
             return -1;
         }
 
@@ -192,7 +192,7 @@ static int parse_args(int argc, char *argv[], options_t *opt)
             usage(argv[0]);
             exit(0);
         default:
-            fprintf(stderr, "é”™è¯¯: æœªçŸ¥é€‰é¡¹ '%s'\n", arg);
+            fprintf(stderr, "´íÎó: Î´ÖªÑ¡Ïî '%s'\n", arg);
             return -1;
         }
     }
@@ -218,59 +218,59 @@ int main(int argc, char *argv[])
     }
 
     if (!opt.server_ip && !opt.func_name) {
-        fprintf(stderr, "é”™è¯¯: è‡³å°‘è¦æŒ‡å®š -s æˆ– -f\n");
+        fprintf(stderr, "´íÎó: ÖÁÉÙÒªÖ¸¶¨ -s »ò -f\n");
         usage(argv[0]);
         return 1;
     }
 
-    /* 1. å…ˆå¤„ç†æœåŠ¡å™¨ IP */
+    /* 1. ÏÈ´¦Àí·şÎñÆ÷ IP */
     if (opt.server_ip) {
         NI_S32 ret;
         if (opt.server_ip[0] == '\0') {
-            fprintf(stderr, "é”™è¯¯: -s çš„ IP ä¸èƒ½ä¸ºç©º\n");
+            fprintf(stderr, "´íÎó: -s µÄ IP ²»ÄÜÎª¿Õ\n");
             return 1;
         }
         ret = sv_set_server((NI_CHAR *)opt.server_ip);
-        printf("sv_set_server(\"%s\") è¿”å›: %d\n", opt.server_ip, ret);
+        printf("sv_set_server(\"%s\") ·µ»Ø: %d\n", opt.server_ip, ret);
         if (ret < 0) {
-            fprintf(stderr, "é”™è¯¯: è®¾ç½®æœåŠ¡å™¨å¤±è´¥\n");
+            fprintf(stderr, "´íÎó: ÉèÖÃ·şÎñÆ÷Ê§°Ü\n");
             return 1;
         }
     }
 
-    /* 2. åªè®¾ç½®äº† IPï¼Œæ­£å¸¸é€€å‡º */
+    /* 2. Ö»ÉèÖÃÁË IP£¬Õı³£ÍË³ö */
     if (!opt.func_name)
         return 0;
 
-    /* 3. å¤„ç† -f æŒ‡å®šçš„åŠŸèƒ½ */
+    /* 3. ´¦Àí -f Ö¸¶¨µÄ¹¦ÄÜ */
     {
         const func_entry_t *fe = find_func(opt.func_name);
         if (!fe) {
-            fprintf(stderr, "é”™è¯¯: æœªçŸ¥åŠŸèƒ½ '%s'\n", opt.func_name);
+            fprintf(stderr, "´íÎó: Î´Öª¹¦ÄÜ '%s'\n", opt.func_name);
             usage(argv[0]);
             return 1;
         }
 
         if (fe->kind == KIND_SERVER) {
-            /* å…¼å®¹ -f server -v <ip> çš„å†™æ³• */
+            /* ¼æÈİ -f server -v <ip> µÄĞ´·¨ */
             const char *ip = opt.value_str ? opt.value_str : opt.server_ip;
             NI_S32 ret;
             if (!ip || !*ip) {
-                fprintf(stderr, "é”™è¯¯: -f server éœ€è¦ -v æä¾› IP\n");
+                fprintf(stderr, "´íÎó: -f server ĞèÒª -v Ìá¹© IP\n");
                 return 1;
             }
             ret = sv_set_server((NI_CHAR *)ip);
-            printf("sv_set_server(\"%s\") è¿”å›: %d\n", ip, ret);
+            printf("sv_set_server(\"%s\") ·µ»Ø: %d\n", ip, ret);
             return (ret < 0) ? 1 : 0;
         }
 
-        /* è®¾ç½®ç±»å’Œå–å›¾ç±»éƒ½éœ€è¦ -v */
+        /* ÉèÖÃÀàºÍÈ¡Í¼Àà¶¼ĞèÒª -v */
         if (!opt.value_str) {
-            fprintf(stderr, "é”™è¯¯: åŠŸèƒ½ '%s' éœ€è¦ -v å‚æ•°\n", fe->name);
+            fprintf(stderr, "´íÎó: ¹¦ÄÜ '%s' ĞèÒª -v ²ÎÊı\n", opt.func_name);
             return 1;
         }
         if (parse_int(opt.value_str, &value) != 0) {
-            fprintf(stderr, "é”™è¯¯: -v '%s' ä¸æ˜¯åˆæ³•æ•´æ•°\n", opt.value_str);
+            fprintf(stderr, "´íÎó: -v '%s' ²»ÊÇºÏ·¨ÕûÊı\n", opt.value_str);
             return 1;
         }
 
@@ -278,9 +278,10 @@ int main(int argc, char *argv[])
             return do_get_image(fe, value, opt.outfile) == 0 ? 0 : 1;
         } else {
             NI_S32 ret = fe->fn.set(value);
-            printf("sv_set_%s(%d) è¿”å›: %d\n", fe->name, value, ret);
+            printf("sv_set_%s(%d) ·µ»Ø: %d\n", fe->name, value, ret);
             return (ret < 0) ? 1 : 0;
         }
     }
     return 0;
 }
+
