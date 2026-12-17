@@ -2133,30 +2133,11 @@ namespace dsat
             // 相机控制日志与拍照文本日志放到同一个 log 目录，便于现场一起取回。
             CameraControlLog.SetLogDirectory(Path.Combine(_cameraManager.SaveDirectory, "log"));
 
-            // 调用厂商 demo_control.exe 命令行工具设置相机参数
-            // 放在 camera 子目录，与厂商 64 位运行时 DLL（libcurl/websockets）同目录
-            string exePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "camera", "demo_control.exe");
-            if (!File.Exists(exePath))
+            // 相机参数设置界面（C# CameraSettingsDialog，通过 HTTP 与相机通信）
+            var client = new CameraControlClient(ip);
+            using (var dlg = new CameraSettingsDialog(client))
             {
-                MessageBox.Show("demo_control.exe 未找到，请确认已复制到 camera 子目录。", "提示", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
-            }
-
-            try
-            {
-                ProcessStartInfo psi = new ProcessStartInfo
-                {
-                    FileName = exePath,
-                    Arguments = "-s " + ip,
-                    UseShellExecute = true,
-                    CreateNoWindow = false,
-                    WorkingDirectory = Path.GetDirectoryName(exePath)
-                };
-                Process.Start(psi);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show("启动 demo_control.exe 失败: " + ex.Message, "错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                dlg.ShowDialog();
             }
         }
 
