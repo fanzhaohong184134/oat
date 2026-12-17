@@ -26,7 +26,7 @@ namespace dsat.DataProcessing.PostProcessing
     {
         private const int DetectMaxSide = 960;
         private const double MinScore = 0.52;
-        private const double MinCrossScore = 0.45;
+        private const double MinCrossScore = 0.40;
 
         /// <summary>
         /// 检测图像中的靶标中心（自动选择圆形或十字形）。
@@ -337,6 +337,7 @@ namespace dsat.DataProcessing.PostProcessing
 
         /// <summary>
         /// Sobel 梯度 + 十字形评分：找水平/垂直梯度最强且对称的交叉点。
+        /// 支持"两个十字连起来"靶标——收集多个十字候选，取质心作为靶心。
         /// </summary>
         private static CrosshairHit FindCrosshairCenter(byte[] gray, int w, int h)
         {
@@ -372,8 +373,9 @@ namespace dsat.DataProcessing.PostProcessing
             int cx0 = w / 4, cx1 = w * 3 / 4;
             int cy0 = h / 4, cy1 = h * 3 / 4;
 
-            CrosshairHit best = null;
-            float bestScore = 0;
+            // 收集所有十字候选（局部极大值 + 非极大抑制）
+            var candidates = new System.Collections.Generic.List<CrosshairHit>();
+            const float suppressRadius = 12f; // 非极大抑制半径（缩略图像素）
 
             for (int y = cy0; y < cy1; y += 2)
             {
@@ -386,7 +388,6 @@ namespace dsat.DataProcessing.PostProcessing
                     // 十字形需要水平+垂直梯度都强
                     if (hGrad < 0.15f || vGrad < 0.15f) continue;
 
-                    // 沿水平/垂直方向采样梯度衰减，评估臂长与对称性
                     float armH = MeasureArm(gray, gx, gy, w, h, x, y, true, invMax);
                     float armV = MeasureArm(gray, gx, gy, w, h, x, y, false, invMax);
                     if (armH < 8 || armV < 8) continue;
@@ -395,25 +396,61 @@ namespace dsat.DataProcessing.PostProcessing
                     float maxArm = Math.Max(armH, armV);
                     float symmetry = 1f - Math.Min(1f, (maxArm - minArm) / (maxArm + 1f));
 
-                    // 评分：梯度强度 × 对称性 × 十字形度（两臂都有足够长度）
                     float crossScore = (hGrad + vGrad) * 0.5f * symmetry * 0.6f
                                      + Math.Min(minArm / 40f, 1f) * 0.4f;
 
-                    if (crossScore > bestScore)
+                    // 非极大抑制：与已有候选距离过近则跳过
+                    bool suppressed = false;
+                    foreach (var c in candidates)
                     {
-                        bestScore = crossScore;
-                        best = new CrosshairHit
+                        float dx = c.CenterX - x, dy = c.CenterY - y;
+                        if (dx * dx + dy * dy < suppressRadius * suppressRadius)
                         {
-                            CenterX = x,
-                            CenterY = y,
-                            ArmLen = (armH + armV) * 0.5f,
-                            Score = crossScore
-                        };
+                            suppressed = true;
+                            break;
+                        }
                     }
+                    if (suppressed) continue;
+
+                    candidates.Add(new CrosshairHit
+                    {
+                        CenterX = x,
+                        CenterY = y,
+                        ArmLen = (armH + armV) * 0.5f,
+                        Score = crossScore
+                    });
                 }
             }
 
-            return best;
+            if (candidates.Count == 0) return null;
+
+            // 按评分排序
+            candidates.Sort((a, b) => b.Score.CompareTo(a.Score));
+
+            // 取前 2 个候选：若两个十字连在一起，靶心 = 两十字中心的中点
+            if (candidates.Count >= 2)
+            {
+                var c0 = candidates[0];
+                var c1 = candidates[1];
+                // 两个十字应水平或垂直对齐（连在一起）
+                float dx = Math.Abs(c0.CenterX - c1.CenterX);
+                float dy = Math.Abs(c0.CenterY - c1.CenterY);
+                bool aligned = dx < 4f || dy < 4f; // 近似水平或垂直对齐
+                if (aligned)
+                {
+                    // 靶心 = 两十字中点；评分 = 两候选评分均值
+                    return new CrosshairHit
+                    {
+                        CenterX = (c0.CenterX + c1.CenterX) * 0.5f,
+                        CenterY = (c0.CenterY + c1.CenterY) * 0.5f,
+                        ArmLen = (c0.ArmLen + c1.ArmLen) * 0.5f,
+                        Score = (c0.Score + c1.Score) * 0.5f
+                    };
+                }
+            }
+
+            // 单个十字：直接返回
+            return candidates[0];
         }
 
         /// <summary>
