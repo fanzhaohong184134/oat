@@ -37,6 +37,21 @@ namespace dsat.DataProcessing.PostProcessing
                 throw new InvalidOperationException("No valid camera frames parsed from: " + cameraCsvPath
                     + "\n(" + camStats + ")");
 
+            // CSV 记录的图片路径可能指向旧安装目录(如 D:\dsat)，目录搬迁后失效。
+            // 失效时按 CSV 所在目录回退查找(photo 与 CSV 同级或上一级 camera 目录)。
+            string csvDir = Path.GetDirectoryName(Path.GetFullPath(cameraCsvPath));
+            int remapped = 0;
+            foreach (var cf in cameraFrames)
+            {
+                if (!string.IsNullOrWhiteSpace(cf.FilePath) && File.Exists(cf.FilePath)) continue;
+                string cand = Path.Combine(csvDir, cf.FileName);
+                if (!File.Exists(cand))
+                    cand = Path.Combine(Path.GetDirectoryName(csvDir) ?? csvDir, cf.FileName);
+                if (File.Exists(cand)) { cf.FilePath = cand; remapped++; }
+            }
+            if (remapped > 0)
+                System.Diagnostics.Debug.WriteLine("[PostProcessor] {0} frame image paths remapped near CSV: {1}", remapped, csvDir);
+
             var synced = TimeSync.Synchronize(imuData, cameraFrames);
 
             var stable = StabilityFilter.Filter(synced, config.GThreshold, config.OmegaThreshold, config.MinStableFrames);
