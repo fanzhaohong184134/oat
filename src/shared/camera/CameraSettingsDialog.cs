@@ -56,6 +56,12 @@ namespace dsat.Camera
         private TrackBar _targetBrightBar;
         private Label _targetBrightValue;
 
+        // 码流参数
+        private TrackBar _bitRateBar;
+        private Label _bitRateValue;
+        private TrackBar _frameRateBar;      // 滑块是帧率(帧/秒)，数值显示换算后的拍照间隔
+        private Label _frameIntervalValue;
+
         private Label _statusLabel;
 
         public CameraSettingsDialog(CameraControlClient client)
@@ -67,7 +73,7 @@ namespace dsat.Camera
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
-            ClientSize = new Size(460, 652);
+            ClientSize = new Size(460, 700);
             Font = new Font("Microsoft YaHei UI", 9.75F, FontStyle.Regular, GraphicsUnit.Point);
             BackColor = ThemeAppBackground;
             ForeColor = ThemeText;
@@ -132,6 +138,8 @@ namespace dsat.Camera
             _dgainBar.Value = 300;
             _expTimeBar.Value = 300;
             _maxExpBar.Value = 4500;
+            _bitRateBar.Value = 4096;
+            _frameRateBar.Value = 10;
             _targetBrightBar.Value = 128;
             UpdateValueLabels();
         }
@@ -185,7 +193,7 @@ namespace dsat.Camera
         {
             var group = CreateGroupBox("传感器参数");
             group.Location = new Point(8, top);
-            group.Size = new Size(424, 24 + 5 * SliderRowHeight + 8);
+            group.Size = new Size(424, 24 + 7 * SliderRowHeight + 8);
             parent.Controls.Add(group);
 
             int y = 24;
@@ -193,6 +201,8 @@ namespace dsat.Camera
             y = AddSliderRow(group, "数字增益", _dgainBar = CreateSlider(0, 2048), out _dgainValue, y);
             y = AddSliderRow(group, "曝光时间", _expTimeBar = CreateSlider(9, 4500), out _expTimeValue, y, "{0} 行");
             y = AddSliderRow(group, "最大曝光", _maxExpBar = CreateSlider(9, 4500), out _maxExpValue, y, "{0} 行");
+            y = AddSliderRow(group, "回传速率(kbps)", _bitRateBar = CreateSlider(512, 8192), out _bitRateValue, y);
+            y = AddSliderRow(group, "拍照间隔(ms)", _frameRateBar = CreateSlider(1, 60), out _frameIntervalValue, y);
             AddSliderRow(group, "目标亮度", _targetBrightBar = CreateSlider(0, 255), out _targetBrightValue, y);
         }
 
@@ -334,6 +344,10 @@ namespace dsat.Camera
             _dgainValue.Text = _dgainBar.Value.ToString(CultureInfo.InvariantCulture);
             _expTimeValue.Text = _expTimeBar.Value + " 行";
             _maxExpValue.Text = _maxExpBar.Value + " 行";
+            _bitRateValue.Text = _bitRateBar.Value.ToString(CultureInfo.InvariantCulture) + " kbps";
+            // 滑块是帧率(帧/秒)，数值显示换算后的拍照间隔：间隔 = 1000 / 帧率 (ms)
+            int fps = _frameRateBar.Value;
+            _frameIntervalValue.Text = fps > 0 ? string.Format("{0} ms", 1000 / fps) : "—";
             _targetBrightValue.Text = _targetBrightBar.Value.ToString(CultureInfo.InvariantCulture);
         }
 
@@ -404,6 +418,19 @@ namespace dsat.Camera
                     bool ok = _client.SetMaxExposure(_maxExpBar.Value, out err);
                     return new ApplyResult { Ok = ok, Error = err };
                 });
+                await ApplyAsync("回传速率", failed, () =>
+                {
+                    string err;
+                    bool ok = _client.SetBitRate(_bitRateBar.Value, out err);
+                    return new ApplyResult { Ok = ok, Error = err };
+                });
+                await ApplyAsync("拍照间隔", failed, () =>
+                {
+                    string err;
+                    // 拍照间隔通过帧率下发：间隔 = 1000 / 帧率
+                    bool ok = _client.SetFrameRate(_frameRateBar.Value, out err);
+                    return new ApplyResult { Ok = ok, Error = err };
+                });
                 await ApplyAsync("目标亮度", failed, () =>
                 {
                     string err;
@@ -464,6 +491,8 @@ namespace dsat.Camera
             await CheckOneAsync("dgain", _dgainBar.Value, mismatches);
             await CheckOneAsync("exp_time", _expTimeBar.Value, mismatches);
             await CheckOneAsync("max_exposure", _maxExpBar.Value, mismatches);
+            await CheckOneAsync("bitrate", _bitRateBar.Value, mismatches);
+            await CheckOneAsync("framerate", _frameRateBar.Value, mismatches);
             await CheckOneAsync("target_bright", _targetBrightBar.Value, mismatches);
 
             return string.Join("\n", mismatches);
