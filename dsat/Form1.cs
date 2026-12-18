@@ -2443,7 +2443,9 @@ namespace dsat
 
         private void DrawPlot()
         {
-            if (dataPlotPictureBox == null || dataPlotPictureBox.Width <= 0) return;
+            if (dataPlotPictureBox == null || dataPlotPictureBox.Width <= 0 || dataPlotPictureBox.Height <= 0) return;
+            try
+            {
 
             // bmp 所有权移交 PictureBox（SetPlotImage 释放旧帧），不能放进 using
             var bmp = new Bitmap(dataPlotPictureBox.Width, dataPlotPictureBox.Height);
@@ -2558,6 +2560,8 @@ namespace dsat
                 SetPlotImage(bmp);
             }
         }
+        catch { }   // 绘制兜底：面板尺寸瞬态为 0 等异常不崩溃（下次重绘恢复）
+        }
 
         private void dataPlotPictureBox_MouseMove(object sender, MouseEventArgs e)
         {
@@ -2601,7 +2605,9 @@ namespace dsat
 
         private void ShowFrameImage(dsat.DataProcessing.PostProcessing.ProcessingReport.CenterPointSample s)
         {
-            if (_frameImageBox == null) return;
+            if (_frameImageBox == null || _frameImageBox.IsDisposed) return;
+            try
+            {
             if (_snappedIndex == _lastShownImageIndex && _frameImageCache != null) return;
             _lastShownImageIndex = _snappedIndex;
 
@@ -2614,6 +2620,8 @@ namespace dsat
             var prev = _frameImageBox.Image;
             _frameImageBox.Image = _frameImageCache;
             if (prev != null && prev != _frameImageCache) prev.Dispose();
+            }
+            catch { }
         }
         private int _lastShownImageIndex = -2;
 
