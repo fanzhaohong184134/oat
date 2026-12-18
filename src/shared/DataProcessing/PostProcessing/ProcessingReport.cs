@@ -40,6 +40,7 @@ namespace dsat.DataProcessing.PostProcessing
         public class CenterPointSample
         {
             public DateTime Time;
+            public string FilePath;    // 该帧原始照片绝对路径（供交互图显示）
             public double U;          // 角标中心点像素 u（去畸变后）
             public double V;          // 角标中心点像素 v（去畸变后）
             public double XOffset;    // X 投影偏移 = U − 天底点/主点 u
@@ -72,6 +73,7 @@ namespace dsat.DataProcessing.PostProcessing
                 report.PerFrameCenters.Add(new CenterPointSample
                 {
                     Time = frame.Camera.Timestamp,
+                    FilePath = frame.Camera.FilePath,
                     U = frame.TargetU,
                     V = frame.TargetV,
                     XOffset = frame.TargetU - refU,

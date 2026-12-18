@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -256,6 +257,7 @@ namespace dsat
             InitializeAlertBanners();
             InitializeLogLegends();
             BuildRightSections();
+            BuildDataPlotLayout();
             RebuildRightLayout();
 
             // 开启数据刷新线程
@@ -1817,7 +1819,23 @@ namespace dsat
 
                 try
                 {
-                    bool result = await Task.Run(() => _cameraManager.TestConnection());
+                    // 30s 超时：TestConnection 卡住(网络不可达/防火墙丢包)时不再一直等
+                    var connTask = Task.Run(() => _cameraManager.TestConnection());
+                    var timeoutTask = Task.Delay(TimeSpan.FromSeconds(30));
+                    Task completed = await Task.WhenAny(connTask, timeoutTask);
+
+                    bool result;
+                    if (completed == timeoutTask)
+                    {
+                        try { connTask.Wait(2000); } catch { }   // 尽力收尾遗留任务
+                        result = false;
+                        cameraStatusLight.BackColor = Color.Red;
+                        MessageBox.Show("连接相机超时（30秒无响应），请检查IP地址和网络", "连接失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    }
+                    else
+                    {
+                        result = connTask.Result;
+                    }
 
                     if (result)
                     {
@@ -1826,7 +1844,7 @@ namespace dsat
                         cameraConnectButton.Enabled = true;
                         cameraStatusLight.BackColor = Color.Green;
                     }
-                    else
+                    else if (completed != timeoutTask)
                     {
                         cameraStatusLight.BackColor = Color.Red;
                         MessageBox.Show("连接相机失败，请检查IP地址和网络", "连接失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -1836,6 +1854,15 @@ namespace dsat
                 {
                     cameraStatusLight.BackColor = Color.Red;
                     MessageBox.Show("连接相机异常: " + ex.Message, "连接失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+                finally
+                {
+                    // 失败/超时后可重试：恢复按钮为「连接」
+                    if (!_isCameraConnected)
+                    {
+                        cameraConnectButton.Text = "连接";
+                        cameraConnectButton.Enabled = true;
+                    }
                 }
             }
             else
@@ -2374,10 +2401,47 @@ namespace dsat
         }
 
         /// <summary>
-        /// 右侧「数据处理」图：时间(X) - X投影偏移 / Y投影偏移(两条曲线)。
-        /// 右下角显示最新一帧有照片的角标中心点 X,Y 像素坐标。
+        /// 右侧「数据处理」图：时间(X) - X偏移/Y偏移(两条曲线，单位 mm，两曲线视觉分开约 10cm)。
+        /// X 轴标离散采样点时刻；鼠标在图上移动/拖动时吸附到最近采样点，
+        /// 下半左侧显示该点 X/Y 偏移数据，下半右侧显示该帧照片。
         /// </summary>
-        private void RenderCenterPointPlot(List<dsat.DataProcessing.PostProcessing.ProcessingReport.CenterPointSample> samples)
+        private List<dsat.DataProcessing.PostProcessing.ProcessingReport.CenterPointSample> _centerSamples =
+            new List<dsat.DataProcessing.PostProcessing.ProcessingReport.CenterPointSample>();
+        private int _snappedIndex = -1;
+        private double _plotScaleMmPerPixel = 0.14;   // px → mm
+        private System.Windows.Forms.TableLayoutPanel _plotLayout;
+        private System.Windows.Forms.Panel _plotInfoPanel;
+        private System.Windows.Forms.Label _plotTimeLabel;
+        private System.Windows.Forms.Label _plotXOffsetLabel;
+        private System.Windows.Forms.Label _plotYOffsetLabel;
+        private System.Windows.Forms.PictureBox _frameImageBox;
+        private Bitmap _frameImageCache;   // 当前吸附帧图片（按索引缓存，避免拖动时反复解码）
+
+        /// <summary>两曲线在 Y 轴上的视觉间隔（mm）：约 10cm，避免重叠。</summary>
+        private const double PlotCurveGapMm = 100.0;
+
+        /// <summary>绘图区边距（与 DrawPlot 保持一致，供鼠标吸附换算）。</summary>
+        private const int PlotLeft = 56, PlotRight = 16, PlotTop = 16, PlotBottom = 40;
+
+        /// <summary>绘图用 px→mm 尺度：优先角标尺度，否则 H/fx（与 OffsetCalculator 默认高度一致）。</summary>
+        private static double PlotScaleMmPerPixel(CalibrationConfig config)
+        {
+            if (config != null && Math.Abs(config.ScaleMmPerPixel) > 1e-9) return config.ScaleMmPerPixel;
+            double fx = config != null && config.Fx > 0 ? config.Fx : 2200;
+            return 400.0 / fx;
+        }
+
+        public void RenderCenterPointPlot(List<dsat.DataProcessing.PostProcessing.ProcessingReport.CenterPointSample> samples,
+            double scaleMmPerPixel)
+        {
+            _centerSamples = samples ?? new List<dsat.DataProcessing.PostProcessing.ProcessingReport.CenterPointSample>();
+            _plotScaleMmPerPixel = scaleMmPerPixel > 0 ? scaleMmPerPixel : 0.14;
+            _snappedIndex = _centerSamples.Count > 0 ? 0 : -1;
+            DrawPlot();
+            UpdateSnappedInfo();
+        }
+
+        private void DrawPlot()
         {
             if (dataPlotPictureBox == null || dataPlotPictureBox.Width <= 0) return;
 
@@ -2388,79 +2452,241 @@ namespace dsat
                 g.Clear(Color.White);
                 g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
 
-                int left = 46, top = 14, right = 12, bottom = 56;
-                int w = bmp.Width - left - right;
-                int h = bmp.Height - top - bottom;
+                int w = bmp.Width - PlotLeft - PlotRight;
+                int h = bmp.Height - PlotTop - PlotBottom;
                 if (w < 40 || h < 40)
                 {
                     SetPlotImage(bmp);
-                    dataPlotPictureBox.Invalidate();
                     return;
                 }
 
-                var samples2 = samples.FindAll(s => s != null);
-                if (samples2.Count == 0)
+                var samples = _centerSamples;
+                int n = samples.Count;
+                if (n == 0)
                 {
-                    g.DrawString("暂无数据：完成数据处理后在此绘制时间-投影偏移曲线", _codeFontOrUi(), new SolidBrush(ThemeText), new RectangleF(8, top, w, h));
+                    g.DrawString("暂无数据：完成数据处理后在此绘制时间-投影偏移曲线", _codeFontOrUi(), new SolidBrush(ThemeText), new RectangleF(8, PlotTop, w, h));
                     SetPlotImage(bmp);
-                    dataPlotPictureBox.Invalidate();
                     return;
                 }
 
-                double minT = samples2[0].Time.Ticks, maxT = samples2[samples2.Count - 1].Time.Ticks;
-                if (maxT <= minT) maxT = minT + 1;
+                double mmPerPx = _plotScaleMmPerPixel;
+                // X偏移 曲线按实际值；Y偏移 曲线视觉下移 10cm，两曲线分开
                 double minY = double.MaxValue, maxY = double.MinValue;
-                foreach (var s in samples2)
+                for (int i = 0; i < n; i++)
                 {
-                    minY = Math.Min(minY, Math.Min(s.XOffset, s.YOffset));
-                    maxY = Math.Max(maxY, Math.Max(s.XOffset, s.YOffset));
+                    minY = Math.Min(minY, samples[i].XOffset * mmPerPx);
+                    maxY = Math.Max(maxY, samples[i].XOffset * mmPerPx);
+                    minY = Math.Min(minY, samples[i].YOffset * mmPerPx - PlotCurveGapMm);
+                    maxY = Math.Max(maxY, samples[i].YOffset * mmPerPx - PlotCurveGapMm);
                 }
-                if (maxY - minY < 1e-9) { minY -= 1; maxY += 1; }
-                double padY = (maxY - minY) * 0.1;
+                if (maxY - minY < 20) { minY -= 10; maxY += 10; }
+                double padY = (maxY - minY) * 0.08;
                 minY -= padY; maxY += padY;
 
-                // 坐标轴
-                g.DrawLine(new Pen(ThemeBorder, 1), left, top, left, top + h);
-                g.DrawLine(new Pen(ThemeBorder, 1), left, top + h, left + w, top + h);
-                g.DrawString("投影偏移(px)", _sectionFontOrUi(), new SolidBrush(ThemeTitle), 4, top - 2);
-                g.DrawString("时间", _uiFontOrUi(), new SolidBrush(ThemeText), left + w / 2 - 16, top + h + 30);
-
+                double minT = samples[0].Time.Ticks, maxT = samples[n - 1].Time.Ticks;
+                if (maxT <= minT) maxT = minT + 1;
                 double tSpan = maxT - minT;
-                Func<double, int> X = t => left + (int)((t - minT) / tSpan * w);
-                Func<double, int> Y = v => top + h - (int)((v - minY) / (maxY - minY) * h);
+                Func<double, int> X = t => PlotLeft + (int)((t - minT) / tSpan * w);
+                Func<double, int> Y = v => PlotTop + h - (int)((v - minY) / (maxY - minY) * h);
 
-                // 两条曲线：X 偏移(蓝) / Y 偏移(红)
+                // 坐标轴
+                g.DrawLine(new Pen(ThemeBorder, 1), PlotLeft, PlotTop, PlotLeft, PlotTop + h);
+                g.DrawLine(new Pen(ThemeBorder, 1), PlotLeft, PlotTop + h, PlotLeft + w, PlotTop + h);
+                g.DrawString("偏移(mm)", _sectionFontOrUi(), new SolidBrush(ThemeTitle), 2, PlotTop - 2);
+                g.DrawString("时间", _uiFontOrUi(), new SolidBrush(ThemeText), PlotLeft + w / 2 - 16, PlotTop + h + 24);
+
+                // X 轴离散采样点刻度（标具体时间，密集时隔 N 个）
+                int step = Math.Max(1, n / 8);
+                using (var tickFont = _uiFontOrUi())
+                using (var tickBrush = new SolidBrush(ThemeText))
+                {
+                    for (int i = 0; i < n; i += step)
+                    {
+                        int x = X(samples[i].Time.Ticks);
+                        g.DrawLine(new Pen(ThemeBorder, 1), x, PlotTop + h, x, PlotTop + h + 4);
+                        g.DrawString(samples[i].Time.ToString("HH:mm:ss"), tickFont, tickBrush, x - 18, PlotTop + h + 6);
+                    }
+                }
+
+                // Y 偏移曲线基准虚线（视觉间隔 10cm 处）
+                using (var gapPen = new Pen(Color.FromArgb(120, 150, 150, 150), 1f) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dash })
+                {
+                    int gy = Y(-PlotCurveGapMm);
+                    g.DrawLine(gapPen, PlotLeft, gy, PlotLeft + w, gy);
+                }
+
+                // 两条曲线（过离散采样点）
                 Pen penX = new Pen(Color.FromArgb(48, 94, 127), 1.6f);
                 Pen penY = new Pen(Color.FromArgb(189, 97, 22), 1.6f);
-                PointF[] ptsX = new PointF[samples2.Count];
-                PointF[] ptsY = new PointF[samples2.Count];
-                for (int i = 0; i < samples2.Count; i++)
+                PointF[] ptsX = new PointF[n];
+                PointF[] ptsY = new PointF[n];
+                for (int i = 0; i < n; i++)
                 {
-                    ptsX[i] = new PointF(X(samples2[i].Time.Ticks), Y(samples2[i].XOffset));
-                    ptsY[i] = new PointF(X(samples2[i].Time.Ticks), Y(samples2[i].YOffset));
+                    ptsX[i] = new PointF(X(samples[i].Time.Ticks), Y(samples[i].XOffset * mmPerPx));
+                    ptsY[i] = new PointF(X(samples[i].Time.Ticks), Y(samples[i].YOffset * mmPerPx - PlotCurveGapMm));
                 }
                 g.DrawLines(penX, ptsX);
                 g.DrawLines(penY, ptsY);
 
-                // 图例
-                g.DrawString("● X偏移", _uiFontOrUi(), new SolidBrush(Color.FromArgb(48, 94, 127)), left + 8, top + 4);
-                g.DrawString("● Y偏移", _uiFontOrUi(), new SolidBrush(Color.FromArgb(189, 97, 22)), left + 80, top + 4);
-
-                // 右下角：最新一帧有照片的角标中心点 X,Y 坐标
-                var last = samples2[samples2.Count - 1];
-                string coordText = string.Format("最新: T={0:HH:mm:ss}  X={1:F1}px  Y={2:F1}px",
-                    last.Time, last.U, last.V);
-                using (var path = new GraphicsPath())
+                // 离散采样点
+                using (var brushX = new SolidBrush(Color.FromArgb(48, 94, 127)))
+                using (var brushY = new SolidBrush(Color.FromArgb(189, 97, 22)))
                 {
-                    path.AddString(coordText, _uiFontOrUi().FontFamily, (int)FontStyle.Bold, 9f,
-                        new RectangleF(bmp.Width - 230, bmp.Height - 30, 222, 20), StringFormat.GenericDefault);
-                    g.FillPath(new SolidBrush(Color.FromArgb(230, 248, 250, 247)), path);
-                    g.DrawPath(new Pen(ThemeBorder, 1), path);
+                    for (int i = 0; i < n; i++)
+                    {
+                        g.FillEllipse(brushX, ptsX[i].X - 2f, ptsX[i].Y - 2f, 5f, 5f);
+                        g.FillEllipse(brushY, ptsY[i].X - 2f, ptsY[i].Y - 2f, 5f, 5f);
+                    }
+                }
+
+                // 图例
+                g.DrawString("● X偏移", _uiFontOrUi(), new SolidBrush(Color.FromArgb(48, 94, 127)), PlotLeft + 8, PlotTop + 4);
+                g.DrawString("● Y偏移", _uiFontOrUi(), new SolidBrush(Color.FromArgb(189, 97, 22)), PlotLeft + 80, PlotTop + 4);
+
+                // 吸附引导线 + 高亮采样点
+                if (_snappedIndex >= 0 && _snappedIndex < n)
+                {
+                    int sx = X(samples[_snappedIndex].Time.Ticks);
+                    using (var guide = new Pen(Color.FromArgb(90, 90, 90), 1f) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dash })
+                    {
+                        g.DrawLine(guide, sx, PlotTop, sx, PlotTop + h);
+                    }
+                    g.FillEllipse(Brushes.Red, ptsX[_snappedIndex].X - 4f, ptsX[_snappedIndex].Y - 4f, 9f, 9f);
+                    g.FillEllipse(Brushes.Red, ptsY[_snappedIndex].X - 4f, ptsY[_snappedIndex].Y - 4f, 9f, 9f);
                 }
 
                 SetPlotImage(bmp);
-                dataPlotPictureBox.Invalidate();
             }
+        }
+
+        private void dataPlotPictureBox_MouseMove(object sender, MouseEventArgs e)
+        {
+            SnapFromMouse(e.X);
+        }
+
+        private void dataPlotPictureBox_MouseDown(object sender, MouseEventArgs e)
+        {
+            SnapFromMouse(e.X);
+        }
+
+        /// <summary>鼠标 X → 吸附到最近采样点：重绘曲线 + 更新数据标签 + 显示该帧图片。</summary>
+        private void SnapFromMouse(int mx)
+        {
+            var samples = _centerSamples;
+            if (samples.Count == 0) return;
+            int w = dataPlotPictureBox.Width - PlotLeft - PlotRight;
+            if (w <= 0) return;
+            int idx = (int)Math.Round((mx - PlotLeft) / (double)w * (samples.Count - 1));
+            idx = Math.Max(0, Math.Min(samples.Count - 1, idx));
+            if (idx != _snappedIndex)
+            {
+                _snappedIndex = idx;
+                DrawPlot();
+                UpdateSnappedInfo();
+            }
+        }
+
+        private void UpdateSnappedInfo()
+        {
+            var s = _snappedIndex >= 0 && _snappedIndex < _centerSamples.Count ? _centerSamples[_snappedIndex] : null;
+            double mmPerPx = _plotScaleMmPerPixel;
+            if (_plotTimeLabel != null)
+            {
+                _plotTimeLabel.Text = s != null ? "时间: " + s.Time.ToString("HH:mm:ss.fff") : "时间: --";
+                _plotXOffsetLabel.Text = s != null ? "X偏移: " + (s.XOffset * mmPerPx).ToString("F2", CultureInfo.InvariantCulture) + " mm" : "X偏移: --";
+                _plotYOffsetLabel.Text = s != null ? "Y偏移: " + (s.YOffset * mmPerPx).ToString("F2", CultureInfo.InvariantCulture) + " mm" : "Y偏移: --";
+            }
+            ShowFrameImage(s);
+        }
+
+        private void ShowFrameImage(dsat.DataProcessing.PostProcessing.ProcessingReport.CenterPointSample s)
+        {
+            if (_frameImageBox == null) return;
+            if (_snappedIndex == _lastShownImageIndex && _frameImageCache != null) return;
+            _lastShownImageIndex = _snappedIndex;
+
+            if (_frameImageCache != null) { _frameImageCache.Dispose(); _frameImageCache = null; }
+            string path = s != null ? s.FilePath : null;
+            if (!string.IsNullOrEmpty(path) && File.Exists(path))
+            {
+                try { _frameImageCache = new Bitmap(path); } catch { }
+            }
+            var prev = _frameImageBox.Image;
+            _frameImageBox.Image = _frameImageCache;
+            if (prev != null && prev != _frameImageCache) prev.Dispose();
+        }
+        private int _lastShownImageIndex = -2;
+
+        /// <summary>
+        /// 重建「数据处理」面板：上半 = 曲线图，下半左 = 吸附点数据 / 下半右 = 当前帧图片。
+        /// </summary>
+        private void BuildDataPlotLayout()
+        {
+            if (groupBoxDataPlot == null || dataPlotPictureBox == null) return;
+            groupBoxDataPlot.SuspendLayout();
+            groupBoxDataPlot.Controls.Clear();
+            groupBoxDataPlot.Padding = new Padding(3);
+
+            _plotLayout = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 2,
+                RowCount = 2,
+                Margin = Padding.Empty,
+                Padding = Padding.Empty,
+            };
+            _plotLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 38F));
+            _plotLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 62F));
+            _plotLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 60F));
+            _plotLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 40F));
+
+            dataPlotPictureBox.Dock = DockStyle.Fill;
+            dataPlotPictureBox.BorderStyle = BorderStyle.FixedSingle;
+            dataPlotPictureBox.MouseMove += dataPlotPictureBox_MouseMove;
+            dataPlotPictureBox.MouseDown += dataPlotPictureBox_MouseDown;
+            _plotLayout.Controls.Add(dataPlotPictureBox, 0, 0);
+            _plotLayout.SetColumnSpan(dataPlotPictureBox, 2);
+
+            // 下半左：吸附点数据
+            _plotInfoPanel = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8, 0, 0, 0) };
+            _plotTimeLabel = MakePlotLabel("时间: --", 14);
+            _plotXOffsetLabel = MakePlotLabel("X偏移: -- mm", 38);
+            _plotYOffsetLabel = MakePlotLabel("Y偏移: -- mm", 62);
+            _plotInfoPanel.Controls.Add(_plotTimeLabel);
+            _plotInfoPanel.Controls.Add(_plotXOffsetLabel);
+            _plotInfoPanel.Controls.Add(_plotYOffsetLabel);
+            _plotLayout.Controls.Add(_plotInfoPanel, 0, 1);
+
+            // 下半右：当前帧图片
+            _frameImageBox = new PictureBox
+            {
+                Dock = DockStyle.Fill,
+                BorderStyle = BorderStyle.FixedSingle,
+                SizeMode = PictureBoxSizeMode.Zoom,
+            };
+            _plotLayout.Controls.Add(_frameImageBox, 1, 1);
+
+            groupBoxDataPlot.Controls.Add(_plotLayout);
+            // 分区关闭按钮被 Controls.Clear 摘除，重挂并置顶
+            if (_plotCloseButton != null)
+            {
+                groupBoxDataPlot.Controls.Add(_plotCloseButton);
+                _plotCloseButton.BringToFront();
+            }
+            groupBoxDataPlot.ResumeLayout();
+        }
+
+        private Label MakePlotLabel(string text, int y)
+        {
+            return new Label
+            {
+                Text = text,
+                AutoSize = true,
+                Location = new Point(8, y),
+                Font = _codeFontOrUi(),
+                ForeColor = ThemeText,
+                BackColor = Color.Transparent,
+            };
         }
 
         /// <summary>
@@ -2784,8 +3010,8 @@ namespace dsat
                     report.DeltaE, report.DeltaN, report.DeltaH, report.Azimuth, report.ValidFrames, report.TotalFrames);
                 reportLabel.ForeColor = Color.DarkGreen;
 
-                // 右侧「数据处理」图：时间-X投影/Y投影偏移曲线 + 右下角最新坐标
-                RenderCenterPointPlot(report.PerFrameCenters);
+                // 右侧「数据处理」图：时间-X偏移/Y偏移曲线 + 吸附点数据 + 当前帧图片
+                RenderCenterPointPlot(report.PerFrameCenters, PlotScaleMmPerPixel(config));
 
                 bool magneticOnlyMode = Math.Abs(config.PsiOffset) < 1e-6;
                 string magneticOnlyTip = magneticOnlyMode
