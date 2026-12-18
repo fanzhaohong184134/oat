@@ -3,6 +3,6 @@ namespace dsat
 {
     static class GitVersion
     {
-        public const string CommitHash = "6ead94e";
+        public const string CommitHash = "c84416c";
     }
 }
