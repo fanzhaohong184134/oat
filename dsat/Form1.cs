@@ -2417,9 +2417,6 @@ namespace dsat
         private System.Windows.Forms.PictureBox _frameImageBox;
         private Bitmap _frameImageCache;   // 当前吸附帧图片（按索引缓存，避免拖动时反复解码）
 
-        /// <summary>两曲线在 Y 轴上的视觉间隔（mm）：约 10cm，避免重叠。</summary>
-        private const double PlotCurveGapMm = 100.0;
-
         /// <summary>绘图区边距（紧凑：上半区被 60/40 分割后高度有限）。</summary>
         private const int PlotLeft = 46, PlotRight = 10, PlotTop = 10, PlotBottom = 26;
 
@@ -2464,7 +2461,7 @@ namespace dsat
                 // 坐标轴先画：即使绘图区很小也能看到 X/Y 轴
                 g.DrawLine(new Pen(ThemeBorder, 1), PlotLeft, PlotTop, PlotLeft, PlotTop + h);
                 g.DrawLine(new Pen(ThemeBorder, 1), PlotLeft, PlotTop + h, PlotLeft + w, PlotTop + h);
-                g.DrawString("偏移(mm)", _sectionFontOrUi(), new SolidBrush(ThemeTitle), 2, PlotTop - 2);
+                g.DrawString("偏移(mm)", _sectionFontOrUi(), new SolidBrush(ThemeTitle), bmp.Width - 64, 2);
                 g.DrawString("时间", _uiFontOrUi(), new SolidBrush(ThemeText), PlotLeft + w / 2 - 16, PlotTop + h + 14);
 
                 var samples = _centerSamples;
@@ -2478,18 +2475,29 @@ namespace dsat
                 }
 
                 double mmPerPx = _plotScaleMmPerPixel;
-                // X偏移 曲线按实际值；Y偏移 曲线视觉下移 10cm，两曲线分开
+                // X偏移 / Y偏移 均按真实绝对值绘制，Y 轴尺度自适应数据
                 double minY = double.MaxValue, maxY = double.MinValue;
                 for (int i = 0; i < n; i++)
                 {
                     minY = Math.Min(minY, samples[i].XOffset * mmPerPx);
                     maxY = Math.Max(maxY, samples[i].XOffset * mmPerPx);
-                    minY = Math.Min(minY, samples[i].YOffset * mmPerPx - PlotCurveGapMm);
-                    maxY = Math.Max(maxY, samples[i].YOffset * mmPerPx - PlotCurveGapMm);
+                    minY = Math.Min(minY, samples[i].YOffset * mmPerPx);
+                    maxY = Math.Max(maxY, samples[i].YOffset * mmPerPx);
                 }
                 if (maxY - minY < 20) { minY -= 10; maxY += 10; }
                 double padY = (maxY - minY) * 0.08;
                 minY -= padY; maxY += padY;
+
+                // Y 轴自适应刻度值（5 档）
+                using (var tickBrush2 = new SolidBrush(ThemeText))
+                {
+                    for (int k = 0; k <= 4; k++)
+                    {
+                        double v = minY + (maxY - minY) * k / 4.0;
+                        int ty2 = PlotTop + h - (int)((v - minY) / (maxY - minY) * h);
+                        g.DrawString(v.ToString("F0", CultureInfo.InvariantCulture), _uiFontOrUi(), tickBrush2, 4, ty2 - 7);
+                    }
+                }
 
                 double minT = samples[0].Time.Ticks, maxT = samples[n - 1].Time.Ticks;
                 if (maxT <= minT) maxT = minT + 1;
@@ -2511,14 +2519,7 @@ namespace dsat
                     }
                 }
 
-                // Y 偏移曲线基准虚线（视觉间隔 10cm 处）
-                using (var gapPen = new Pen(Color.FromArgb(120, 150, 150, 150), 1f) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dash })
-                {
-                    int gy = Y(-PlotCurveGapMm);
-                    g.DrawLine(gapPen, PlotLeft, gy, PlotLeft + w, gy);
-                }
-
-                // 两条曲线（过离散采样点）
+                // 两条曲线（过离散采样点，均为真实绝对值）
                 Pen penX = new Pen(Color.FromArgb(48, 94, 127), 1.6f);
                 Pen penY = new Pen(Color.FromArgb(189, 97, 22), 1.6f);
                 PointF[] ptsX = new PointF[n];
@@ -2526,7 +2527,7 @@ namespace dsat
                 for (int i = 0; i < n; i++)
                 {
                     ptsX[i] = new PointF(X(samples[i].Time.Ticks), Y(samples[i].XOffset * mmPerPx));
-                    ptsY[i] = new PointF(X(samples[i].Time.Ticks), Y(samples[i].YOffset * mmPerPx - PlotCurveGapMm));
+                    ptsY[i] = new PointF(X(samples[i].Time.Ticks), Y(samples[i].YOffset * mmPerPx));
                 }
                 g.DrawLines(penX, ptsX);
                 g.DrawLines(penY, ptsY);
