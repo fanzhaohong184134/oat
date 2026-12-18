@@ -2420,8 +2420,8 @@ namespace dsat
         /// <summary>两曲线在 Y 轴上的视觉间隔（mm）：约 10cm，避免重叠。</summary>
         private const double PlotCurveGapMm = 100.0;
 
-        /// <summary>绘图区边距（与 DrawPlot 保持一致，供鼠标吸附换算）。</summary>
-        private const int PlotLeft = 56, PlotRight = 16, PlotTop = 16, PlotBottom = 40;
+        /// <summary>绘图区边距（紧凑：上半区被 60/40 分割后高度有限）。</summary>
+        private const int PlotLeft = 46, PlotRight = 10, PlotTop = 10, PlotBottom = 26;
 
         /// <summary>绘图用 px→mm 尺度：优先角标尺度，否则 H/fx（与 OffsetCalculator 默认高度一致）。</summary>
         private static double PlotScaleMmPerPixel(CalibrationConfig config)
@@ -2456,17 +2456,19 @@ namespace dsat
 
                 int w = bmp.Width - PlotLeft - PlotRight;
                 int h = bmp.Height - PlotTop - PlotBottom;
-                if (w < 40 || h < 40)
-                {
-                    SetPlotImage(bmp);
-                    return;
-                }
+
+                // 坐标轴先画：即使绘图区很小也能看到 X/Y 轴
+                g.DrawLine(new Pen(ThemeBorder, 1), PlotLeft, PlotTop, PlotLeft, PlotTop + h);
+                g.DrawLine(new Pen(ThemeBorder, 1), PlotLeft, PlotTop + h, PlotLeft + w, PlotTop + h);
+                g.DrawString("偏移(mm)", _sectionFontOrUi(), new SolidBrush(ThemeTitle), 2, PlotTop - 2);
+                g.DrawString("时间", _uiFontOrUi(), new SolidBrush(ThemeText), PlotLeft + w / 2 - 16, PlotTop + h + 14);
 
                 var samples = _centerSamples;
                 int n = samples.Count;
-                if (n == 0)
+                if (n == 0 || w < 40 || h < 30)
                 {
-                    g.DrawString("暂无数据：完成数据处理后在此绘制时间-投影偏移曲线", _codeFontOrUi(), new SolidBrush(ThemeText), new RectangleF(8, PlotTop, w, h));
+                    if (n == 0)
+                        g.DrawString("暂无数据：完成数据处理后在此绘制时间-投影偏移曲线", _codeFontOrUi(), new SolidBrush(ThemeText), new RectangleF(8, PlotTop, w, h));
                     SetPlotImage(bmp);
                     return;
                 }
@@ -2490,12 +2492,6 @@ namespace dsat
                 double tSpan = maxT - minT;
                 Func<double, int> X = t => PlotLeft + (int)((t - minT) / tSpan * w);
                 Func<double, int> Y = v => PlotTop + h - (int)((v - minY) / (maxY - minY) * h);
-
-                // 坐标轴
-                g.DrawLine(new Pen(ThemeBorder, 1), PlotLeft, PlotTop, PlotLeft, PlotTop + h);
-                g.DrawLine(new Pen(ThemeBorder, 1), PlotLeft, PlotTop + h, PlotLeft + w, PlotTop + h);
-                g.DrawString("偏移(mm)", _sectionFontOrUi(), new SolidBrush(ThemeTitle), 2, PlotTop - 2);
-                g.DrawString("时间", _uiFontOrUi(), new SolidBrush(ThemeText), PlotLeft + w / 2 - 16, PlotTop + h + 24);
 
                 // X 轴离散采样点刻度（标具体时间，密集时隔 N 个）
                 int step = Math.Max(1, n / 8);
