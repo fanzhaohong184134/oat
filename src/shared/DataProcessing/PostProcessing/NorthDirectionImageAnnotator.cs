@@ -153,27 +153,15 @@ namespace dsat.DataProcessing.PostProcessing
             {
                 // Origin ring: circle center if detected, otherwise image center fallback.
                 g.DrawEllipse(ring, cx - 6f, cy - 6f, 12f, 12f);
-                // 标定中心标记：贯穿整图的十字中间线（水平+垂直中线经过靶心延伸到图像边缘），四端带方向标志
+                // 标定中心标记：两条小细线交叉（靶心），始终绘制——默认模式也能看到圆心
                 using (var crossHalo = new Pen(Color.FromArgb(210, 255, 255, 255), 5f))
                 using (var crossPen = new Pen(Color.FromArgb(245, 24, 24), 2.5f))
                 {
-                    // 水平中线：从左边缘到右边缘，经过靶心
-                    g.DrawLine(crossHalo, 0f, cy, width, cy);
-                    g.DrawLine(crossPen, 0f, cy, width, cy);
-                    // 垂直中线：从上边缘到下边缘，经过靶心
-                    g.DrawLine(crossHalo, cx, 0f, cx, height);
-                    g.DrawLine(crossPen, cx, 0f, cx, height);
-
-                    // 四端方向标志：图像边缘处画小三角箭头 + N/E/S/W 标签
-                    float arrowSz = Math.Max(10f, Math.Min(width, height) * 0.02f);
-                    // 上端=N（图像顶部）
-                    DrawDirMarker(g, brush, textBrush, font, crossHalo, crossPen, cx, 0f, 0, -1, "N", arrowSz, width, height);
-                    // 下端=S（图像底部）
-                    DrawDirMarker(g, brush, textBrush, font, crossHalo, crossPen, cx, height, 0, 1, "S", arrowSz, width, height);
-                    // 左端=W（图像左边缘）
-                    DrawDirMarker(g, brush, textBrush, font, crossHalo, crossPen, 0f, cy, -1, 0, "W", arrowSz, width, height);
-                    // 右端=E（图像右边缘）
-                    DrawDirMarker(g, brush, textBrush, font, crossHalo, crossPen, width, cy, 1, 0, "E", arrowSz, width, height);
+                    float arm = 16f;
+                    g.DrawLine(crossHalo, cx - arm, cy, cx + arm, cy);
+                    g.DrawLine(crossHalo, cx, cy - arm, cx, cy + arm);
+                    g.DrawLine(crossPen, cx - arm, cy, cx + arm, cy);
+                    g.DrawLine(crossPen, cx, cy - arm, cx, cy + arm);
                 }
                 if (circleDetected && drawDetectedCircleOutline)
                 {
@@ -183,28 +171,53 @@ namespace dsat.DataProcessing.PostProcessing
                     {
                         g.DrawEllipse(cp, cx - rr, cy - rr, rr * 2f, rr * 2f);
                     }
+                    // 十字形角标：画十字轮廓（臂长 = detectedRadius）
+                    float armLen = Math.Max(15f, Math.Min(300f, detectedRadius));
+                    using (var xp = new Pen(Color.FromArgb(180, 255, 208, 0), 2f))
+                    {
+                        g.DrawLine(xp, cx - armLen, cy, cx + armLen, cy);
+                        g.DrawLine(xp, cx, cy - armLen, cx, cy + armLen);
+                    }
                 }
 
-                // 天底点：从靶心出发的方向线指向天底点，端点标记"天底"
+                // 天底点：从靶心出发的方向线指向天底点，端点醒目标记"天底"
                 if (hasNadir && nadirU > 0 && nadirV > 0 && nadirU < width && nadirV < height)
                 {
                     float nx = (float)nadirU, ny = (float)nadirV;
                     using (var nHalo = new Pen(Color.FromArgb(200, 255, 255, 255), 5f))
                     using (var nLine = new Pen(Color.FromArgb(70, 110, 220), 2.5f))
                     using (var nDot = new SolidBrush(Color.FromArgb(70, 110, 220)))
-                    using (var nRing = new Pen(Color.FromArgb(255, 255, 255), 2f))
+                    using (var nRing = new Pen(Color.FromArgb(255, 255, 255), 2.5f))
                     {
-                        g.DrawLine(nHalo, cx, cy, nx, ny);
-                        g.DrawLine(nLine, cx, cy, nx, ny);
-                        g.DrawEllipse(nRing, nx - 8f, ny - 8f, 16f, 16f);
-                        g.FillEllipse(nDot, nx - 5f, ny - 5f, 10f, 10f);
+                        // 方向线：靶心 → 天底点；两点几乎重合(光轴铅垂)时保证最小可见长度，方向仍可见
+                        float dx = nx - cx, dy = ny - cy;
+                        float dlen = (float)Math.Sqrt(dx * dx + dy * dy);
+                        float minLen = 40f;   // 天底点≈靶心时方向线的最小可见长度
+                        float ex = nx, ey = ny;
+                        if (dlen < minLen && dlen > 1e-6f)
+                        {
+                            ex = cx + dx / dlen * minLen;
+                            ey = cy + dy / dlen * minLen;
+                        }
+                        else if (dlen <= 1e-6f)
+                        {
+                            ex = cx + minLen;   // 完全重合时默认朝右画方向线
+                            ey = cy;
+                        }
+                        g.DrawLine(nHalo, cx, cy, ex, ey);
+                        g.DrawLine(nLine, cx, cy, ex, ey);
+
+                        // 天底点醒目标记：白晕大圈 + 蓝圈 + 蓝实心点
+                        g.DrawEllipse(nHalo, nx - 14f, ny - 14f, 28f, 28f);
+                        g.DrawEllipse(nRing, nx - 11f, ny - 11f, 22f, 22f);
+                        g.FillEllipse(nDot, nx - 6f, ny - 6f, 12f, 12f);
 
                         string nLabel = "天底";
                         var nLabelSize = g.MeasureString(nLabel, font);
-                        float ntx = nx + 12f, nty = ny - nLabelSize.Height - 2f;
-                        if (ntx + nLabelSize.Width > width - 4f) ntx = nx - 12f - nLabelSize.Width;
+                        float ntx = nx + 16f, nty = ny - nLabelSize.Height - 2f;
+                        if (ntx + nLabelSize.Width > width - 4f) ntx = nx - 16f - nLabelSize.Width;
                         if (nty < 2f) nty = 2f;
-                        g.FillRectangle(new SolidBrush(Color.FromArgb(140, 0, 0, 0)), ntx - 2f, nty - 1f, nLabelSize.Width + 4f, nLabelSize.Height + 2f);
+                        g.FillRectangle(new SolidBrush(Color.FromArgb(170, 0, 0, 0)), ntx - 3f, nty - 2f, nLabelSize.Width + 6f, nLabelSize.Height + 4f);
                         g.DrawString(nLabel, font, textBrush, ntx, nty);
                     }
                 }
@@ -243,51 +256,6 @@ namespace dsat.DataProcessing.PostProcessing
                 }
                 g.DrawString(label, font, textBrush, tx, ty);
             }
-        }
-
-        /// <summary>
-        /// 在十字中间线端点（图像边缘）绘制方向标志：白色小圆底 + 红色小三角箭头（指向端外方向）+ N/E/S/W 标签。
-        /// </summary>
-        private static void DrawDirMarker(Graphics g, SolidBrush brush, SolidBrush textBrush, Font font,
-            Pen haloPen, Pen linePen, float x, float y, float dx, float dy, string label, float arrowSz, int width, int height)
-        {
-            // 端点小圆底（白晕 + 红圈），让方向标志在图像边缘醒目
-            g.DrawEllipse(haloPen, x - arrowSz, y - arrowSz, arrowSz * 2f, arrowSz * 2f);
-            g.DrawEllipse(linePen, x - arrowSz, y - arrowSz, arrowSz * 2f, arrowSz * 2f);
-
-            // 小三角箭头：指向端外方向 (dx,dy)
-            float len = (float)Math.Sqrt(dx * dx + dy * dy);
-            if (len < 1e-6f) return;
-            float ux = dx / len, uy = dy / len;
-            // 箭头基点在端点向内缩进一点，尖端在端点外侧
-            float baseX = x - ux * arrowSz * 0.6f, baseY = y - uy * arrowSz * 0.6f;
-            float tipX = x + ux * arrowSz * 0.9f, tipY = y + uy * arrowSz * 0.9f;
-            // 垂直方向偏移
-            float px = -uy, py = ux;
-            g.FillPolygon(brush, new[]
-            {
-                new PointF(tipX, tipY),
-                new PointF(baseX + px * arrowSz * 0.5f, baseY + py * arrowSz * 0.5f),
-                new PointF(baseX - px * arrowSz * 0.5f, baseY - py * arrowSz * 0.5f),
-            });
-
-            // 标签 N/E/S/W：放在端点内侧，避免被图像边界裁掉
-            var labelSize = g.MeasureString(label, font);
-            float lx = x - ux * (arrowSz + labelSize.Width + 6f) - labelSize.Width * 0.5f * (dx != 0 ? 1 : 0);
-            float ly = y - uy * (arrowSz + labelSize.Height + 6f) - labelSize.Height * 0.5f * (dy != 0 ? 1 : 0);
-            // 简化：按方向贴边放置
-            if (dy < 0) { lx = x - labelSize.Width * 0.5f; ly = y + arrowSz + 4f; }        // 上端：标签在下方
-            else if (dy > 0) { lx = x - labelSize.Width * 0.5f; ly = y - arrowSz - labelSize.Height - 4f; } // 下端：标签在上方
-            else if (dx < 0) { lx = x + arrowSz + 4f; ly = y - labelSize.Height * 0.5f; }   // 左端：标签在右方
-            else { lx = x - arrowSz - labelSize.Width - 4f; ly = y - labelSize.Height * 0.5f; } // 右端：标签在左方
-            // 防止标签越界
-            lx = Math.Max(2f, Math.Min(width - labelSize.Width - 2f, lx));
-            ly = Math.Max(2f, Math.Min(height - labelSize.Height - 2f, ly));
-            using (var bg = new SolidBrush(Color.FromArgb(150, 0, 0, 0)))
-            {
-                g.FillRectangle(bg, lx - 2f, ly - 1f, labelSize.Width + 4f, labelSize.Height + 2f);
-            }
-            g.DrawString(label, font, textBrush, lx, ly);
         }
 
         /// <summary>

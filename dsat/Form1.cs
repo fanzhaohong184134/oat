@@ -3088,6 +3088,9 @@ namespace dsat
                     {
                         northInfo += "\n北向角清单CSV:\n" + report.AnnotatedImageManifestPath;
                     }
+                    // 天底点坐标核对（与主点 Cx/Cy 对照，判断光轴是否铅垂）
+                    northInfo += string.Format("\n天底点: NadirU={0:F1}, NadirV={1:F1} px  主点: Cx={2:F1}, Cy={3:F1} px",
+                        config.NadirU, config.NadirV, config.Cx, config.Cy);
                 }
 
                 MessageBox.Show(report.ToSummary() + magneticOnlyTip + northInfo + "\n\n报告已保存至:\n" + reportPath, "处理完成", MessageBoxButtons.OK, MessageBoxIcon.Information);
