@@ -2604,18 +2604,20 @@ namespace dsat
             if (_frameImageBox == null || _frameImageBox.IsDisposed) return;
             try
             {
-            if (_snappedIndex == _lastShownImageIndex && _frameImageCache != null) return;
-            _lastShownImageIndex = _snappedIndex;
+                if (_snappedIndex == _lastShownImageIndex && _frameImageCache != null) return;
+                _lastShownImageIndex = _snappedIndex;
 
-            if (_frameImageCache != null) { _frameImageCache.Dispose(); _frameImageCache = null; }
-            string path = s != null ? s.FilePath : null;
-            if (!string.IsNullOrEmpty(path) && File.Exists(path))
-            {
-                try { _frameImageCache = new Bitmap(path); } catch { }
-            }
-            var prev = _frameImageBox.Image;
-            _frameImageBox.Image = _frameImageCache;
-            if (prev != null && prev != _frameImageCache) prev.Dispose();
+                Bitmap newImg = null;
+                string path = s != null ? s.FilePath : null;
+                if (!string.IsNullOrEmpty(path) && File.Exists(path))
+                {
+                    try { newImg = new Bitmap(path); } catch { }
+                }
+                // 先赋新图再释放旧图：PictureBox 任何时刻持有的都是有效位图
+                var prev = _frameImageBox.Image;
+                _frameImageBox.Image = newImg;
+                _frameImageCache = newImg;
+                if (prev != null) prev.Dispose();
             }
             catch { }
         }
