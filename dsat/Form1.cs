@@ -2475,18 +2475,19 @@ namespace dsat
                 }
 
                 double mmPerPx = _plotScaleMmPerPixel;
-                // X偏移 / Y偏移 均按真实绝对值绘制，Y 轴尺度自适应数据
+                // X偏移 / Y偏移 均取绝对值绘制，Y 轴不出现负数；尺度自适应数据
                 double minY = double.MaxValue, maxY = double.MinValue;
                 for (int i = 0; i < n; i++)
                 {
-                    minY = Math.Min(minY, samples[i].XOffset * mmPerPx);
-                    maxY = Math.Max(maxY, samples[i].XOffset * mmPerPx);
-                    minY = Math.Min(minY, samples[i].YOffset * mmPerPx);
-                    maxY = Math.Max(maxY, samples[i].YOffset * mmPerPx);
+                    minY = Math.Min(minY, Math.Abs(samples[i].XOffset) * mmPerPx);
+                    maxY = Math.Max(maxY, Math.Abs(samples[i].XOffset) * mmPerPx);
+                    minY = Math.Min(minY, Math.Abs(samples[i].YOffset) * mmPerPx);
+                    maxY = Math.Max(maxY, Math.Abs(samples[i].YOffset) * mmPerPx);
                 }
-                if (maxY - minY < 20) { minY -= 10; maxY += 10; }
+                if (maxY - minY < 20) { minY = 0; maxY = Math.Max(maxY, 20); }
                 double padY = (maxY - minY) * 0.08;
-                minY -= padY; maxY += padY;
+                minY = Math.Max(0, minY - padY);   // 绝对值绘制：Y 轴下限不低于 0
+                maxY += padY;
 
                 // Y 轴自适应刻度值（5 档）
                 using (var tickBrush2 = new SolidBrush(ThemeText))
@@ -2526,8 +2527,8 @@ namespace dsat
                 PointF[] ptsY = new PointF[n];
                 for (int i = 0; i < n; i++)
                 {
-                    ptsX[i] = new PointF(X(samples[i].Time.Ticks), Y(samples[i].XOffset * mmPerPx));
-                    ptsY[i] = new PointF(X(samples[i].Time.Ticks), Y(samples[i].YOffset * mmPerPx));
+                    ptsX[i] = new PointF(X(samples[i].Time.Ticks), Y(Math.Abs(samples[i].XOffset) * mmPerPx));
+                    ptsY[i] = new PointF(X(samples[i].Time.Ticks), Y(Math.Abs(samples[i].YOffset) * mmPerPx));
                 }
                 g.DrawLines(penX, ptsX);
                 g.DrawLines(penY, ptsY);
@@ -2628,8 +2629,8 @@ namespace dsat
             if (_plotTimeLabel != null)
             {
                 _plotTimeLabel.Text = s != null ? "时间: " + s.Time.ToString("HH:mm:ss.fff") : "时间: --";
-                _plotXOffsetLabel.Text = s != null ? "X偏移: " + (s.XOffset * mmPerPx).ToString("F2", CultureInfo.InvariantCulture) + " mm" : "X偏移: --";
-                _plotYOffsetLabel.Text = s != null ? "Y偏移: " + (s.YOffset * mmPerPx).ToString("F2", CultureInfo.InvariantCulture) + " mm" : "Y偏移: --";
+                _plotXOffsetLabel.Text = s != null ? "X偏移: " + Math.Abs(s.XOffset * mmPerPx).ToString("F2", CultureInfo.InvariantCulture) + " mm" : "X偏移: --";
+                _plotYOffsetLabel.Text = s != null ? "Y偏移: " + Math.Abs(s.YOffset * mmPerPx).ToString("F2", CultureInfo.InvariantCulture) + " mm" : "Y偏移: --";
             }
             ShowFrameImage(s);
         }
