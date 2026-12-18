@@ -2451,17 +2451,12 @@ namespace dsat
             }
             try
             {
-                PlotDebugLog("DrawPlot enter: W=" + dataPlotPictureBox.Width + " H=" + dataPlotPictureBox.Height
-                    + " n=" + _centerSamples.Count);
-
             // bmp 所有权移交 PictureBox（SetPlotImage 释放旧帧），不能放进 using
             var bmp = new Bitmap(dataPlotPictureBox.Width, dataPlotPictureBox.Height);
-            PlotDebugLog("  bmp ok");
             using (var g = Graphics.FromImage(bmp))
             {
                 g.Clear(Color.White);
                 g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                PlotDebugLog("  g ok");
 
                 int w = bmp.Width - PlotLeft - PlotRight;
                 int h = bmp.Height - PlotTop - PlotBottom;
@@ -2471,7 +2466,6 @@ namespace dsat
                 g.DrawLine(new Pen(ThemeBorder, 1), PlotLeft, PlotTop + h, PlotLeft + w, PlotTop + h);
                 g.DrawString("偏移(mm)", _sectionFontOrUi(), new SolidBrush(ThemeTitle), 2, PlotTop - 2);
                 g.DrawString("时间", _uiFontOrUi(), new SolidBrush(ThemeText), PlotLeft + w / 2 - 16, PlotTop + h + 14);
-                PlotDebugLog("  axis ok");
 
                 var samples = _centerSamples;
                 int n = samples.Count;
@@ -2535,7 +2529,6 @@ namespace dsat
                 }
                 g.DrawLines(penX, ptsX);
                 g.DrawLines(penY, ptsY);
-                PlotDebugLog("  curves ok");
 
                 // 离散采样点
                 using (var brushX = new SolidBrush(Color.FromArgb(48, 94, 127)))
@@ -2548,9 +2541,11 @@ namespace dsat
                     }
                 }
 
-                // 图例
-                g.DrawString("● X偏移", _uiFontOrUi(), new SolidBrush(Color.FromArgb(48, 94, 127)), PlotLeft + 8, PlotTop + 4);
-                g.DrawString("● Y偏移", _uiFontOrUi(), new SolidBrush(Color.FromArgb(189, 97, 22)), PlotLeft + 80, PlotTop + 4);
+                // 图例（色块 + 文字：GDI+ DrawString 不支持 ● 字符，会抛"参数无效"）
+                g.FillRectangle(new SolidBrush(Color.FromArgb(48, 94, 127)), PlotLeft + 8, PlotTop + 6, 10, 10);
+                g.DrawString("X偏移", _uiFontOrUi(), new SolidBrush(Color.FromArgb(48, 94, 127)), PlotLeft + 22, PlotTop + 4);
+                g.FillRectangle(new SolidBrush(Color.FromArgb(189, 97, 22)), PlotLeft + 82, PlotTop + 6, 10, 10);
+                g.DrawString("Y偏移", _uiFontOrUi(), new SolidBrush(Color.FromArgb(189, 97, 22)), PlotLeft + 96, PlotTop + 4);
 
                 // 吸附引导线 + 高亮采样点
                 if (_snappedIndex >= 0 && _snappedIndex < n)
