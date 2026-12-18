@@ -2443,9 +2443,16 @@ namespace dsat
 
         private void DrawPlot()
         {
-            if (dataPlotPictureBox == null || dataPlotPictureBox.Width <= 0 || dataPlotPictureBox.Height <= 0) return;
+            if (dataPlotPictureBox == null || dataPlotPictureBox.Width <= 0 || dataPlotPictureBox.Height <= 0)
+            {
+                PlotDebugLog("DrawPlot skip: box W=" + (dataPlotPictureBox == null ? -1 : dataPlotPictureBox.Width)
+                    + " H=" + (dataPlotPictureBox == null ? -1 : dataPlotPictureBox.Height));
+                return;
+            }
             try
             {
+                PlotDebugLog("DrawPlot enter: W=" + dataPlotPictureBox.Width + " H=" + dataPlotPictureBox.Height
+                    + " n=" + _centerSamples.Count);
 
             // bmp 所有权移交 PictureBox（SetPlotImage 释放旧帧），不能放进 using
             var bmp = new Bitmap(dataPlotPictureBox.Width, dataPlotPictureBox.Height);
@@ -2554,9 +2561,35 @@ namespace dsat
                 }
 
                 SetPlotImage(bmp);
+                if (_centerSamples.Count > 0)
+                {
+                    try
+                    {
+                        string debugPng = Path.Combine(
+                            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "dsat", "plot_debug.png");
+                        Directory.CreateDirectory(Path.GetDirectoryName(debugPng));
+                        bmp.Save(debugPng, System.Drawing.Imaging.ImageFormat.Png);
+                    }
+                    catch { }
+                }
+            }
+            }
+            catch (Exception ex)
+            {
+                PlotDebugLog("DrawPlot EX: " + ex.GetType().Name + ": " + ex.Message);
             }
         }
-        catch { }   // 绘制兜底：面板尺寸瞬态为 0 等异常不崩溃（下次重绘恢复）
+
+        /// <summary>绘图诊断日志（%LOCALAPPDATA%\dsat\plot_debug.log）。</summary>
+        private static void PlotDebugLog(string msg)
+        {
+            try
+            {
+                string log = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "dsat", "plot_debug.log");
+                Directory.CreateDirectory(Path.GetDirectoryName(log));
+                File.AppendAllText(log, DateTime.Now.ToString("HH:mm:ss.fff") + " " + msg + "\r\n");
+            }
+            catch { }
         }
 
         private void dataPlotPictureBox_MouseMove(object sender, MouseEventArgs e)
