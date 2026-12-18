@@ -3087,6 +3087,12 @@ namespace dsat
                     report.DeltaE, report.DeltaN, report.SigmaE, report.SigmaN,
                     report.DeltaH, report.Azimuth);
                 reportLabel.ForeColor = Color.DarkGreen;
+                // 尺寸错配警告（配置来自仿真/其他相机）
+                if (!string.IsNullOrEmpty(report.DimensionWarning))
+                {
+                    reportLabel.Text += "\n" + report.DimensionWarning;
+                    reportLabel.ForeColor = Color.Red;
+                }
 
                 // 右侧「数据处理」图：时间-X偏移/Y偏移曲线 + 吸附点数据 + 当前帧标注图
                 _annotatedImageDir = report.AnnotatedImageDirectory;
@@ -3115,9 +3121,6 @@ namespace dsat
                     {
                         northInfo += "\n北向角清单CSV:\n" + report.AnnotatedImageManifestPath;
                     }
-                    // 天底点坐标核对（与主点 Cx/Cy 对照，判断光轴是否铅垂）
-                    northInfo += string.Format("\n天底点: NadirU={0:F1}, NadirV={1:F1} px  主点: Cx={2:F1}, Cy={3:F1} px",
-                        config.NadirU, config.NadirV, config.Cx, config.Cy);
                 }
 
                 MessageBox.Show(report.ToSummary() + magneticOnlyTip + northInfo + "\n\n报告已保存至:\n" + reportPath, "处理完成", MessageBoxButtons.OK, MessageBoxIcon.Information);

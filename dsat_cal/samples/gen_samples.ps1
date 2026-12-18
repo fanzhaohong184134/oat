@@ -12,10 +12,12 @@ $utf8 = New-Object System.Text.UTF8Encoding($false)
 
 $alpha = 30.0; $D = -6.5; $psiTrue = 12.34
 $dpitch = 0.0267; $droll = -0.0163
-$fx=2200.0;$fy=2200.0;$cx=1224.0;$cy=1024.0;$Hmm=400.0
+# 真实相机分辨率 2588x1520：主点取中心，仿真天底点按 δ 换算
+$fx=2200.0;$fy=2200.0;$cx=1294.0;$cy=760.0;$Hmm=400.0
 $offE=10.0;$offN=5.0
 $scale=0.2  # 40mm / 200px
-$nadirU=1223.37; $nadirV=1025.03
+$nadirU=[math]::Round($cx + $fx*[math]::Tan($droll*[math]::PI/180),2)
+$nadirV=[math]::Round($cy + $fy*[math]::Tan($dpitch*[math]::PI/180),2)
 
 function Write-Json($obj, $path) {
   # ConvertTo-Json 缩进 2 空格，与引擎输出格式一致
@@ -23,13 +25,13 @@ function Write-Json($obj, $path) {
   [System.IO.File]::WriteAllText($path, $json, $utf8)
 }
 
-# ---- 0A：内参(模拟相机 fx=2200, 2448x2048) ----
+# ---- 0A：内参(模拟相机 fx=2200, 2588x1520) ----
 Write-Json ([ordered]@{
   DeviceId = "AT1"
   Intrinsics = [ordered]@{
-    Fx = 2200.0; Fy = 2200.0; Cx = 1224.0; Cy = 1024.0
+    Fx = 2200.0; Fy = 2200.0; Cx = 1294.0; Cy = 760.0
     K1 = -0.12; K2 = 0.03; P1 = 0.0; P2 = 0.0
-    ImageWidth = 2448; ImageHeight = 2048
+    ImageWidth = 2588; ImageHeight = 1520
   }
   ReprojRms = 0.32
   RmsLimitPx = 0.5
@@ -47,16 +49,16 @@ $noiseB = @(
 $samplesB = @()
 foreach($n in $noiseB){
   $samplesB += [ordered]@{
-    NadirUPx = [math]::Round(1224 + 2200 * [math]::Tan(($droll+$n[1]) * [math]::PI/180), 2)
-    NadirVPx = [math]::Round(1024 + 2200 * [math]::Tan(($dpitch+$n[0]) * [math]::PI/180), 2)
+    NadirUPx = [math]::Round($cx + $fx * [math]::Tan(($droll+$n[1]) * [math]::PI/180), 2)
+    NadirVPx = [math]::Round($cy + $fy * [math]::Tan(($dpitch+$n[0]) * [math]::PI/180), 2)
   }
 }
 Write-Json ([ordered]@{
   DeviceId = "AT1"
   Intrinsics = [ordered]@{
-    Fx = 2200.0; Fy = 2200.0; Cx = 1224.0; Cy = 1024.0
+    Fx = 2200.0; Fy = 2200.0; Cx = 1294.0; Cy = 760.0
     K1 = -0.12; K2 = 0.03; P1 = 0.0; P2 = 0.0
-    ImageWidth = 2448; ImageHeight = 2048
+    ImageWidth = 2588; ImageHeight = 1520
   }
   Samples = $samplesB
   ToleranceDeg = 0.05
@@ -125,9 +127,9 @@ for($i=0;$i -lt $phis.Count;$i++){
 Write-Json ([ordered]@{
   DeviceId = "AT1"
   Intrinsics = [ordered]@{
-    Fx = 2200.0; Fy = 2200.0; Cx = 1224.0; Cy = 1024.0
+    Fx = 2200.0; Fy = 2200.0; Cx = 1294.0; Cy = 760.0
     K1 = -0.12; K2 = 0.03; P1 = 0.0; P2 = 0.0
-    ImageWidth = 2448; ImageHeight = 2048
+    ImageWidth = 2588; ImageHeight = 1520
   }
   DeltaPitch = $dpitch
   DeltaRoll = $droll

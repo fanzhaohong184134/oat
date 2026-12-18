@@ -29,6 +29,8 @@ namespace dsat.DataProcessing.PostProcessing
         public int CircleDetectedCount { get; set; }
         public int CircleFallbackCenterCount { get; set; }
         public bool MetadataOnlyMode { get; set; }
+        /// <summary>照片尺寸与配置 ImageWidth/Height 不一致时的警告（配置可能来自仿真/其他相机）。</summary>
+        public string DimensionWarning { get; set; }
         public string AnnotatedImageDirectory { get; set; }
         public string AnnotatedImageManifestPath { get; set; }
         public List<double> PerFrameDeltaE { get; set; } = new List<double>();

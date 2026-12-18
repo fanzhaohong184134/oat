@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using dsat.DataProcessing.Calibration;
@@ -52,6 +53,9 @@ namespace dsat.DataProcessing.PostProcessing
             if (remapped > 0)
                 System.Diagnostics.Debug.WriteLine("[PostProcessor] {0} frame image paths remapped near CSV: {1}", remapped, csvDir);
 
+            // 尺寸核对：照片尺寸与配置 ImageWidth/Height 不一致 → 配置可能来自仿真/其他相机，坐标系错配
+            string dimWarning = CheckImageDimensionMismatch(cameraFrames, config);
+
             var synced = TimeSync.Synchronize(imuData, cameraFrames);
 
             var stable = StabilityFilter.Filter(synced, config.GThreshold, config.OmegaThreshold, config.MinStableFrames);
@@ -67,6 +71,7 @@ namespace dsat.DataProcessing.PostProcessing
                     "所有稳定帧均未检测到有效靶标中心，无法解算偏移。请确认图像中存在清晰可见的圆形靶标。");
 
             var report = ProcessingReport.Generate(stable, config);
+            report.DimensionWarning = dimWarning;
             report.TargetUsableFrames = usable;
             report.TargetDetectFailedFrames = stable.Count - usable;
             report.TargetUsableFound = usable > 0;
@@ -101,6 +106,46 @@ namespace dsat.DataProcessing.PostProcessing
             }
 
             return report;
+        }
+
+        /// <summary>
+        /// 尺寸核对：抽样前几帧照片尺寸与配置 ImageWidth/Height 比对，不一致返回警告
+        /// （防仿真/其他相机配置错配——天底点/主点像素坐标系错位会静默产出错误偏移）。
+        /// </summary>
+        private static string CheckImageDimensionMismatch(System.Collections.Generic.List<CameraFrame> frames, CalibrationConfig config)
+        {
+            if (config == null || frames == null || frames.Count == 0)
+                return null;
+
+            int checkedCount = 0, mismatched = 0;
+            int sampleW = 0, sampleH = 0;
+            foreach (var cf in frames)
+            {
+                if (checkedCount >= 5) break;
+                if (cf == null || string.IsNullOrWhiteSpace(cf.FilePath) || !File.Exists(cf.FilePath))
+                    continue;
+                try
+                {
+                    using (var bmp = new Bitmap(cf.FilePath))
+                    {
+                        checkedCount++;
+                        if (bmp.Width != config.ImageWidth || bmp.Height != config.ImageHeight)
+                        {
+                            mismatched++;
+                            if (sampleW == 0) { sampleW = bmp.Width; sampleH = bmp.Height; }
+                        }
+                    }
+                }
+                catch { }
+            }
+            if (checkedCount == 0 || mismatched == 0)
+                return null;
+
+            return string.Format(CultureInfo.InvariantCulture,
+                "警告: {0}/{1} 帧照片尺寸({2}x{3})与校准配置 ImageWidth/Height({4}x{5})不一致!\n" +
+                "校准配置可能来自仿真相机或其他机型——天底点/主点像素坐标系与现场照片错配，\n" +
+                "偏移解算结果不可信。请重新用真实相机完成 0A/0B 标定后再处理。",
+                mismatched, checkedCount, sampleW, sampleH, config.ImageWidth, config.ImageHeight);
         }
 
         /// <summary>

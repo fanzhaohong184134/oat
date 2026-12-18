@@ -72,16 +72,17 @@ namespace dsat_cal.UI.Acquisition
         public double SimNoiseDeg = 0.02;    // 角度噪声
         // 对点方案真值：天底点像素 + 角标反推尺度(0D 解算原点与 px→mm 换算)
         public double SimScaleMmPerPixel = 0.2; // 角标反推尺度真值(mm/px)
-        public double SimNadirU = 1223.37;      // 天底点 u 真值(px)
-        public double SimNadirV = 1025.03;      // 天底点 v 真值(px)
+        // 真实相机分辨率 2588x1520：天底点真值 = 主点(1294,760) + f·tan(δ)
+        public double SimNadirU = 1293.42;   // 天底点 u 真值(px)
+        public double SimNadirV = 760.77;   // 天底点 v 真值(px)
 
         public CameraIntrinsics SimIntrinsics()
         {
             return new CameraIntrinsics
             {
-                Fx = 2200, Fy = 2200, Cx = 1224, Cy = 1024,
+                Fx = 2200, Fy = 2200, Cx = 1294, Cy = 760,
                 K1 = 0, K2 = 0, P1 = 0, P2 = 0,
-                ImageWidth = 2448, ImageHeight = 2048
+                ImageWidth = 2588, ImageHeight = 1520
             };
         }
     }

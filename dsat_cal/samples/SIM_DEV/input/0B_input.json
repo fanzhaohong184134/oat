@@ -1,42 +1,42 @@
 {
-    "DeviceId":  "AT1",
-    "Intrinsics":  {
-                       "Fx":  2200,
-                       "Fy":  2200,
-                       "Cx":  1224,
-                       "Cy":  1024,
-                       "K1":  -0.12,
-                       "K2":  0.03,
-                       "P1":  0,
-                       "P2":  0,
-                       "ImageWidth":  2448,
-                       "ImageHeight":  2048
-                   },
-    "Samples":  [
-                    {
-                        "NadirUPx":  1223.37,
-                        "NadirVPx":  1025.03
-                    },
-                    {
-                        "NadirUPx":  1222.99,
-                        "NadirVPx":  1025.41
-                    },
-                    {
-                        "NadirUPx":  1224.14,
-                        "NadirVPx":  1024.64
-                    },
-                    {
-                        "NadirUPx":  1223.57,
-                        "NadirVPx":  1025.22
-                    },
-                    {
-                        "NadirUPx":  1223.18,
-                        "NadirVPx":  1024.83
-                    },
-                    {
-                        "NadirUPx":  1222.91,
-                        "NadirVPx":  1025.33
-                    }
-                ],
-    "ToleranceDeg":  0.05
+  "DeviceId": "AT1",
+  "Intrinsics": {
+    "Fx": 2200.0,
+    "Fy": 2200.0,
+    "Cx": 1294.0,
+    "Cy": 760.0,
+    "K1": -0.12,
+    "K2": 0.03,
+    "P1": 0.0,
+    "P2": 0.0,
+    "ImageWidth": 2588,
+    "ImageHeight": 1520
+  },
+  "Samples": [
+    {
+      "NadirUPx": 1293.37,
+      "NadirVPx": 761.03
+    },
+    {
+      "NadirUPx": 1292.99,
+      "NadirVPx": 761.41
+    },
+    {
+      "NadirUPx": 1294.14,
+      "NadirVPx": 760.64
+    },
+    {
+      "NadirUPx": 1293.57,
+      "NadirVPx": 761.22
+    },
+    {
+      "NadirUPx": 1293.18,
+      "NadirVPx": 760.83
+    },
+    {
+      "NadirUPx": 1292.91,
+      "NadirVPx": 761.33
+    }
+  ],
+  "ToleranceDeg": 0.05
 }
