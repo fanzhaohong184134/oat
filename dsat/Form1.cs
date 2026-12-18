@@ -2645,9 +2645,17 @@ namespace dsat
 
                 Bitmap newImg = null;
                 string path = s != null ? s.FilePath : null;
-                if (!string.IsNullOrEmpty(path) && File.Exists(path))
+                // 优先显示 north_annotated 目录下的处理标注图，找不到才回退原图
+                string usePath = path;
+                if (!string.IsNullOrEmpty(path) && !string.IsNullOrEmpty(_annotatedImageDir))
                 {
-                    try { newImg = new Bitmap(path); } catch { }
+                    string anno = Path.Combine(_annotatedImageDir,
+                        Path.GetFileNameWithoutExtension(path) + "_north.jpg");
+                    if (File.Exists(anno)) usePath = anno;
+                }
+                if (!string.IsNullOrEmpty(usePath) && File.Exists(usePath))
+                {
+                    try { newImg = new Bitmap(usePath); } catch { }
                 }
                 // 先赋新图再释放旧图：PictureBox 任何时刻持有的都是有效位图
                 var prev = _frameImageBox.Image;
@@ -2658,6 +2666,7 @@ namespace dsat
             catch { }
         }
         private int _lastShownImageIndex = -2;
+        private string _annotatedImageDir;   // north_annotated 输出目录，供帧图显示标注图
 
         /// <summary>
         /// 重建「数据处理」面板：上半 = 曲线图，下半左 = 吸附点数据 / 下半右 = 当前帧图片。
@@ -3052,7 +3061,9 @@ namespace dsat
                     report.DeltaE, report.DeltaN, report.DeltaH, report.Azimuth, report.ValidFrames, report.TotalFrames);
                 reportLabel.ForeColor = Color.DarkGreen;
 
-                // 右侧「数据处理」图：时间-X偏移/Y偏移曲线 + 吸附点数据 + 当前帧图片
+                // 右侧「数据处理」图：时间-X偏移/Y偏移曲线 + 吸附点数据 + 当前帧标注图
+                _annotatedImageDir = report.AnnotatedImageDirectory;
+                _lastShownImageIndex = -2;   // 新数据集：强制重新加载帧图
                 RenderCenterPointPlot(report.PerFrameCenters, PlotScaleMmPerPixel(config));
 
                 bool magneticOnlyMode = Math.Abs(config.PsiOffset) < 1e-6;
