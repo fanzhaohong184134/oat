@@ -2550,6 +2550,24 @@ namespace dsat
                 g.FillRectangle(new SolidBrush(Color.FromArgb(189, 97, 22)), PlotLeft + 82, PlotTop + 6, 10, 10);
                 g.DrawString("Y偏移", _uiFontOrUi(), new SolidBrush(Color.FromArgb(189, 97, 22)), PlotLeft + 96, PlotTop + 4);
 
+                // X/Y 偏移均值水平虚线：直观对比每个采样点离均值多远
+                double meanXmm = 0, meanYmm = 0;
+                for (int i = 0; i < n; i++)
+                {
+                    meanXmm += Math.Abs(samples[i].XOffset) * mmPerPx;
+                    meanYmm += Math.Abs(samples[i].YOffset) * mmPerPx;
+                }
+                if (n > 0) { meanXmm /= n; meanYmm /= n; }
+                using (var penMeanX = new Pen(Color.FromArgb(48, 94, 127), 1.2f) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dash })
+                using (var penMeanY = new Pen(Color.FromArgb(189, 97, 22), 1.2f) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dash })
+                {
+                    g.DrawLine(penMeanX, PlotLeft, Y(meanXmm), PlotLeft + w, Y(meanXmm));
+                    g.DrawLine(penMeanY, PlotLeft, Y(meanYmm), PlotLeft + w, Y(meanYmm));
+                }
+                // 均值标签（画在虚线右端，避免遮挡数据点）
+                g.DrawString("X均值 " + meanXmm.ToString("F2", CultureInfo.InvariantCulture) + " mm", _uiFontOrUi(), new SolidBrush(Color.FromArgb(48, 94, 127)), PlotLeft + w - 92, Y(meanXmm) - 16);
+                g.DrawString("Y均值 " + meanYmm.ToString("F2", CultureInfo.InvariantCulture) + " mm", _uiFontOrUi(), new SolidBrush(Color.FromArgb(189, 97, 22)), PlotLeft + w - 92, Y(meanYmm) + 2);
+
                 // 吸附引导线 + 高亮采样点
                 if (_snappedIndex >= 0 && _snappedIndex < n)
                 {
@@ -3056,9 +3074,18 @@ namespace dsat
                 ProcessingReport report = result.Report;
                 string reportPath = result.ReportPath;
 
-                // 显示核心报告
-                reportLabel.Text = string.Format("ΔE={0:+0.00;-0.00}mm ΔN={1:+0.00;-0.00}mm\n偏移={2:F2}mm 方位={3:F1}° 有效帧={4}/{5}",
-                    report.DeltaE, report.DeltaN, report.DeltaH, report.Azimuth, report.ValidFrames, report.TotalFrames);
+                // 显示核心报告（与测试报告一致的完整字段）
+                reportLabel.Text = string.Format(
+                    "总帧数:  {0}\n有效帧:  {1}\n靶标帧: {2} 可用 / {3} 失败\n" +
+                    "解析:    IMU {4} (警告 {5}) / 相机 {6} (警告 {7})\n" +
+                    "ΔE:      {8:F4} mm\nΔN:      {9:F4} mm\nσE:      {10:F4} mm\nσN:      {11:F4} mm\n" +
+                    "ΔH:      {12:F4} mm\n方位:    {13:F2}°",
+                    report.TotalFrames, report.ValidFrames,
+                    report.TargetUsableFrames, report.TargetDetectFailedFrames,
+                    report.ImuParsedSamples, report.ImuParseWarnings,
+                    report.CameraParsedFrames, report.CameraParseWarnings,
+                    report.DeltaE, report.DeltaN, report.SigmaE, report.SigmaN,
+                    report.DeltaH, report.Azimuth);
                 reportLabel.ForeColor = Color.DarkGreen;
 
                 // 右侧「数据处理」图：时间-X偏移/Y偏移曲线 + 吸附点数据 + 当前帧标注图
