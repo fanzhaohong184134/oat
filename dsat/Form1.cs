@@ -2499,7 +2499,8 @@ namespace dsat
 
                 // X 轴离散采样点刻度（标具体时间，密集时隔 N 个）
                 int step = Math.Max(1, n / 8);
-                using (var tickFont = _uiFontOrUi())
+                // 注意：tickFont 是缓存字体，绝不能 using/Dispose——否则后续绘图拿到已释放字体，DrawString 抛"参数无效"
+                var tickFont = _uiFontOrUi();
                 using (var tickBrush = new SolidBrush(ThemeText))
                 {
                     for (int i = 0; i < n; i += step)
