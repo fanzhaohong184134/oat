@@ -180,81 +180,83 @@ namespace dsat.DataProcessing.PostProcessing
                     }
                 }
 
-                // 天底点：从靶心出发的方向线指向天底点，端点醒目标记"天底"
-                if (hasNadir && nadirU > 0 && nadirV > 0 && nadirU < width && nadirV < height)
+                // 主方向箭头：靶心 → 天底点（红箭头指向天底点）；无天底标定时回退真北方向
+                float dirX, dirY;
+                bool useNadirDir = hasNadir && nadirU > 0 && nadirV > 0 && nadirU < width && nadirV < height;
+                if (useNadirDir)
                 {
                     float nx = (float)nadirU, ny = (float)nadirV;
-                    using (var nHalo = new Pen(Color.FromArgb(200, 255, 255, 255), 5f))
-                    using (var nLine = new Pen(Color.FromArgb(70, 110, 220), 2.5f))
+                    // 天底点真实位置标记：蓝圈 + 蓝实心点
+                    using (var nRing = new Pen(Color.FromArgb(70, 110, 220), 2.5f))
                     using (var nDot = new SolidBrush(Color.FromArgb(70, 110, 220)))
-                    using (var nRing = new Pen(Color.FromArgb(255, 255, 255), 2.5f))
                     {
-                        // 方向线：靶心 → 天底点；两点几乎重合(光轴铅垂)时保证最小可见长度，方向仍可见
-                        float dx = nx - cx, dy = ny - cy;
-                        float dlen = (float)Math.Sqrt(dx * dx + dy * dy);
-                        float minLen = 40f;   // 天底点≈靶心时方向线的最小可见长度
-                        float ex = nx, ey = ny;
-                        if (dlen < minLen && dlen > 1e-6f)
-                        {
-                            ex = cx + dx / dlen * minLen;
-                            ey = cy + dy / dlen * minLen;
-                        }
-                        else if (dlen <= 1e-6f)
-                        {
-                            ex = cx + minLen;   // 完全重合时默认朝右画方向线
-                            ey = cy;
-                        }
-                        g.DrawLine(nHalo, cx, cy, ex, ey);
-                        g.DrawLine(nLine, cx, cy, ex, ey);
-
-                        // 天底点醒目标记：白晕大圈 + 蓝圈 + 蓝实心点
-                        g.DrawEllipse(nHalo, nx - 14f, ny - 14f, 28f, 28f);
                         g.DrawEllipse(nRing, nx - 11f, ny - 11f, 22f, 22f);
                         g.FillEllipse(nDot, nx - 6f, ny - 6f, 12f, 12f);
-
-                        string nLabel = "天底";
-                        var nLabelSize = g.MeasureString(nLabel, font);
-                        float ntx = nx + 16f, nty = ny - nLabelSize.Height - 2f;
-                        if (ntx + nLabelSize.Width > width - 4f) ntx = nx - 16f - nLabelSize.Width;
-                        if (nty < 2f) nty = 2f;
-                        g.FillRectangle(new SolidBrush(Color.FromArgb(170, 0, 0, 0)), ntx - 3f, nty - 2f, nLabelSize.Width + 6f, nLabelSize.Height + 4f);
-                        g.DrawString(nLabel, font, textBrush, ntx, nty);
                     }
-                }
-                g.DrawLine(halo, cx, cy, tipX, tipY);
-                g.DrawLine(pen, cx, cy, tipX, tipY);
 
-                var ux = tipX - cx;
-                var uy = tipY - cy;
+                    // 方向线长度：天底点≈靶心(光轴铅垂)时保证最小可见长度，方向仍可见
+                    float dx = nx - cx, dy = ny - cy;
+                    float dlen = (float)Math.Sqrt(dx * dx + dy * dy);
+                    const float minLen = 40f;
+                    if (dlen > 1e-6f)
+                    {
+                        float scale = dlen < minLen ? minLen / dlen : 1f;
+                        dirX = cx + dx * scale;
+                        dirY = cy + dy * scale;
+                    }
+                    else { dirX = cx + minLen; dirY = cy; }   // 完全重合时默认朝右
+                }
+                else
+                {
+                    dirX = tipX; dirY = tipY;
+                }
+
+                // 红色方向箭头：靶心 → 方向终点（指向天底点）
+                g.DrawLine(halo, cx, cy, dirX, dirY);
+                g.DrawLine(pen, cx, cy, dirX, dirY);
+
+                var ux = dirX - cx;
+                var uy = dirY - cy;
                 var len = (float)Math.Sqrt(ux * ux + uy * uy);
                 if (len < 1f) len = 1f;
                 ux /= len;
                 uy /= len;
 
                 float arrowSize = Math.Max(10f, radius * 0.16f);
-                var leftX = tipX - arrowSize * ux + arrowSize * 0.55f * uy;
-                var leftY = tipY - arrowSize * uy - arrowSize * 0.55f * ux;
-                var rightX = tipX - arrowSize * ux - arrowSize * 0.55f * uy;
-                var rightY = tipY - arrowSize * uy + arrowSize * 0.55f * ux;
+                var leftX = dirX - arrowSize * ux + arrowSize * 0.55f * uy;
+                var leftY = dirY - arrowSize * uy - arrowSize * 0.55f * ux;
+                var rightX = dirX - arrowSize * ux - arrowSize * 0.55f * uy;
+                var rightY = dirY - arrowSize * uy + arrowSize * 0.55f * ux;
                 g.FillPolygon(brush, new[]
                 {
-                    new PointF(tipX, tipY),
+                    new PointF(dirX, dirY),
                     new PointF(leftX, leftY),
                     new PointF(rightX, rightY)
                 });
 
-                string label = "N " + northDeg.ToString("F1", CultureInfo.InvariantCulture) + "°";
+                // 方向终点标签：有天底点时标"天底"，否则标真北度数
+                string label = useNadirDir ? "天底" : ("N " + northDeg.ToString("F1", CultureInfo.InvariantCulture) + "°");
                 var labelSize = g.MeasureString(label, font);
-                float tx = tipX + 6f;
-                float ty = tipY - labelSize.Height - 4f;
-                if (tx + labelSize.Width > width - 4f) tx = width - labelSize.Width - 4f;
+                float tx = dirX + 6f;
+                float ty = dirY - labelSize.Height - 4f;
+                if (tx + labelSize.Width > width - 4f) tx = dirX - 6f - labelSize.Width;
                 if (ty < 2f) ty = 2f;
+                if (dirX < 0 || dirX > width || dirY < 0 || dirY > height) { tx = 4f; ty = 4f; }
 
                 using (var bg = new SolidBrush(Color.FromArgb(140, 0, 0, 0)))
                 {
                     g.FillRectangle(bg, tx - 2f, ty - 1f, labelSize.Width + 4f, labelSize.Height + 2f);
                 }
                 g.DrawString(label, font, textBrush, tx, ty);
+
+                // 真北度数小标签（左上角留痕，EXIF/清单CSV 中亦有）
+                string nLabel = "真北 N " + northDeg.ToString("F1", CultureInfo.InvariantCulture) + "°";
+                var nLabelSize = g.MeasureString(nLabel, font);
+                using (var nbg = new SolidBrush(Color.FromArgb(140, 0, 0, 0)))
+                {
+                    g.FillRectangle(nbg, 4f, 4f, nLabelSize.Width + 6f, nLabelSize.Height + 4f);
+                }
+                g.DrawString(nLabel, font, textBrush, 7f, 6f);
             }
         }
 
